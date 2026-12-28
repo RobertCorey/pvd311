@@ -234,6 +234,24 @@
 /* A phone on its side: pinch instead, the points need that corner. */
 @media (max-height: 30em) { .storm-game.is-walk .storm-zoom { display: none; } }
 
+/* The opening film. */
+.storm-film { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #0E1629; }
+.storm-film video { width: 100%; height: 100%; object-fit: contain; }
+.storm-film div { position: absolute; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
+.storm-film button { min-height: 48px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 1rem; cursor: pointer; }
+
+/* The others on the crew. */
+.storm-crewcard { display: grid; gap: 8px; padding: 14px 16px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--surface); line-height: 1.4; }
+.storm-crewcard > * { margin: 0; }
+.storm-boots { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 8px; padding: 0 2px; border-bottom: 5px solid #8A5A3C; }
+.storm-boots svg { display: block; margin-bottom: -4px; }
+.storm-boots .is-in { opacity: 0.6; }
+.storm-boots b { align-self: center; font: 800 1.15rem/1 var(--font-display); }
+.storm-crewsum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.86rem; line-height: 1.25; }
+.storm-crewsum b { display: block; font: 800 1.5rem/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.storm-been { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; line-height: 1.35; }
+.storm-been svg { flex: none; }
+
 /* The opening screen: the cleanup crew's poster, until the first place is checked. */
 .storm-game.is-fresh .storm-stage { height: auto; background: #F6C64B; transition: none; }
 .storm-game.is-fresh .storm-stage canvas, .storm-game.is-fresh .storm-osm { visibility: hidden; }

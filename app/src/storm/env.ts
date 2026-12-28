@@ -31,6 +31,26 @@ async function checks(): Promise<StormCheck[]> {
     return ((await r.json()) as { checks: StormCheck[] }).checks;
   } finally { t.done(); }
 }
+/** The crew's citywide numbers (GET /api/storm/crew): real people only, and never where they were. */
+export interface CrewCount { today: number; yesterday: number; people: number; clears: number; sent: number }
+async function crew(): Promise<CrewCount> {
+  const t = withTimeout(15_000);
+  try {
+    const r = await apiFetch('/api/storm/crew', { signal: t.signal });
+    if (!r.ok) throw await parseError(r);
+    return (await r.json()) as CrewCount;
+  } finally { t.done(); }
+}
+/** Something already on the city's public list. */
+export interface Before { id: string; lat: number; lng: number; category: string; at: string; open: boolean }
+/** Problems of the street itself. Kinds that point at a household or a car stay out. */
+const STREET = new Set(['pothole', 'street_light', 'graffiti', 'sidewalk_repair', 'tree', 'street_flooding', 'traffic_signal', 'storm_drain', 'storm_drain_damaged', 'traffic_sign', 'sinkhole', 'street_repair', 'sidewalk_tree', 'crosswalk_striping', 'manhole_damaged']);
+/** The last 30 days of them. One request a visit. */
+async function before(): Promise<Before[]> {
+  const { getStreetMap } = await import('../api/street');
+  return (await getStreetMap(30)).cases.filter((c) => c.lat != null && c.lng != null && c.createdAt && STREET.has(c.category))
+    .map((c) => ({ id: c.id, lat: c.lat!, lng: c.lng!, category: c.category, at: c.createdAt!, open: c.open }));
+}
 /** A place this phone is sure of to about a corner, and when (this device's clock). */
 export interface Fix { lat: number; lng: number; t: number }
 const SURE = 50; // metres
@@ -63,7 +83,7 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  check, checks, locate, watch, toForm,
+  check, checks, crew, before, locate, watch, toForm,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
   preview: null as null | { label: string; photo: () => Promise<File> },

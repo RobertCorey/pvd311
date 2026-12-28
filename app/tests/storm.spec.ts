@@ -99,7 +99,7 @@ test('a walk, signed out: the phone says where, nobody is asked; clear drains an
 
 test('five places finish the shift of the day, and the walk ends on the scoreboard', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await expect(page.locator('.storm-mission')).toContainText("Today's shift: check 5 places");
+  await expect(page.locator('.storm-mission')).toContainText("Today's shift: 5 places");
   await walk(page);
   for (const [i, pic] of (await pictures(page, 5)).entries()) { await snap(page, i, pic); await page.locator('.storm-clear').click(); await expect(camera(page)).toBeAttached(); }
   await expect(page.locator('.storm-cheer')).toContainText('Shift done!');
@@ -109,6 +109,29 @@ test('five places finish the shift of the day, and the walk ends on the scoreboa
   await expect(page.locator('.storm-score')).toContainText('Shift done!');
   await expect(page.locator('.storm-score')).toContainText('Puddle Inspector');
   await expect(page.getByRole('button', { name: 'Keep walking' })).toBeVisible();
+});
+
+test('the crew: real numbers only, a word when someone else checks a drain, and what the city already knows nearby', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await expect(page.locator('.storm-mission')).toBeVisible();
+  await expect(page.locator('.storm-crewcard')).toHaveCount(0); // no answer, no card
+  let crew = { day: '2026-12-29', today: 0, yesterday: 0, people: 0, clears: 0, sent: 0 };
+  await page.route(`${API}/api/storm/crew`, (r) => r.fulfill({ json: crew }));
+  const min = Date.parse('2026-12-12T15:00:00Z') / 60_000;
+  await page.route(`${API}/api/street/map*`, (r) => r.fulfill({ json: { v: 1, days: 30, at: DURING, total: 2, located: 2, truncated: false, firstDay: null, types: [['Pothole', 'pothole'], ['Abandoned Vehicle', 'abandoned_vehicle']], statuses: ['Submitted'],
+    items: [['g1', 0, 0, min, 0, AT[0][0], AT[0][1] + 0.0002, 'Elmgrove Ave', null], ['g2', 1, 0, min, 0, AT[1][0], AT[1][1], 'Savoy St', null]] } }));
+  await page.reload();
+  await expect(page.locator('.storm-crewcard')).toContainText("Nobody's boots are muddy yet today");
+  await expect(page.locator('.storm-crewsum')).toHaveCount(0); // no row of zeros
+  await walk(page);
+  await expect(page.locator('.storm-been')).toContainText('Pothole, reported December 12. The city has it');
+  await stand(page, 1);
+  await expect(page.locator('.storm-been')).toHaveCount(0); // a car is somebody's: not shown
+  crew = { ...crew, today: 2, people: 2, clears: 3 };
+  await page.clock.fastForward(91_000);
+  await expect(page.locator('.storm-cheer')).toContainText('Others on the crew just checked 3 drains');
+  await page.getByRole('button', { name: "I'm done" }).click();
+  await expect(page.locator('.storm-crewcard')).toContainText('2 pairs are muddy already');
 });
 
 test('without location there is no game: it says how to turn it on, and starts once it is', async ({ page }) => {
