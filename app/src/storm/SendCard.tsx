@@ -30,6 +30,7 @@ export default function SendCard({ p, onSend, onForm, onLater }: { p: Print; onS
       {words
         ? <button type="button" className="btn btn-primary" onClick={onForm}>{t('storm.send.words')}</button>
         : <button type="button" className="btn btn-primary" disabled={address === null || busy} onClick={() => { setBusy(true); void onSend(address!).catch(() => setBusy(false)); }}>{t('storm.send.go')}<small>{t('storm.send.ten')}</small></button>}
+      {!words && <p className="storm-small">{t('storm.send.public')}</p>}
       <div className="storm-links">
         {!words && <button type="button" className="storm-x" onClick={onForm}>{t('storm.send.edit')}</button>}
         <button type="button" className="storm-x" onClick={onLater}>{t('storm.send.later')}</button>
