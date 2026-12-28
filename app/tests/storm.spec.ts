@@ -415,6 +415,9 @@ test('a second problem sent too soon goes out from the storm map, and only then 
     : r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'pothole', createdAt: DURING } })));
   await page.locator('.storm-what').getByRole('button', { name: 'Pothole' }).click();
   await page.getByRole('button', { name: 'Send to Providence 311' }).click();
+  await expect(page.locator('.storm-found')).toBeVisible();
+  await expect(page.getByText('1 report saved')).toHaveCount(0); // not while it may still leave by itself
+  await page.clock.fastForward(9000);
   await expect(page.getByText('1 report saved')).toBeVisible();
   await expect(camera(page)).toBeAttached(); // and the walk goes on
   // The wait starts once the phone has read the answer, which may be after this line: move the clock until it is over.
@@ -468,7 +471,24 @@ test('a guest: check in and send without signing in, then the storm page offers 
   await expect(page.locator('.gate')).toHaveCount(0); // nothing asked while they walk
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-score')).toContainText('25 points');
+  const offer = page.locator('.storm-join');
+  await expect(offer).toContainText('Keep your points with FixMyPVD');
+  const y = async (s: string) => (await page.locator(s).boundingBox())!.y;
+  expect(await y('.storm-join')).toBeLessThan((await y('.storm-score')) + 420); // right under the score
+  await offer.getByRole('button', { name: 'Make a free account' }).click();
   await expect(page.locator('.gate-claim')).toContainText('Want to hear what the city does?');
+  // Signed in on the same page: it says so.
+  await page.unroute(/identitytoolkit/);
+  await page.route(/identitytoolkit/, (r) => r.fulfill({ json: { localId: 'u1', email: 'wes@example.com', idToken: 'x', refreshToken: 'y', expiresIn: '3600' } }));
+  await page.route(`${API}/api/auth/link`, (r) => r.fulfill({ json: { sent: true } }));
+  await page.route(`${API}/api/auth/code`, (r) => r.fulfill({ json: { oobCode: 'oob' } }));
+  await page.route(`${API}/api/me/claim`, (r) => r.fulfill({ json: { reports: 1 } }));
+  await page.getByLabel('Email address').fill('wes@example.com');
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await page.locator('#sic-code').fill('204816');
+  await expect(offer).toContainText("You're signed in.");
+  await expect(offer).toContainText('Your 25 points are saved.');
+  await expect(page.locator('.gate')).toHaveCount(0);
 });
 
 test('"something else" needs words, on the same card', async ({ page }) => {
