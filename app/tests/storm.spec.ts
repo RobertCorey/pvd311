@@ -34,6 +34,10 @@ test('before it opens: locked, one email address to be told, and it opens by its
   await expect(page.locator('.storm-banner')).toContainText('Opens Tuesday at 7 AM');
   await page.locator('.storm-banner').click();
   const lock = page.locator('.storm-lock');
+  for (const [width, height] of [[360, 640], [390, 664], [412, 780]]) { // the field is there without scrolling, clear of the bottom bar
+    await page.setViewportSize({ width, height });
+    await expect.poll(async () => { const f = (await page.getByLabel('Email me when it opens').boundingBox())!, bar = (await page.locator('.tabbar').boundingBox())!; return f.y + f.height <= bar.y; }).toBe(true);
+  }
   await expect(lock).toContainText('20 min to go');
   await expect(page.getByRole('button', { name: 'Start walking' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Watch the film' })).toBeVisible();

@@ -3,8 +3,10 @@ import { useT } from '../i18n';
 
 const KEY = 'fixmypvd.storm.film';
 const seen = () => { try { return !!localStorage.getItem(KEY); } catch { return true; } }; // can't remember it: don't play it on every visit
+/** The opening email's link: they saw the film where they signed up, maybe in another browser than the mail opens. */
+const mailed = () => new URLSearchParams(location.search).get('utm_source') === 'storm_open';
 /** Should the film open by itself? Once per phone, and never for someone who asked for less motion. */
-export const filmDue = () => !seen() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const filmDue = () => !seen() && !mailed() && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** The opening film, over the whole screen until it ends or is skipped. If it can't play, it gets out of the way. */
 export default function Film({ src, poster, onDone }: { src: string; poster: string; onDone: () => void }) {

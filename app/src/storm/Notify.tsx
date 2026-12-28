@@ -37,7 +37,6 @@ export default function Notify() {
     <section className="storm-lock" aria-labelledby="storm-lock-h">
       <h2 id="storm-lock-h">{t('storm.lock.title')}</h2>
       <p className="storm-lock-left">{h ? t('storm.lock.hours', { h, m }) : t('storm.lock.minutes', { m })}</p>
-      <p>{t('storm.lock.body')}</p>
       {sent ? (
         <div role="status"><p><b>{t('storm.notify.done')}</b> {t('storm.notify.doneBody', { email: sent })}</p>
           <button type="button" className="storm-x" onClick={() => { setEmail(''); setSent(null); }}>{t('storm.notify.other')}</button></div>
@@ -50,6 +49,7 @@ export default function Notify() {
           <p id="storm-email-d" className="storm-small">{t('storm.notify.small')}</p>
         </form>
       )}
+      <p>{t('storm.lock.body')}</p>
     </section>
   );
 }

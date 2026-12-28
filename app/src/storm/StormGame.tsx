@@ -570,7 +570,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   }, [view, home]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={`storm-game is-${view}${view === 'pick' || view === 'shot' ? ' is-busy' : ''}${newsBox && todo.length ? ' is-next' : ''}${phase === 'after' ? ' is-over' : ''}${fresh ? ' is-fresh' : ''}`} ref={top} tabIndex={-1}>
+    <div className={`storm-game is-${view}${view === 'pick' || view === 'shot' ? ' is-busy' : ''}${newsBox && todo.length ? ' is-next' : ''}${phase === 'after' ? ' is-over' : ''}${fresh ? ' is-fresh' : ''}${phase === 'before' ? ' is-locked' : ''}`} ref={top} tabIndex={-1}>
       {/* What makes an edge look cut by hand (StormPrint.css). */}
       <svg className="storm-vh" aria-hidden="true"><filter id="storm-cut" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
       <StormStage ref={stage} city={city} scene={scene} onTap={tap} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); stage.current?.map?.flyCity(0); }}>

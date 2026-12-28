@@ -272,3 +272,12 @@
 .storm-award b { font: 800 1.7rem/1 var(--font-display); letter-spacing: -0.03em; }
 @keyframes storm-stick { from { transform: rotate(-40deg) scale(1.8); } }
 .storm-score h2 { margin: 0 0 4px; color: inherit; font-size: 1.5rem; }
+/* Before it opens the one thing to do is leave an address: its field is on the first screen, above the bottom bar. */
+@media (max-width: 899px) {
+  .storm-game.is-fresh.is-locked .storm-poster { padding-top: 12px; }
+  .storm-game.is-fresh.is-locked .storm-poster h1 { font-size: clamp(1.75rem, 8.2vw, 2.7rem); max-width: 10em; }
+  .storm-lock h2 { font-size: 1.4rem; }
+  .storm-game.is-fresh.is-locked .storm-poster p { max-width: none; font-size: 0.95rem; }
+  .storm-game.is-fresh.is-locked .storm-poster p:last-child { display: none; }
+  .storm-game.is-locked .storm-crew { height: clamp(96px, calc(100svh - 550px), 67vw); object-position: 52% 62%; }
+}

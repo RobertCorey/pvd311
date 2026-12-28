@@ -63,14 +63,14 @@ body:has(.storm-game) { background: var(--bg) var(--specks-ink); background-blen
 @media (min-width: 900px) { .storm-game .storm-stage { border-width: 3px; } }
 
 /* Before it opens: the poster's ticket, with the time and one email field (Notify.tsx). */
-.storm-lock { display: grid; gap: 10px; padding: 18px 16px; border: 3px solid var(--ink); border-radius: 6px; background: var(--mustard); color: var(--ink); box-shadow: 5px 5px 0 var(--ink); }
+.storm-lock { display: grid; gap: 8px; padding: 14px 16px 18px; border: 3px solid var(--ink); border-radius: 6px; background: var(--mustard); color: var(--ink); box-shadow: 5px 5px 0 var(--ink); }
 .storm-lock > *, .storm-lock p { margin: 0; }
 .storm-lock h2 { color: inherit; font-size: 1.6rem; line-height: 1.05; }
 .storm-lock-left { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .storm-lock form { display: grid; gap: 8px; margin-top: 4px; }
 .storm-lock label { font-weight: 800; font-size: 1.05rem; }
 .storm-lock form > div { display: flex; flex-wrap: wrap; gap: 10px; }
-.storm-lock input { flex: 1 1 200px; min-width: 0; min-height: 50px; padding: 0 14px; border: 3px solid var(--ink); border-radius: 4px; background: #FFF9EA; color: var(--ink); font: inherit; font-size: 1rem; }
-.storm-lock .btn { flex: 1 0 auto; width: auto; }
+.storm-lock input { flex: 1 1 130px; min-width: 0; min-height: 50px; padding: 0 14px; border: 3px solid var(--ink); border-radius: 4px; background: #FFF9EA; color: var(--ink); font: inherit; font-size: 1rem; }
+.storm-lock .btn { flex: 0 0 auto; width: auto; }
 .storm-lock .storm-small { color: var(--ink); }
 .storm-lock-e { font-weight: 700; color: #7A1500; }
