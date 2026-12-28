@@ -36,7 +36,7 @@ export interface Print {
   /** The server's own time for the check: how its list and ours are matched. */
   at?: string;
 }
-export interface Shot { id: string; photo: Blob; thumb: string; takenAt: number | null; gps: { lat: number; lng: number } | null; dhash: string | null; /** We guessed its place and were wrong: no second guess. */ asked?: boolean }
+export interface Shot { id: string; photo: Blob; thumb: string; takenAt: number | null; gps: { lat: number; lng: number } | null; dhash: string | null; /** We guessed its place and were wrong: no second guess, and it keeps its day. */ asked?: boolean; day?: string }
 
 const SPEC: StoreSpec = { db: 'fixmypvd-storm', store: 'photos' };
 /** This visit's photos when the browser won't store them (private mode, full phone). */

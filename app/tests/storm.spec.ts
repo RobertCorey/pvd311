@@ -161,6 +161,53 @@ test('a second problem sent too soon goes out from the storm map, and only then 
   await expect(page.getByText('One report is saved on this phone')).toHaveCount(0);
 });
 
+/** A problem of the storm map whose report is still in this phone's outbox. */
+const savedReport = (page: Page, attempts = 0) => page.evaluate((attempts) => new Promise<void>((ok) => {
+  localStorage.setItem('fixmypvd.sent', '["p1"]');
+  localStorage.setItem('fixmypvd.storm.v1', JSON.stringify({ walk: null, prints: [{ id: 'p1', thumb: '', day: '2026-12-29', lat: 41.8443, lng: -71.3915, corner: null, place: 'Cole Ave & Faunce Dr', hood: 'Blackstone', kind: 'problem', what: 'pothole', dhash: null, state: 'todo' }] }));
+  const r = indexedDB.open('fixmypvd', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('outbox', { keyPath: 'id', autoIncrement: true });
+  r.onsuccess = () => {
+    const tx = r.result.transaction('outbox', 'readwrite');
+    tx.objectStore('outbox').add({ queuedAt: Date.now(), clientId: 'p1', attempts, report: { category: 'pothole', description: 'By the bus stop', address: '99 Corrected St', lat: 41.8443, lng: -71.3915, extra: null, photo: null } });
+    tx.oncomplete = () => { r.result.close(); ok(); };
+  };
+}), attempts);
+
+test('a saved report: signed out it asks to sign in', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await savedReport(page);
+  await page.reload();
+  await expect(page.getByText('Reports saved on this phone: 1. Sign in')).toBeVisible();
+  await expect(page.locator('#gate-title')).toBeVisible();
+});
+
+test('two tabs send a saved report once; a refusal says so', async ({ page, context }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  await savedReport(page);
+  const two = await context.newPage();
+  await open(two, '/about', DURING, { signedIn: true });
+  let n = 0;
+  await context.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  for (const p of [page, two]) {
+    await p.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [] } }));
+    await p.route(`${API}/api/report`, async (r) => { n++; await new Promise((ok) => setTimeout(ok, 1500)); await r.fulfill({ status: 400, json: { error: 'invalid_field' } }); });
+  }
+  await Promise.all([page.goto('/storm'), two.goto('/storm')]);
+  await expect.poll(() => n).toBe(1);
+  await page.waitForTimeout(800);
+  expect(n).toBe(1);
+  await expect.poll(async () => (await Promise.all([page, two].map((p) => p.getByText("We couldn't send a saved report").count()))).some(Boolean)).toBe(true);
+});
+
+test('a report refused three times comes back as it was written', async ({ page }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  await savedReport(page, 3);
+  await page.reload();
+  await page.getByRole('button', { name: /Check and send: Pothole/ }).click();
+  await expect(page.locator('#address')).toHaveValue('99 Corrected St');
+});
+
 test("the phone's Back button goes back to the map, not off the site", async ({ page }) => {
   await open(page, '/storm', DURING);
   await page.getByRole('button', { name: 'Pick a walk' }).click();

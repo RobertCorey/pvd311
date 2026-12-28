@@ -10,27 +10,29 @@ import { MAX_ATTEMPTS, flushOutbox, isOutboxPaused, outbox, resumeOutbox, type O
 export function useSavedReports(signedIn: boolean, onSent: () => void) {
   const [items, setItems] = useState<OutboxItem[] | null>(null);
   const [turn, setTurn] = useState(0);
+  const [refused, setRefused] = useState(isOutboxPaused);
   const told = useRef(onSent);
   told.current = onSent;
   const read = useCallback(() => outbox.all().then(setItems, () => setItems([])), []);
   useEffect(() => { void read(); }, [read]);
   const due = (items ?? []).filter((i) => i.attempts < MAX_ATTEMPTS).length;
+  const again = useCallback(() => { resumeOutbox(); setRefused(false); setTurn((n) => n + 1); }, []);
   const timer = useRef(0), here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; clearTimeout(timer.current); }; }, []);
   useEffect(() => {
     if (!due || !signedIn || !navigator.onLine || isOutboxPaused()) return;
-    flushOutbox(submitReport, 1).then(async ({ sent, waitMs }) => {
+    flushOutbox(submitReport, 1).then(async ({ sent, failed, waitMs }) => {
       if (!here.current) return;
       if (sent) told.current();
+      if (failed) setRefused(true);
       if (waitMs) { clearTimeout(timer.current); timer.current = window.setTimeout(() => setTurn((n) => n + 1), waitMs); }
       await read(); // one fewer to send runs this again
     }).catch(() => {});
   }, [due, signedIn, turn, read]);
   useEffect(() => {
-    const on = () => { resumeOutbox(); setTurn((n) => n + 1); };
-    window.addEventListener('online', on);
-    return () => window.removeEventListener('online', on);
-  }, []);
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [again]);
   return useMemo(() => {
     const ids = (stuck: boolean) => new Set((items ?? []).filter((i) => (i.attempts >= MAX_ATTEMPTS) === stuck).map((i) => i.clientId));
     return {
@@ -39,7 +41,10 @@ export function useSavedReports(signedIn: boolean, onSent: () => void) {
       waiting: ids(false),
       /** Refused three times: it never goes by itself, so it is offered again as something to look over. */
       stuck: ids(true),
-      forget: async (clientId: string) => { for (const i of await outbox.all().catch(() => [])) if (i.clientId === clientId && i.id != null) await outbox.remove(i.id).catch(() => undefined); await read(); },
+      /** The server said no to one: nothing more goes until `again`. */
+      refused, again,
+      find: (clientId: string) => items?.find((i) => i.clientId === clientId) ?? null,
+      forget: async (clientId: string) => { for (const i of await outbox.all().catch(() => [])) if (i.clientId === clientId && i.id != null) await outbox.remove(i.id).catch(() => undefined); again(); await read(); },
     };
-  }, [items, read]);
+  }, [items, read, refused, again]);
 }

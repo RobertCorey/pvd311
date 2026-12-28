@@ -1620,5 +1620,8 @@
   "storm.todo.removed": "Removed.",
   "storm.todo.undo": "Undo",
   "storm.todo.elsewhere": "No, it was somewhere else",
-  "storm.day.hood": "The closest stamp you don't have is {hood}."
+  "storm.day.hood": "The closest stamp you don't have is {hood}.",
+  "storm.saved.signIn": "Reports saved on this phone: {n}. Sign in and they go to Providence 311.",
+  "storm.saved.refused": "We couldn't send a saved report. Reports still on this phone: {n}.",
+  "storm.saved.again": "Try again"
 }

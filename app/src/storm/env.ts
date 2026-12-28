@@ -1,6 +1,7 @@
 /** Everything the storm game asks of the world outside its page, in one place, so a preview can answer instead. */
 import { apiFetch, parseError, withTimeout } from '../api/client';
 import { myReports } from '../api/me';
+import type { ReportSubmission } from '../api/types';
 import { authHeaders } from '../lib/auth';
 import { draftStore } from '../lib/draft';
 import { forwardGeocode, reverseGeocode } from '../lib/geo';
@@ -36,7 +37,9 @@ const locate = () => new Promise<{ lat: number; lng: number }>((ok, no) => {
 });
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
  *  report's idempotency key: the same problem opened twice is filed once. The address is in English, for the city. */
-async function toForm(p: Print, photo: Blob | null): Promise<boolean> {
+async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | null): Promise<boolean> {
+  // Refused before: exactly what they had written then, not the storm map's first version.
+  if (kept) return draftStore.save({ category: kept.category, address: kept.address, lat: kept.lat ?? null, lng: kept.lng ?? null, extra: kept.extra ?? {}, description: kept.description, descriptionOriginal: kept.descriptionOriginal ?? null, photo, clientId: p.id, reason: 'autosave' });
   const t = withTimeout(4000);
   const found = p.near ? await reverseGeocode(p.lat, p.lng, t.signal).catch(() => null) : null;
   t.done();

@@ -106,7 +106,10 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   // Everything past the first screen is one step deeper in the browser's history, so the phone's Back button returns to
   // the map instead of leaving the site.
   const deep = !!(here.state as { storm?: boolean } | null)?.storm;
+  const deepNow = useRef(deep);
+  deepNow.current = deep;
   const setView = (v: View) => {
+    const deep = deepNow.current; // a photo's own second may have passed since this was made
     show(v);
     if (v !== 'home' && !deep) nav({ pathname: here.pathname, search: here.search }, { state: { storm: true } });
     if (v === 'home' && deep) nav(-1);
@@ -176,7 +179,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const sent = reports.filter((r) => r.lat != null && r.lng != null) as (StormReportItem & LatLng)[];
   /** Which report a problem photo became: they share a key. */
   const reportOf = useMemo(() => new Map((listed ?? []).filter((r) => r.clientId).map((r) => [r.clientId!, r])), [listed]);
-  const [handed, setHanded] = useState(() => new Set(sentDrafts.all())); // sent from the form on this phone, maybe not on the server's list yet
+  const [handed] = useState(() => new Set(sentDrafts.all())); // sent from the form on this phone, maybe not on the server's list yet
   /** Of those, the ones still in this phone's outbox: `waiting` go out by themselves from here, `stuck` need another look. */
   const saves = useSavedReports(!!uid, () => { env.reports().then(setListed).catch(() => {}); });
   const left = (id: string) => handed.has(id) && !saves.stuck.has(id);
@@ -303,7 +306,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     const m = stage.current?.map, near = g?.at ?? lastPlace.current;
     if (near) m?.flyTo(near.lat, near.lng, 0.22, 700); else if (walk) m?.flyFit(walk.route.path, 700); else m?.flyCity(500);
   }, [shot, view, spots]); // eslint-disable-line react-hooks/exhaustive-deps
-  const placeDay = shot?.takenAt && DAYS.includes(etDay(shot.takenAt)) && etDay(shot.takenAt) <= today ? etDay(shot.takenAt) : DAYS.includes(today) ? today : DAYS[DAYS.length - 1];
+  const placeDay = shot?.day ?? (shot?.takenAt && DAYS.includes(etDay(shot.takenAt)) && etDay(shot.takenAt) <= today ? etDay(shot.takenAt) : DAYS.includes(today) ? today : DAYS[DAYS.length - 1]);
   /** Already checked: said before they tap, not after. */
   const again = shot && place ? repeats(prints, { dhash: shot.dhash, day: placeDay, corner: place.corner, ...place.at }) : null;
 
@@ -358,12 +361,19 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const moveIt = async (p: Print) => {
     const photo = await photos.get(p.id).catch(() => null);
     if (!photo) { setMsg(t('storm.why.lost')); return; }
-    const s: Shot = { id: crypto.randomUUID(), photo, thumb: p.thumb, takenAt: null, gps: null, dhash: p.dhash, asked: true };
+    const s: Shot = { id: crypto.randomUUID(), photo, thumb: p.thumb, takenAt: null, day: p.day, gps: null, dhash: p.dhash, asked: true };
     await photos.put(s.id, photo);
     setPrint(p.id, { state: 'no', why: 'removed' }); void photos.drop(p.id);
     roll.add([s]); setShots([s, ...shots]); setView('roll');
   };
-  const report = async (p: Print) => { if (saves.stuck.has(p.id)) { await saves.forget(p.id); sentDrafts.remove(p.id); setHanded(new Set(sentDrafts.all())); } if (await env.toForm(p, await photos.get(p.id).catch(() => null))) nav(`/?resume=1&c=${p.what ?? 'storm_drain'}`); else setMsg(t('storm.roll.formFailed')); };
+  const report = async (p: Print) => {
+    const kept = saves.stuck.has(p.id) ? saves.find(p.id)?.report : null;
+    const photo = kept ? await kept.photo?.arrayBuffer().then((b) => new Blob([b], { type: 'image/jpeg' }), () => photos.get(p.id)) ?? null : await photos.get(p.id).catch(() => null);
+    if (await env.toForm(p, photo, kept)) {
+      if (kept) { sentDrafts.remove(p.id); await saves.forget(p.id); }
+      nav(`/?resume=1&c=${kept?.category ?? p.what ?? 'storm_drain'}`);
+    } else setMsg(t('storm.roll.formFailed'));
+  };
 
   const startName = start ? nameAt(start).name : '';
 
@@ -434,7 +444,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     </div>
   );
   const onPhone = prints.filter((p) => p.state === 'todo' && saves.waiting.has(p.id)).length;
-  const savedLine = onPhone > 0 && <p className="storm-note" role="status">{t(onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}</p>;
+  const savedLine = onPhone > 0 && <p className="storm-note" role="status">{t(!uid && !env.preview ? 'storm.saved.signIn' : saves.refused ? 'storm.saved.refused' : onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}{!!uid && saves.refused && <> <button type="button" className="storm-x" onClick={saves.again}>{t('storm.saved.again')}</button></>}</p>;
   const undo = gone && <p className="storm-small storm-undo" role="status">{t('storm.todo.removed')} <button type="button" className="storm-x" onClick={() => { setPrint(gone.id, { state: 'todo', why: gone.why, rev: (gone.rev ?? 0) + 1 }); setGone(null); }}>{t('storm.todo.undo')}</button></p>;
   const todoList = todo.length > 0 && (
     <section className="storm-todo" aria-labelledby="storm-todo-h">
@@ -460,7 +470,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       </ul>
     </section>
   );
-  const gate = adding && !uid && !env.preview && waiting.length > 0 && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
+  const gate = adding && !uid && !env.preview && (waiting.length > 0 || onPhone > 0) && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
   const later = adding && shots.length > 0 && !progress && <button type="button" className="btn btn-primary" onClick={() => setView('roll')}>{t('storm.roll.resume', { n: num(shots.length) })}</button>;
   const refused = prints.filter((p) => p.state === 'no' && p.why !== 'removed');
   // New stamps are shown once, at the end of a roll, however many sittings the roll took.

@@ -49,27 +49,36 @@ export const isOutboxPaused = () => paused;
  * records the attempt so a permanently-rejected item is retried at most MAX_ATTEMPTS
  * times (then it stays in the store, flagged, instead of looping). `waitMs` is set when the stop was only a wait.
  */
-export async function flushOutbox(send: (r: OutboxItem['report'], clientId: string) => Promise<unknown>, max = Infinity): Promise<{ sent: number; failed: number; remaining: number; waitMs?: number }> {
-  if (flushing || paused) return { sent: 0, failed: 0, remaining: (await outbox.pending().catch(() => [])).length };
+type Flushed = { sent: number; failed: number; remaining: number; waitMs?: number };
+type Send = (r: OutboxItem['report'], clientId: string) => Promise<unknown>;
+export async function flushOutbox(send: Send, max = Infinity): Promise<Flushed> {
+  const idle = async () => ({ sent: 0, failed: 0, remaining: (await outbox.pending().catch(() => [])).length });
+  if (paused) return idle();
+  // Another screen or another tab is sending right now: look again in a moment, never send beside it.
+  if (flushing) return { ...(await idle()), waitMs: 2000 };
   flushing = true;
-  let sent = 0, failed = 0;
   try {
-    const items = (await outbox.pending()).sort((a, b) => a.queuedAt - b.queuedAt);
-    for (const it of items) {
-      if (sent >= max) break;
-      try {
-        await send(it.report, it.clientId);
-        await outbox.remove(it.id!);
-        sent++;
-      } catch (e) {
-        const waitMs = retryIn(e);
-        if (waitMs !== null) return { sent, failed, remaining: (await outbox.pending()).length, waitMs };
-        failed++;
-        paused = true;
-        await outbox.put({ ...it, attempts: (it.attempts ?? 0) + 1, lastError: (e as Error)?.message?.slice(0, 120) }).catch(() => {});
-        break;
-      }
-    }
-    return { sent, failed, remaining: (await outbox.pending()).length };
+    if (!navigator.locks) return await flushNow(send, max);
+    return await navigator.locks.request('fixmypvd.outbox', { ifAvailable: true }, async (lock) => (lock ? flushNow(send, max) : { ...(await idle()), waitMs: 2000 }));
   } finally { flushing = false; }
+}
+async function flushNow(send: Send, max: number): Promise<Flushed> {
+  let sent = 0, failed = 0;
+  const items = (await outbox.pending()).sort((a, b) => a.queuedAt - b.queuedAt);
+  for (const it of items) {
+    if (sent >= max) break;
+    try {
+      await send(it.report, it.clientId);
+      await outbox.remove(it.id!);
+      sent++;
+    } catch (e) {
+      const waitMs = retryIn(e);
+      if (waitMs !== null) return { sent, failed, remaining: (await outbox.pending()).length, waitMs };
+      failed++;
+      paused = true;
+      await outbox.put({ ...it, attempts: (it.attempts ?? 0) + 1, lastError: (e as Error)?.message?.slice(0, 120) }).catch(() => {});
+      break;
+    }
+  }
+  return { sent, failed, remaining: (await outbox.pending()).length };
 }

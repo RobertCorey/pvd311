@@ -1686,5 +1686,8 @@
   "storm.todo.removed": "Quitado.",
   "storm.todo.undo": "Deshacer",
   "storm.todo.elsewhere": "No, fue en otro lugar",
-  "storm.day.hood": "El sello más cercano que te falta es {hood}."
+  "storm.day.hood": "El sello más cercano que te falta es {hood}.",
+  "storm.saved.signIn": "Reportes guardados en este teléfono: {n}. Inicia sesión y saldrán hacia el 311 de Providence.",
+  "storm.saved.refused": "No pudimos enviar un reporte guardado. Reportes que siguen en este teléfono: {n}.",
+  "storm.saved.again": "Intentar otra vez"
 }
