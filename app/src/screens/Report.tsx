@@ -270,6 +270,8 @@ export default function Report() {
       const gps = await readExifGps(file);
       if (gps && inProvidence(gps.lat, gps.lng)) {
         hasGps = true;
+        // A photo from somewhere else is another problem, not the one /storm handed over: it gets its own key.
+        if (keepId.current && loc && Math.hypot((gps.lat - loc.lat) * 111_000, (gps.lng - loc.lng) * 83_000) > 60) { draftId.current = crypto.randomUUID(); keepId.current = false; }
         setPhotoHasGps(true);
         setLoc(gps); setOutside(false); setAddrFeedback(null);
         setLocMsg(t('report.location.foundInPhoto'));

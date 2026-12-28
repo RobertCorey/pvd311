@@ -28,7 +28,7 @@
 .storm-zoom button { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1; cursor: pointer; }
 .storm-osm { position: absolute; left: 0; bottom: 0; padding: 3px 8px; font-size: 0.72rem; color: #C4D3E4; background: rgba(14, 22, 41, 0.72); text-decoration: none; }
 
-.storm-panel { overflow-x: clip; padding: 16px 16px 8px; display: grid; gap: 12px; min-width: 0; }
+.storm-panel { overflow-x: clip; overflow-clip-margin: 8px; padding: 16px 16px 8px; display: grid; gap: 12px; min-width: 0; }
 .storm-panel > * { min-width: 0; margin: 0; }
 .storm-panel .btn { width: 100%; text-decoration: none; text-align: center; }
 .storm-lede { font-size: 1.08rem; line-height: 1.45; text-wrap: pretty; }
@@ -190,3 +190,6 @@
 .storm-stop { padding: 8px 12px; border-radius: var(--radius); background: var(--ink-soft); }
 .storm-links { display: flex; justify-content: center; gap: 28px; }
 .storm-todo li .storm-x { grid-column: 1 / -1; justify-self: center; }
+.storm-sure { grid-column: 1 / -1; display: grid; gap: 8px; padding-top: 10px; border-top: 2px solid var(--line); }
+.storm-sure p, .storm-undo { margin: 0; }
+.storm-ask .storm-msg:empty { min-height: 0; margin: 0; }

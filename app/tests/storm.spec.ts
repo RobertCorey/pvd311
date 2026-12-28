@@ -95,6 +95,11 @@ test('signed in: a clear drain is checked and scored, a blocked one goes to the 
   await page.locator('.storm-clear').click();
   await expect(page.locator('.storm-score')).toContainText('10 points');
   await expect(page.locator('.storm-todo')).toContainText('This drain looked blocked in your photo.');
+  await page.getByRole('button', { name: /^Remove/ }).click();
+  await expect(page.locator('.storm-todo')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('button', { name: /Check and send/ }).click(); // its corner was our guess, so it asks before the form opens
+  await expect(page.locator('.storm-sure')).toContainText('Was it at this corner?');
   await expect(page.locator('.storm-score')).toContainText("We can't check photos right now");
   await page.clock.fastForward(20 * 60_000);
   expect(n).toBe(3); // told to come back in an hour, so nothing is uploaded again before
@@ -127,6 +132,42 @@ test('a problem goes through the report form with its photo and its own key, onc
   await expect(page.locator('.storm-todo')).toContainText('One problem still needs you');
   await expect(page.locator('.storm-todo')).not.toContainText('Pothole');
   await expect(page.locator('.storm-score')).toContainText('20 points');
+});
+
+test('a second problem sent too soon goes out from the storm map, and only then is it on its way', async ({ page }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [] } }));
+  await roll(page, 1);
+  await page.locator('.storm-two .btn-primary').click();
+  await page.getByRole('button', { name: "Yes, that's it" }).click();
+  await page.locator('.storm-what').getByRole('button', { name: 'Pothole' }).click();
+  await expect(page.locator('.storm-new')).toContainText('Blackstone'); // looking earns the stamp, whatever was found
+  let n = 0;
+  await page.route(`${API}/api/report`, (r) => (++n <= 2
+    ? r.fulfill({ status: 429, json: { error: 'rate_limited', reason: 'gap', retryAfterSec: 40 } })
+    : r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'pothole', createdAt: DURING } })));
+  await page.getByRole('button', { name: /Check and send: Pothole/ }).click();
+  await expect(page.locator('#address')).not.toHaveValue('');
+  await page.getByRole('button', { name: 'Send to Providence 311' }).click();
+  await expect(page.locator('.queued')).toContainText('It sends by itself');
+  await page.goto('/storm');
+  await expect(page.getByText('One report is saved on this phone')).toBeVisible();
+  await expect(page.locator('.storm-news')).toHaveCount(0);
+  await expect(page.locator('.storm-todo')).toHaveCount(0);
+  await expect.poll(() => n).toBe(2);
+  await page.clock.fastForward(45_000);
+  await expect(page.locator('.storm-news')).toContainText('Your report is on its way');
+  await expect(page.getByText('One report is saved on this phone')).toHaveCount(0);
+});
+
+test("the phone's Back button goes back to the map, not off the site", async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await page.getByRole('button', { name: 'Pick a walk' }).click();
+  await expect(page.locator('.storm-where')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/storm$/);
+  await expect(page.getByRole('button', { name: 'Pick a walk' })).toBeVisible();
 });
 
 test('without the map the page still says what to look for', async ({ page }) => {

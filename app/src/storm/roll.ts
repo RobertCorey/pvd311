@@ -18,6 +18,10 @@ export interface Print {
   place: string;
   near?: boolean;
   hood: string | null;
+  /** Where the photo itself says it was, when `lat`/`lng` is the corner: what the city needs if it turns out to be a problem. */
+  raw?: { lat: number; lng: number };
+  /** The corner was only our guess: asked about before a report goes out. */
+  guessed?: boolean;
   kind: 'clear' | 'problem';
   /** Problem only: the report category. */
   what?: string;
@@ -27,10 +31,12 @@ export interface Print {
   why?: string;
   /** Problem only: the last news about its report shown to the walker, so each is celebrated once. */
   told?: 'way' | 'city';
+  /** Goes up when a step is undone, so the undone copy in storage or in another tab doesn't win. */
+  rev?: number;
   /** The server's own time for the check: how its list and ours are matched. */
   at?: string;
 }
-export interface Shot { id: string; photo: Blob; thumb: string; takenAt: number | null; gps: { lat: number; lng: number } | null; dhash: string | null }
+export interface Shot { id: string; photo: Blob; thumb: string; takenAt: number | null; gps: { lat: number; lng: number } | null; dhash: string | null; /** We guessed its place and were wrong: no second guess. */ asked?: boolean }
 
 const SPEC: StoreSpec = { db: 'fixmypvd-storm', store: 'photos' };
 /** This visit's photos when the browser won't store them (private mode, full phone). */
@@ -70,7 +76,7 @@ const RANK = { new: 0, todo: 1, done: 2, ok: 2, no: 2 } as const;
 /** Two tabs keep one list (email sign-in opens a second one): every print once, the one further along. */
 export function merge(a: readonly Print[], b: readonly Print[]): Print[] {
   const out = new Map(a.map((p) => [p.id, p]));
-  for (const p of b) { const q = out.get(p.id); if (!q || RANK[p.state] > RANK[q.state]) out.set(p.id, p); }
+  for (const p of b) { const q = out.get(p.id); const later = (p.rev ?? 0) - (q?.rev ?? 0); if (!q || later > 0 || (!later && RANK[p.state] > RANK[q.state])) out.set(p.id, p); }
   return [...out.values()];
 }
 

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type UIEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { STORM_KINDS, stormPhase, stormPhotosOpen } from '@shared/storm';
 import { CLEAR_POINTS, etDay, stormLevel, stormScore, type StormCheck } from '@shared/stormPoints';
 import { ApiError } from '../api/types';
@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { track } from '../lib/analytics';
 import { useSession } from '../lib/auth';
 import { sentDrafts } from '../lib/draft';
+import { useSavedReports } from './useSavedReports';
 import { hoodOfSync, loadNeighborhoods, type NeighborhoodTable } from '../lib/neighborhoods';
 import { env, type StormReportItem } from './env';
 import type { CityJson, Corner, Find } from './map';
@@ -68,6 +69,7 @@ const insets = (v: View) => ({ top: v === 'home' ? 34 : v === 'pick' || v === 'r
 export default function StormGame({ onFail, safety }: { onFail: () => void; safety: ReactNode }) {
   const { t, lang } = useI18n();
   const nav = useNavigate();
+  const here = useLocation();
   const session = useSession();
   const phase = stormPhase(env.now());
   const today = etDay(env.now());
@@ -94,13 +96,23 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
 
   const [view, setViewNow] = useState<View>(() => { const s = load(), sent = sentDrafts.all(); return s.walk && phase !== 'after' && !walked(s, today) && !s.prints.some((p) => p.kind === 'problem' && !p.told && sent.includes(p.id)) ? 'walk' : 'home'; });
   const over = !!walk && walked(saved, today);
-  const setView = (v: View) => {
+  const show = useCallback((v: View) => {
     setViewNow(v); setMsg(null);
     requestAnimationFrame(() => {
       top.current?.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
       (top.current?.querySelector<HTMLElement>('.storm-panel h2[tabindex]') ?? top.current)?.focus({ preventScroll: true });
     });
+  }, []);
+  // Everything past the first screen is one step deeper in the browser's history, so the phone's Back button returns to
+  // the map instead of leaving the site.
+  const deep = !!(here.state as { storm?: boolean } | null)?.storm;
+  const setView = (v: View) => {
+    show(v);
+    if (v !== 'home' && !deep) nav({ pathname: here.pathname, search: here.search }, { state: { storm: true } });
+    if (v === 'home' && deep) nav(-1);
   };
+  const wasDeep = useRef(deep);
+  useEffect(() => { if (wasDeep.current && !deep) show('home'); wasDeep.current = deep; }, [deep, show]);
   /** Said out loud to screen readers, from a line that never leaves the page. */
   const [said, setSaid] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -135,16 +147,20 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     busy.current = true;
     (async () => {
       const photo = await photos.get(p.id);
-      if (!photo) { setPrint(p.id, { state: 'no', why: 'lost' }); return; }
+      // The page may be gone by now (they left for the report form): keep the answer in storage too, before the photo goes.
+      const settle = (patch: Partial<Print>) => {
+        setPrint(p.id, patch);
+        const s = load();
+        try { localStorage.setItem(KEY, JSON.stringify({ ...s, prints: s.prints.map((x) => (x.id === p.id ? { ...x, ...patch } : x)) })); } catch { /* private mode */ }
+      };
+      if (!photo) { settle({ state: 'no', why: 'lost' }); return; }
       const r = await env.check(p, photo);
       setCheckNote(null);
       track('storm_print', { category: r.verdict });
-      if (r.verdict === 'clear' && r.reason !== 'photo_used') setPrint(p.id, { state: 'ok', at: r.check.at });
-      else if (r.verdict === 'problem') { setPrint(p.id, { kind: 'problem', what: 'storm_drain', state: 'todo', why: 'looks_blocked', at: r.check.at }); return; }
-      else setPrint(p.id, { state: 'no', why: r.reason ?? r.verdict });
+      if (r.verdict === 'clear' && r.reason !== 'photo_used') settle({ state: 'ok', at: r.check.at });
+      else if (r.verdict === 'problem') { settle({ kind: 'problem', what: 'storm_drain', state: 'todo', why: 'looks_blocked', at: r.check.at, ...p.raw }); return; }
+      else settle({ state: 'no', why: r.reason ?? r.verdict });
       setChecks((c) => (c.some((x) => x.at === r.check.at) ? c : [...c, r.check]));
-      // The page may be gone by now (they left for the report form): keep the answer before the photo goes.
-      if (r.verdict === 'clear' && r.reason !== 'photo_used') { const s = load(); try { localStorage.setItem(KEY, JSON.stringify({ ...s, prints: s.prints.map((x) => (x.id === p.id ? { ...x, state: 'ok', at: r.check.at } : x)) })); } catch { /* private mode */ } }
       void photos.drop(p.id);
     })().catch((e) => {
       const code = e instanceof ApiError ? e.code ?? '' : '';
@@ -160,7 +176,10 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const sent = reports.filter((r) => r.lat != null && r.lng != null) as (StormReportItem & LatLng)[];
   /** Which report a problem photo became: they share a key. */
   const reportOf = useMemo(() => new Map((listed ?? []).filter((r) => r.clientId).map((r) => [r.clientId!, r])), [listed]);
-  const [handed] = useState(() => new Set(sentDrafts.all())); // sent from the form on this phone, maybe not on the server's list yet
+  const [handed, setHanded] = useState(() => new Set(sentDrafts.all())); // sent from the form on this phone, maybe not on the server's list yet
+  /** Of those, the ones still in this phone's outbox: `waiting` go out by themselves from here, `stuck` need another look. */
+  const saves = useSavedReports(!!uid, () => { env.reports().then(setListed).catch(() => {}); });
+  const left = (id: string) => handed.has(id) && !saves.stuck.has(id);
   const finds = useMemo<Find[]>(() => {
     const out: Find[] = sent.map((r) => ({ id: r.id, lat: r.lat, lng: r.lng, kind: r.status === 'sent' ? 'sent' : 'problem' }));
     for (const p of prints) if (p.state !== 'no' && !reportOf.has(p.id)) out.push({ id: p.id, lat: p.lat, lng: p.lng, kind: p.kind });
@@ -170,29 +189,35 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const { hoods, days } = useMemo(() => {
     const hoods = new Set<string>(), days = new Set<string>();
     const add = (at: LatLng, day: string) => { const h = hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng); if (h) hoods.add(h); days.add(day); };
-    for (const p of prints) if (p.kind === 'clear' && p.state !== 'no') add(p, p.day);
+    // Looking earns the stamp and the postmark, whatever was found. Points for a problem wait until the city has it.
+    for (const p of prints) if (p.state !== 'no') add(p, p.day);
     for (const r of sent) if (r.status === 'sent') add(r, etDay(Date.parse(r.createdAt!)));
     for (const c of checks) if (c.verdict === 'clear' && c.lat != null && c.lng != null) add({ lat: c.lat, lng: c.lng }, c.day);
     return { hoods, days };
   }, [prints, reports, checks, hoodsGeo]); // eslint-disable-line react-hooks/exhaustive-deps
   const score = stormScore({ checks: [...checks, ...prints.filter((p) => p.state === 'ok' && p.at && !checks.some((c) => c.at === p.at)).map((p): StormCheck => ({ corner: p.corner, lat: p.lat, lng: p.lng, day: p.day, verdict: 'clear', at: p.at! }))], reports });
   const { level, next } = stormLevel(score.points);
-  const todo = prints.filter((p) => p.state === 'todo' && !reportOf.has(p.id) && !handed.has(p.id));
-  const coming = reports.filter((r) => r.status !== 'sent').length + prints.filter((p) => p.state === 'todo' && p.day === today && handed.has(p.id) && !reportOf.has(p.id)).length;
+  /** The stamp to go for next: the closest neighborhood to the last place checked that has none yet. */
+  const nextHood = useMemo(() => {
+    const at = finds[finds.length - 1];
+    return at ? spots.filter((s) => s.hood && !hoods.has(s.hood)).map((s) => ({ h: s.hood, d: metres(s, at) })).sort((a, b) => a.d - b.d)[0]?.h ?? null : null;
+  }, [finds, spots, hoods]);
+  const todo = prints.filter((p) => p.state === 'todo' && !reportOf.has(p.id) && !left(p.id));
+  const coming = reports.filter((r) => r.status !== 'sent').length + prints.filter((p) => p.state === 'todo' && p.day === today && left(p.id) && !saves.waiting.has(p.id) && !reportOf.has(p.id)).length;
   const placeName = (p: { place: string; near?: boolean }) => (p.near ? t('storm.near', { place: p.place }) : p.place);
 
   /** Places, not photos: a clear drain and a pothole on one corner are one place. */
   const places = useMemo(() => finds.reduce<LatLng[]>((o, f) => (o.some((x) => metres(x, f) < 45) ? o : [...o, f]), []).length, [finds]);
   // News of a report since last time: it left this phone, or the city has it. Said once each, with the map going there.
-  const [news, setNews] = useState<{ p: Print; city: boolean } | null>(null);
+  const [news, setNews] = useState<{ ps: Print[]; city: boolean } | null>(null);
   useEffect(() => {
-    if (view !== 'home') return;
-    const p = prints.find((x) => x.kind === 'problem' && x.told !== 'city' && reportOf.get(x.id)?.status === 'sent') ?? prints.find((x) => x.kind === 'problem' && !x.told && (handed.has(x.id) || reportOf.has(x.id)) && reportOf.get(x.id)?.status !== 'rejected');
-    if (!p) return;
-    const city = reportOf.get(p.id)?.status === 'sent';
-    setNews({ p, city });
-    setPrint(p.id, { told: city ? 'city' : 'way' });
-  }, [prints, reportOf, handed, view, setPrint]);
+    if (news || !saves.known || (view !== 'home' && view !== 'walk')) return;
+    const mine = prints.filter((x) => x.kind === 'problem' && x.state !== 'no'), has = mine.filter((x) => x.told !== 'city' && reportOf.get(x.id)?.status === 'sent');
+    const ps = has.length ? has : mine.filter((x) => !x.told && (reportOf.has(x.id) ? reportOf.get(x.id)!.status !== 'rejected' : left(x.id) && !saves.waiting.has(x.id)));
+    if (!ps.length) return;
+    setNews({ ps, city: has.length > 0 });
+    setSaved((s) => ({ ...s, prints: s.prints.map((x) => (ps.some((p) => p.id === x.id) ? { ...x, told: has.length ? 'city' : 'way' } : x)) }));
+  }, [prints, reportOf, saves, view, news]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { for (const id of reportOf.keys()) void photos.drop(id); }, [reportOf]);
 
   // ── Picking a walk ──
@@ -221,7 +246,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     }).catch(() => { graph.current = null; if (live) { setPlanning(false); setMsg(t('storm.pick.failed')); } });
     return () => { live = false; };
   }, [view, start, minutes, seed, spots]); // eslint-disable-line react-hooks/exhaustive-deps
-  const begin = (at: LatLng) => { setSeed(0); setStart({ lat: at.lat, lng: at.lng }); };
+  const begin = (at: LatLng) => { setSeed(0); setStart({ lat: at.lat, lng: at.lng }); setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) top.current?.querySelector<HTMLElement>('.storm-panel h2')?.focus({ preventScroll: true }); }, 60); };
   const useMine = () => { setMsg(t('storm.pick.finding')); env.locate().then(begin, () => setMsg(t('storm.pick.denied'))); };
   const search = (e: FormEvent) => {
     e.preventDefault();
@@ -229,7 +254,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     setMsg(t('storm.pick.finding'));
     env.geocode(where.trim()).then((h) => { if (h) begin(h); else setMsg(t('storm.pick.notFound')); }).catch(() => setMsg(t('storm.pick.notFound')));
   };
-  const show = (s: Style) => { if (s === style) return; setStyle(s); const r = offers?.[s]; if (r) stage.current?.map?.flyFit(r.path, 600); };
+  const preview = (s: Style) => { if (s === style) return; setStyle(s); const r = offers?.[s]; if (r) stage.current?.map?.flyFit(r.path, 600); };
   /** The offers slide sideways; the one in the middle is the one on the map. */
   const slide = useRef(0);
   const onSlide = (e: UIEvent<HTMLUListElement>) => {
@@ -238,7 +263,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     slide.current = window.setTimeout(() => {
       const mid = ul.getBoundingClientRect().left + ul.clientWidth / 2;
       const near = [...ul.children].map((li) => { const r = li.getBoundingClientRect(); return { s: (li as HTMLElement).dataset.style as Style, d: Math.abs(r.left + r.width / 2 - mid) }; }).sort((a, b) => a.d - b.d)[0];
-      if (near && ul.scrollWidth > ul.clientWidth + 4) show(near.s);
+      if (near && ul.scrollWidth > ul.clientWidth + 4) preview(near.s);
     }, 90);
   };
   const take = (r: Route) => { track('storm_walk', { category: r.style ?? 'new', meta: String(Math.round(r.minutes)) }); setSaved((s) => ({ ...s, walk: { route: r, start: start!, day: today }, at: Date.now() })); setView('walk'); };
@@ -263,6 +288,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const lastShot = useRef<{ takenAt: number | null; corner: string | null } | null>(null);
   /** Where a photo was probably taken: what the photo says, else the next corner of the walk not used yet. */
   const guess = useCallback((s: Shot, used: ReadonlySet<string>): Place | null => {
+    if (s.asked) return null;
     if (s.gps && hoodsGeo && hoodOfSync(hoodsGeo, s.gps.lat, s.gps.lng)) return nameAt(s.gps);
     // Two photos within a minute and a half were taken at one corner.
     const same = lastShot.current, near = same?.takenAt && s.takenAt && Math.abs(s.takenAt - same.takenAt) < 90_000 ? spots.find((x) => x.id === same.corner) : null;
@@ -290,13 +316,14 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     for (const [i, f] of files.entries()) { // one at a time: twenty 12-megapixel photos at once would end the page
       setProgress({ n: i + 1, of: files.length });
       const s = await develop(f);
+      if (s && [...shots, ...out].some((x) => x.dhash && x.dhash === s.dhash && x.takenAt === s.takenAt)) continue; // the same file picked twice
       if (s) { await photos.put(s.id, s.photo); out.push(s); } else failed++;
     }
     out.sort((a, b) => (a.takenAt ?? Infinity) - (b.takenAt ?? Infinity) || 0);
     setProgress(null); setBad(failed); setShots([...shots, ...out]); roll.add(out);
     if (!out.length && !shots.length) { setViewNow('home'); setMsg(t('storm.roll.bad')); }
   };
-  const focusAsk = () => requestAnimationFrame(() => top.current?.querySelector<HTMLElement>('.storm-ask .label')?.focus({ preventScroll: true }));
+  const focusAsk = () => setTimeout(() => top.current?.querySelector<HTMLElement>('.storm-ask .label')?.focus({ preventScroll: true }), 60);
   const nextShot = (added?: Print) => {
     const left = shots.slice(1), seen: LatLng[] = [...finds, ...(added ? [added] : [])];
     setShots(left);
@@ -315,7 +342,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (!shot || !place || developing) return;
     // A clear drain is scored by its corner; a problem keeps the photo's own spot, which is what the city needs.
     const at = kind === 'problem' && place.raw ? place.raw : place.at;
-    const p: Print = { id: shot.id, thumb: shot.thumb, day: placeDay, lat: at.lat, lng: at.lng, corner: place.corner, place: place.name, near: place.near, hood: hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng), kind, what, dhash: shot.dhash, state: kind === 'clear' ? 'new' : 'todo' };
+    const p: Print = { id: shot.id, thumb: shot.thumb, day: placeDay, lat: at.lat, lng: at.lng, corner: place.corner, place: place.name, near: place.near, hood: hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng), kind, what, ...(kind === 'clear' && place.raw ? { raw: place.raw } : {}), ...(kind === 'clear' && place.guessed ? { guessed: true } : {}), dhash: shot.dhash, state: kind === 'clear' ? 'new' : 'todo' };
     const why = kind === 'clear' ? again : prints.some((x) => x.kind === 'problem' && x.what === what && repeats([x], p)) ? 'same_place' : null;
     if (why) { setMsg(t(`storm.why.${why}`)); return; }
     setDeveloping(true); lastPlace.current = at; lastShot.current = { takenAt: shot.takenAt, corner: place.corner };
@@ -325,7 +352,18 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (navigator.vibrate) try { navigator.vibrate(18); } catch { /* not allowed */ }
     setTimeout(() => { setDeveloping(false); nextShot(p); }, 950);
   };
-  const report = async (p: Print) => { if (await env.toForm(p, await photos.get(p.id).catch(() => null))) nav(`/?resume=1&c=${p.what ?? 'storm_drain'}`); else setMsg(t('storm.roll.formFailed')); };
+  const [unsure, setUnsure] = useState<string | null>(null); // the to-do whose corner was only our guess, being asked about
+  const [gone, setGone] = useState<Print | null>(null); // the to-do just removed: one step back
+  /** Not at that corner after all: the photo goes back to be sorted, with no guess this time. */
+  const moveIt = async (p: Print) => {
+    const photo = await photos.get(p.id).catch(() => null);
+    if (!photo) { setMsg(t('storm.why.lost')); return; }
+    const s: Shot = { id: crypto.randomUUID(), photo, thumb: p.thumb, takenAt: null, gps: null, dhash: p.dhash, asked: true };
+    await photos.put(s.id, photo);
+    setPrint(p.id, { state: 'no', why: 'removed' }); void photos.drop(p.id);
+    roll.add([s]); setShots([s, ...shots]); setView('roll');
+  };
+  const report = async (p: Print) => { if (saves.stuck.has(p.id)) { await saves.forget(p.id); sentDrafts.remove(p.id); setHanded(new Set(sentDrafts.all())); } if (await env.toForm(p, await photos.get(p.id).catch(() => null))) nav(`/?resume=1&c=${p.what ?? 'storm_drain'}`); else setMsg(t('storm.roll.formFailed')); };
 
   const startName = start ? nameAt(start).name : '';
 
@@ -350,14 +388,14 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   }), [finds, demo, hoods, spots, phase, drawn, view, start, walk, place, shot]);
   useEffect(() => {
     if (!ready || !news || view !== 'home') return;
-    const m = stage.current?.map, id = reportOf.get(news.p.id)?.id ?? news.p.id;
-    const go = setTimeout(() => { m?.flyTo(news.p.lat, news.p.lng, 0.09, 900); setTimeout(() => m?.burst(id), 700); }, 250);
+    const m = stage.current?.map, p = news.ps[0], id = reportOf.get(p.id)?.id ?? p.id;
+    const go = setTimeout(() => { m?.flyTo(p.lat, p.lng, 0.09, 900); setTimeout(() => m?.burst(id), 700); }, 250);
     return () => clearTimeout(go);
   }, [news, ready, view]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const m = stage.current?.map;
     if (!m) return;
-    m.setInsets(room(view)); if (view !== 'home') setNews(null);
+    m.setInsets(room(view)); if (view !== 'home' && view !== 'walk') setNews(null);
     if (view === 'walk' && walk) m.flyFit(walk.route.path); else if (view === 'home') m.flyCity();
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
   const tap = view === 'pick' ? begin : view === 'roll' && shot ? (at: LatLng) => { if (hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng)) { setPlace({ ...nameAt(at), raw: at }); setMsg(null); const m = stage.current?.map; if (m && m.metersPerPx > 7) m.flyTo(at.lat, at.lng, 0.2, 600); } else setMsg(t('storm.why.outside')); } : undefined;
@@ -389,17 +427,34 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       {waiting.length > 0 && <p className="storm-next">{checkNote && uid ? t(checkNote) : t(uid || env.preview ? 'storm.check.now' : 'storm.check.signIn', { n: num(waiting.length) })}</p>}
     </div>
   ) : null;
+  const newsBox = news && (
+    <div className="storm-news" role="status">
+      <h2 className="storm-big" tabIndex={-1}>{news.ps.length === 1 ? t(news.city ? 'storm.news.city' : 'storm.news.way') : t(news.city ? 'storm.news.cityMany' : 'storm.news.wayMany', { n: num(news.ps.length) })}</h2>
+      <p>{news.ps.length === 1 && `${t(`storm.what.${news.ps[0].what ?? 'storm_drain'}`)}, ${placeName(news.ps[0])}. `}{t(news.city ? 'storm.news.city.body' : 'storm.news.way.body')}</p>
+    </div>
+  );
+  const onPhone = prints.filter((p) => p.state === 'todo' && saves.waiting.has(p.id)).length;
+  const savedLine = onPhone > 0 && <p className="storm-note" role="status">{t(onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}</p>;
+  const undo = gone && <p className="storm-small storm-undo" role="status">{t('storm.todo.removed')} <button type="button" className="storm-x" onClick={() => { setPrint(gone.id, { state: 'todo', why: gone.why, rev: (gone.rev ?? 0) + 1 }); setGone(null); }}>{t('storm.todo.undo')}</button></p>;
   const todoList = todo.length > 0 && (
     <section className="storm-todo" aria-labelledby="storm-todo-h">
       <h2 id="storm-todo-h" className="storm-h3">{t(todo.length === 1 ? 'storm.todo.titleOne' : 'storm.todo.title', { n: num(todo.length) })}</h2>
       <p className="storm-how">{t(todo.length === 1 ? 'storm.todo.bodyOne' : 'storm.todo.body')}</p>
       <ul>
-        {todo.map((p) => (
+        {todo.map((p, i) => (
           <li key={p.id}>
             <img src={p.thumb} alt="" width="64" height="64" />
             <span><b>{t(`storm.what.${p.what ?? 'storm_drain'}`)}</b>{placeName(p)}{p.why === 'looks_blocked' && <em>{t('storm.todo.looks')}</em>}</span>
-            <button type="button" className="btn btn-primary" aria-label={`${t('storm.todo.go')}: ${t(`storm.what.${p.what ?? 'storm_drain'}`)}, ${placeName(p)}`} onClick={() => { void report(p); }}>{t('storm.todo.go')}</button>
-            <button type="button" className="storm-x" aria-label={`${t('storm.todo.remove')}: ${t(`storm.what.${p.what ?? 'storm_drain'}`)}, ${placeName(p)}`} onClick={() => { setPrint(p.id, { state: 'no', why: 'removed' }); void photos.drop(p.id); }}>{t('storm.todo.remove')}</button>
+            <button type="button" className={`btn ${i ? 'btn-secondary' : 'btn-primary'}`} aria-label={`${t('storm.todo.go')}: ${t(`storm.what.${p.what ?? 'storm_drain'}`)}, ${placeName(p)}`} onClick={() => { if (p.guessed) setUnsure(p.id); else void report(p); }}>{t('storm.todo.go')}</button>
+            <button type="button" className="storm-x" aria-label={`${t('storm.todo.remove')}: ${t(`storm.what.${p.what ?? 'storm_drain'}`)}, ${placeName(p)}`} onClick={() => { setPrint(p.id, { state: 'no', why: 'removed' }); if (gone) void photos.drop(gone.id); setGone(p); }}>{t('storm.todo.remove')}</button>
+            {unsure === p.id && (
+              <div className="storm-sure" role="alert">
+                <b>{t('storm.roll.sure')}</b>
+                <p>{t('storm.roll.sure.why', { place: placeName(p) })}</p>
+                <button type="button" className="btn btn-primary" onClick={() => { setUnsure(null); setPrint(p.id, { guessed: false }); void report(p); }}>{t('storm.roll.yes')}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => { setUnsure(null); void moveIt(p); }}>{t('storm.todo.elsewhere')}</button>
+              </div>
+            )}
           </li>
         ))}
       </ul>
@@ -430,15 +485,10 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       <div className="storm-panel">
         {view === 'home' && (
           <>
-            {news ? (
-              <div className="storm-news" role="status">
-                <h2 className="storm-big" tabIndex={-1}>{t(news.city ? 'storm.news.city' : 'storm.news.way')}</h2>
-                <p>{t(`storm.what.${news.p.what ?? 'storm_drain'}`)}, {placeName(news.p)}. {t(news.city ? 'storm.news.city.body' : 'storm.news.way.body')}</p>
-              </div>
-            ) : <p className="storm-lede">{phase === 'on' && finds.length ? (days.has(today) ? t(today === DAYS[5] ? 'storm.day.last.done' : 'storm.day.done', { day: dayName }) : t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { n: num(DAYS.length - DAYS.indexOf(today)) })) : t(phase === 'after' ? 'storm.after' : phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}</p>}
+            {newsBox ?? <p className="storm-lede">{phase === 'on' && finds.length ? (days.has(today) ? t(today === DAYS[5] ? 'storm.day.last.done' : 'storm.day.done', { day: dayName }) : t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { n: num(DAYS.length - DAYS.indexOf(today)) })) : t(phase === 'after' ? 'storm.after' : phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}{phase === 'on' && nextHood && ` ${t('storm.day.hood', { hood: nextHood })}`}</p>}
             {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
             {later}
-            {todoList}
+            {todoList}{undo}{savedLine}
             {phase !== 'after' && <button type="button" className={`btn ${later || todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => { setStart(null); setOffers(null); setView('pick'); }}>{t(phase === 'before' ? 'storm.game.plan' : finds.length ? 'storm.game.next' : 'storm.game.pick')}</button>}
             {adding && fileButton(t('storm.game.develop'), 'btn-secondary')}
             {phase !== 'after' && !finds.length && <p className="storm-small storm-free">{t('storm.game.free')}</p>}
@@ -479,7 +529,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                     const name = s === 'scenic' && r.landmark ? r.landmark : minutes >= 60 && r.hoods.length > 1 ? t('storm.offer.two', { a: r.hoods[0], b: r.hoods[1] }) : r.main ? t('storm.offer.around', { street: r.main }) : t(`storm.style.${s}`);
                     return (
                       <li key={s} data-style={s} className={style === s ? 'is-on' : ''}>
-                        <button type="button" className="storm-offer" aria-pressed={style === s} onClick={(e) => { show(s); e.currentTarget.parentElement!.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}>
+                        <button type="button" className="storm-offer" aria-pressed={style === s} onClick={(e) => { preview(s); e.currentTarget.parentElement!.scrollIntoView({ inline: 'center', block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); }}>
                           <span className="storm-kind">{t(`storm.style.${kind}`)}</span>
                           <strong>{name}</strong>
                           <span className="storm-facts"><b>{t('storm.offer.min', { n: num(Math.round(r.minutes)) })}</b><b>{t('storm.offer.mi', { n: miles(r.meters) })}</b><b>{t(r.stops.length === 1 ? 'storm.offer.corner' : 'storm.offer.corners', { n: num(r.stops.length) })}</b>{r.climb > 18 * (r.meters / 1000) && <b>{t('storm.offer.hilly')}</b>}</span>
@@ -502,13 +552,14 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
         {view === 'walk' && walk && (
           <>
             <div className="storm-bar"><h2 tabIndex={-1}>{t(phase === 'before' ? 'storm.walk.saved' : 'storm.walk.title')}</h2><button type="button" className="storm-x" onClick={() => setView('pick')}>{t('storm.walk.other')}</button></div>
-            <p className="storm-how">{t(phase === 'before' ? 'storm.walk.wait' : 'storm.walk.body')}</p>
+            {newsBox}
+            {!walk.route.stops.some((x) => visited.has(x.id)) && <p className="storm-how">{t(phase === 'before' ? 'storm.walk.wait' : 'storm.walk.body')}</p>}
             {later}
             <div className="storm-acts">
               {adding && fileButton(t('storm.walk.back'), later ? 'btn-secondary' : 'btn-primary')}
               {phase !== 'before' && <a className="btn btn-secondary" href={maps} target="_blank" rel="noopener">{t('storm.walk.maps')}</a>}
             </div>
-            {todoList}
+            {todoList}{undo}{savedLine}
             {gate}
             {scoreLine}
             {safety}
@@ -547,6 +598,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                   {!asking ? (
                     <>
                       <p className="label" tabIndex={-1}>{t('storm.roll.what')}</p>
+                      <p className="storm-msg" role="status">{msg ?? (again && !developing ? t(`storm.why.${again}`) : null)}</p>
                       <div className="storm-two">
                         <button type="button" className="btn storm-clear" aria-disabled={!place || (!!again && !developing)} disabled={developing} onClick={() => { if (place) commit('clear'); else setMsg(t('storm.roll.first')); }}>{t('storm.roll.clear')}<small aria-hidden="true">+10</small><span className="storm-vh">{t('storm.roll.ten')}</span></button>
                         <button type="button" className="btn btn-primary" aria-disabled={!place} disabled={developing} onClick={() => { if (place) { setAsking(true); setMsg(null); focusAsk(); } else setMsg(t('storm.roll.first')); }}>{t('storm.roll.problem')}<small>{t('storm.roll.twenty')}</small></button>
@@ -568,7 +620,6 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                       <div className="storm-links"><button type="button" className="storm-x" onClick={() => { setAsking(false); setMsg(null); focusAsk(); }}>{t('storm.back')}</button>{msg && <button type="button" className="storm-x" onClick={skip}>{t('storm.roll.skip')}</button>}</div>
                     </>
                   )}
-                  <p className="storm-msg" role="status">{asking ? null : msg ?? (again && !developing ? t(`storm.why.${again}`) : null)}</p>
                 </div>
               </div>
             )}
@@ -579,7 +630,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
           <>
             <h2 className="storm-big" tabIndex={-1}>{t(places === 1 ? 'storm.done.titleOne' : 'storm.done.title', { n: num(places) })}</h2>
             {later}
-            {todoList}
+            {todoList}{undo}{savedLine}
             {fresh.length > 0 && <Quiet><Suspense fallback={null}><NewStamps hoods={fresh} /></Suspense></Quiet>}
             {scoreLine}
             {gate}
@@ -595,7 +646,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
               <section aria-labelledby="storm-no-h"><h2 id="storm-no-h" className="storm-h">{t('storm.no.title')}</h2>
                 <ul className="storm-nos">{refused.map((p) => <li key={p.id}><img src={p.thumb} alt="" width="48" height="48" /><span>{t(`storm.why.${p.why ?? 'unclear_photo'}`)}</span></li>)}</ul></section>
             )}
-            {hoods.size > 0 && <Quiet><Suspense fallback={null}><PostcardView hoods={[...hoods]} places={places} sent={prints.filter((p) => p.kind === 'problem' && (handed.has(p.id) || reportOf.has(p.id)) && reportOf.get(p.id)?.status !== 'rejected').length} /></Suspense></Quiet>}
+            {hoods.size > 0 && <Quiet><Suspense fallback={null}><PostcardView hoods={[...hoods]} places={places} sent={score.problems} /></Suspense></Quiet>}
             {msg && view !== 'home' && <p className="storm-msg" role="status">{msg}</p>}
             <Quiet><Suspense fallback={null}><Passport hoods={hoods} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>
           </>

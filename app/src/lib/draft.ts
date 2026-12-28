@@ -30,6 +30,7 @@ const SENT = 'fixmypvd.sent';
 export const sentDrafts = {
   all: (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } },
   add: (id: string) => { try { localStorage.setItem(SENT, JSON.stringify([...sentDrafts.all(), id].slice(-100))); } catch { /* private mode */ } },
+  remove: (id: string) => { try { localStorage.setItem(SENT, JSON.stringify(sentDrafts.all().filter((x) => x !== id))); } catch { /* private mode */ } },
 };
 
 const tx = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => idbTx<T>(SPEC, mode, fn);

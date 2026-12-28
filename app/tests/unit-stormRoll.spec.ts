@@ -8,6 +8,8 @@ test('two tabs: every print once, the one further along, whichever tab has it', 
   const a = [print('1'), print('2', { state: 'ok' })], b = [print('1', { state: 'ok' }), print('2'), print('3')];
   expect(merge(a, b).map((p) => [p.id, p.state])).toEqual([['1', 'ok'], ['2', 'ok'], ['3', 'new']]);
   expect(merge(b, a).map((p) => p.state).sort()).toEqual(['new', 'ok', 'ok']);
+  const gone = [print('1', { state: 'no' })], back = [print('1', { state: 'todo', rev: 1 })]; // undone
+  for (const both of [merge(gone, back), merge(back, gone)]) expect(both[0].state).toBe('todo');
 });
 
 test('the same place counts once a day, the same photo never twice, a refused one can be taken again', () => {
