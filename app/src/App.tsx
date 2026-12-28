@@ -23,11 +23,12 @@ const Week = lazy(() => import('./screens/Week'));
  *  A /week link the Worker will 400 (lib/week.ts) is a short page too, so it gets no blank either. */
 function tallRoute(pathname: string, search: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/storm') return true;
   return path === '/week' && weekLinkProblem(new URLSearchParams(search).get('until')) == null;
 }
 function RouteFallback() {
   const { pathname, search } = useLocation();
-  return tallRoute(pathname, search) ? <div className="route-loading" aria-hidden="true" /> : null;
+  return tallRoute(pathname, search) ? <div className={`route-loading${/^\/storm\/?$/.test(pathname) ? ' is-storm' : ''}`} aria-hidden="true" /> : null;
 }
 
 export default function App() {

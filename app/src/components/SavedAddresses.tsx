@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSession } from '../lib/auth';
+import { useAccount } from '../lib/auth';
 import { getMe, type SavedAddress } from '../api/me';
 import { forwardGeocode } from '../lib/geo';
 import { useT } from '../i18n';
@@ -10,7 +10,7 @@ export interface PickedAddress { address: string; lat: number | null; lng: numbe
 /** Chips of the account's saved addresses (nothing when signed out or none saved). Geocodes on pick when no coords are stored. */
 export default function SavedAddresses({ onPick }: { onPick: (a: PickedAddress) => void }) {
   const t = useT();
-  const session = useSession();
+  const session = useAccount();
   const [items, setItems] = useState<SavedAddress[]>([]);
   useEffect(() => {
     if (!session) { setItems([]); return; }

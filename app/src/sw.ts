@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // The app's service worker (vite-plugin-pwa injectManifest; type-checked by tsconfig.sw.json). It does exactly what
-// the generated generateSW worker did — precache the built shell, serve /index.html for navigations (never /api/),
+// the generated generateSW worker did — precache the built shell, serve the shell for navigations when the network can't (never /api/),
 // take over at once (autoUpdate) — and adds web push: "Notify me on this phone" (components/PushCard, lib/push.ts).
 // The Worker sends { title, body, url, tag } JSON (worker/src/push.ts); a tap opens `url` in the app's own window.
 import { clientsClaim } from 'workbox-core';
@@ -14,7 +14,15 @@ clientsClaim();
 precacheAndRoute(self.__WB_MANIFEST, {});
 cleanupOutdatedCaches();
 // Never cache the API (same-origin /api/ is not used today — the Worker lives on api.fixmypvd.org — but keep the rule).
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), { denylist: [/^\/api\//] }));
+// The page itself comes from the network when that answers in time, so a visit after a release opens the new version at once
+// instead of drawing the saved one and then reloading. Slow or offline: the saved shell.
+const shell = createHandlerBoundToURL('/index.html');
+registerRoute(new NavigationRoute(async (o) => {
+  const slow = new Promise<null>((ok) => { setTimeout(() => ok(null), 2500); });
+  const r = await Promise.race([fetch(o.request).catch(() => null), slow]);
+  // A redirect the browser has to follow itself comes back opaque: hand it on.
+  return r && (r.ok || r.type === 'opaqueredirect') ? r : shell(o);
+}, { denylist: [/^\/api\//] }));
 
 interface PushPayload { title?: string; body?: string; url?: string; tag?: string }
 

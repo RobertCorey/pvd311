@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useT } from '../i18n';
 import { useSession } from '../lib/auth';
 import { getMe, type Me } from '../api/me';
 import AccountReports from '../components/AccountReports';
 import FollowedCases from '../components/FollowedCases';
 import type { FollowEmailState } from '../components/StreetFollow';
+
+const SignInGate = lazy(() => import('../components/SignInGate'));
 
 /** Account reports + this device's reports, with status pills, claim, and the empty state — all in AccountReports.
  *  Signed in: the weekly reporter quota line ("This week: N of 15", docs/quota.md), then the city cases the account
@@ -36,6 +38,7 @@ export default function MyReports() {
       <h1>{t('header.myReports')}</h1>
       {quota && <p className="muted quota-week">{t('my.quota.week', { used: quota.weekUsed, limit: quota.weekLimit })}</p>}
       {followedFirst ? parts.reverse() : parts}
+      {session?.guest && !!reports && <Suspense fallback={null}><SignInGate storm="claim" returnTo="/my" /></Suspense>}
     </section>
   );
 }

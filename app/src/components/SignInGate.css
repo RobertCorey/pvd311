@@ -1,7 +1,7 @@
 /* Sign-in gate — docs/design-direction.md § "Sign-in gate". Sits where Phase B would be. */
 /* Replaces .submit-bar at the Send step (in flow — the reporter is already at the bottom of the draft). */
 .gate { margin: 10px 0 0; padding: 0 0 max(12px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 12px; }
-.app:has(.gate) .tabbar { display: none; }
+.app:has(.gate:not(.gate-claim)) .tabbar { display: none; }
 .gate-card { position: relative; background: var(--surface); border: 2px solid var(--ink); border-radius: var(--radius-lg); padding: 14px 16px 16px; box-shadow: 0 4px 0 rgba(22, 33, 58, 0.18), var(--shadow); overflow: hidden; }
 /* "one more step" strip: the draft's category + a ticket-stub dashed rule */
 .gate-step { display: flex; align-items: center; gap: 10px; margin: -14px -16px 12px; padding: 10px 14px; background: var(--bg); border-bottom: 2px dashed var(--line); }
@@ -14,6 +14,9 @@
 .gate-form .btn-primary { min-height: 56px; }
 .gate-next { margin: 0; }
 .gate h2:focus { outline: none; }
+.gate-guest { margin-top: 14px; padding-top: 14px; border-top: 2px solid var(--line); }
+.gate-guest .btn { width: 100%; min-height: 56px; }
+.gate-guest .hint { margin: 8px 0 0; }
 .gate-else { margin-top: 14px; }
 .gate-else .hint { margin: 0 0 8px; }
 .gate-fine { margin: 14px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.4; text-wrap: pretty; }

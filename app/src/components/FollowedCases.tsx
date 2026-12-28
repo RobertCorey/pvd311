@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useSession } from '../lib/auth';
+import { useAccount } from '../lib/auth';
 import { followedCases, unfollowCity, type FollowedCase } from '../api/me';
 import { shortLabel } from '../lib/categories';
 import { useT } from '../i18n';
@@ -18,7 +18,7 @@ import '../screens/Account.css';
  *  mail or says why none would come, with a link to Account → Updates. */
 export default function FollowedCases({ email, onLoaded }: { email?: FollowEmailState; onLoaded?: (n: number) => void } = {}) {
   const t = useT();
-  const session = useSession();
+  const session = useAccount();
   const [items, setItems] = useState<FollowedCase[] | null>(null);
   const [error, setError] = useState(false);
   const [nowMs] = useState(() => Date.now());

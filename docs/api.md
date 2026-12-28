@@ -4,7 +4,7 @@ Base: `https://pvd311-worker.pvd311-worker.workers.dev` (custom domain at launch
 Errors: `{ "error": "<code>", "field"?: "<name>", "retryAfterSec"?: n }` with 400/403/404/429/500. The client never blocks on intake errors.
 
 ## POST /api/report — create a report
-**Requires an account**: `Authorization: Bearer <Firebase ID token>` (see Accounts) → 401 `auth_required` without one. The report's `ownerUid` and `reporterEmail` come from the token (email only when the account's `prefs.emailUpdates` is on). Reporter quota (docs/quota.md, worker/src/quota.ts): per mailbox 5/day + 15/week, 60 s between reports; per IP 30/day (25/day + 60/week and 60/day per IP during the After-Storm Walk). Days reset 00:00 America/New_York, weeks Monday 00:00 ET. Every accepted report counts; a reporter cancel before filing refunds its day + week.
+**Requires an account or a guest**: `Authorization: Bearer <Firebase ID token>` (see Accounts and Guests) → 401 `auth_required` without one. The report's `ownerUid` and `reporterEmail` come from the token (email only when the account's `prefs.emailUpdates` is on). Reporter quota (docs/quota.md, worker/src/quota.ts): per mailbox 5/day + 15/week, 60 s between reports; per network (an IPv4 address or an IPv6 /64) 30/day (25/day + 60/week and 60/day per IP during the After-Storm Walk). Days reset 00:00 America/New_York, weeks Monday 00:00 ET. Every accepted report counts; a reporter cancel before filing refunds its day + week.
 `multipart/form-data`:
 | field | rules |
 |---|---|
@@ -41,8 +41,15 @@ Timeline rows: `label` is always an English fallback; rows with a `kind` are wor
 `department`: the "Department Assigned:" of the city's routing email (else the portal timeline's last dispatch), verbatim; null when unknown.
 `cityAsk`: the newest time the city asked the reporter for more information, or null. Public: `{ askedAt, open, answered, answeredAt }` — `open` = still answerable and not answered yet. The owner also gets `{ id, canAnswer, expiresAt }`, and on this single-report read `{ text, answers: [{ at, via: 'app'|'email', status: 'sent'|'blocked'|'failed', text }] }`. Answerable while the report is `sent`, the city case is not terminal, fewer than 3 answers were sent, and for 14 days.
 
-## POST /api/reports/:id/answer — the owner answers the city (account required)
+## POST /api/reports/:id/answer — the owner answers the city (account or guest)
 JSON `{ text, askId? }` (`askId` defaults to the newest ask) → `{ ok: true, answer: { at, via: 'app', status: 'sent', text } }`. The Worker runs moderation (blocks `spam` / `abuse` only) and mails the answer to the city FROM the portal account's contact address (`RELAY_ADDRESS`, cases@fixmypvd.org) to the city address that asked, subject `RE: <the city's subject>` (keeps the city CRM's `PVD311:nnnnnnn` token so it threads onto the case) + the case number, with the original address / map link / description for context. Every attempt is recorded on the report (`cityAsks[].answers`). Errors: `unauthenticated` (401), `not_owner` (403), `not_found` (404), `invalid_text` (400: empty or > 2,000 chars), `no_ask` / `case_closed` / `expired` / `too_many` (409), `too_soon` (429, `retryAfterSec`; 60 s between answers), `blocked` (422, `flags`), `send_failed` (502; you are alerted, the owner may retry). The same answer can come by email: the owner replying to our "The city needs more information" mail (relay.ts; sender = the owner's address with DMARC pass, the top of the reply above the quoted message).
+
+## Guests — POST /api/me/claim (added 2026-12-28)
+A guest is a Firebase **anonymous** login (`accounts:signUp`, made by the app's `ensureGuest()`). It can check in, report, and read, edit, cancel and answer its own reports; it has no email address. worker/src/guest.ts:
+- The first authenticated call takes a guest in (creates `users/{uid}`, provider `anonymous`). One network can bring 20 new guests a day (200 during the storm event: carriers share IPv4 addresses); after that `429 guest_limit`, and the app asks to sign in.
+- Quota, AI check, review ramp and the 40-a-day brake apply as to any account. A guest never becomes "trusted", so its "Not sure" and near-empty reports always wait for a person.
+- The city's question to a guest shows on the report's page and under My reports on their phone; there is nobody to email. If they claim while it is open, it is emailed then. Unanswered, it lapses like any other.
+- **`POST /api/me/claim`** `{ guestToken }` with the real account's bearer → `{ reports }`: reports, check-ins, used quota and the phone's push move to the account. Safe to repeat. Errors: `invalid_guest` (400), `auth_required` (401, the caller is a guest), `already_claimed` (409, by another account). A claimed guest's own token gets `401 auth_required` from then on.
 
 ## GET /api/photos/:id
 The report's photo bytes (immutable, cacheable).
@@ -185,7 +192,7 @@ Web push alongside email, never instead of it (worker/src/push.ts; pure WebCrypt
 - Log: kind `push.sent` (level info) per run that reached a subscribed account — `data: { source: report_status | city_ask | city_follow | week_digest | street_digest, users, sent }`; the digests' own `week.digest` / `street.digest` events and `meta/weekDigest` / `meta/streetDigest` records carry `pushed` too. Mails keep their kinds.
 
 ## POST /api/storm/checkin · GET /api/storm/me — the After-Storm Walk's check-ins (added 2026-12-28)
-A walker stood at one of the map's corners and tapped "Check in" (worker/src/storm.ts; dates `shared/storm.ts`, points `shared/stormPoints.ts`). Account required (401 `unauthenticated`). No photo and no AI, nothing reaches the city, and no report is created. A problem goes through `POST /api/report` as usual.
+A walker stood at one of the map's corners and tapped "Check in" (worker/src/storm.ts; dates `shared/storm.ts`, points `shared/stormPoints.ts`). An account or a guest (401 `unauthenticated`). No photo and no AI, nothing reaches the city, and no report is created. A problem goes through `POST /api/report` as usual.
 
 **`POST /api/storm/checkin`** — JSON `{ places: [{ corner, lat, lng, day }] }`, 1 to 200 of them: check-ins made signed out or offline wait on the phone and go together.
 - `corner`: the spot's id, ≤ 24 of `A-Z a-z 0-9 _ -`. `lat`, `lng`: numbers inside the city line, kept to 4 decimals (about 10 m). `day`: `YYYY-MM-DD`, one of the walk's days, not in the future.

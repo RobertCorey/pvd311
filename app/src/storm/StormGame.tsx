@@ -9,7 +9,7 @@ import Boots from './Boots';
 import SignInGate from '../components/SignInGate';
 import { useI18n } from '../i18n';
 import { track } from '../lib/analytics';
-import { useSession } from '../lib/auth';
+import { ensureGuest, useSession } from '../lib/auth';
 import { shortLabel } from '../lib/categories';
 import { sentDrafts } from '../lib/draft';
 import { useSavedReports } from './useSavedReports';
@@ -163,6 +163,8 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [how, setHow] = useState<'walk' | 'look' | null>(null);
   const startWalking = () => { if (howDue()) setHow('walk'); else setView('walk'); };
   const uid = session?.uid;
+  /** This phone couldn't be a guest (too many new ones on its network, or refused): then only signing in saves things. */
+  const [noGuest, setNoGuest] = useState(false);
   useEffect(() => {
     if ((!uid && !env.preview) || phase === 'before') return;
     let live = true;
@@ -177,6 +179,13 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [retry, setRetry] = useState(0);
   const waiting = prints.filter((p) => p.state === 'new' && p.kind === 'checkin');
   const nextUp = waiting[0]?.id;
+  // The first thing they do makes this phone a guest, so nobody signs in to play or to send (Rob, 2026-12-28). Offline, the
+  // next try is when the phone is back.
+  const beGuest = useCallback(async (): Promise<boolean> => {
+    if (uid || env.preview) return true;
+    if (!navigator.onLine) return true; // it waits on this phone; nothing to ask
+    return ensureGuest().then(() => true, () => { setNoGuest(true); return false; });
+  }, [uid]);
   const canCheck = (!!uid || !!env.preview) && phase !== 'before';
   useEffect(() => {
     if (!waiting.length || !canCheck || busy.current) return;
@@ -238,6 +247,8 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const coming = reports.filter((r) => r.status !== 'sent').length + prints.filter((p) => p.state === 'todo' && p.day === today && left(p.id) && !saves.waiting.has(p.id) && !reportOf.has(p.id)).length;
   /** Sent, and still on this phone: waiting for the account or for the minute between two reports. */
   const onPhone = prints.filter((p) => p.state === 'todo' && saves.waiting.has(p.id)).length;
+  const unsaved = phase === 'on' && !uid && !noGuest && waiting.length + onPhone > 0;
+  useEffect(() => { if (unsaved) void beGuest(); }, [unsaved, beGuest, retry]);
   const placeName = (p: { place: string; near?: boolean }) => (p.near ? t('storm.near', { place: p.place }) : p.place);
 
   /** Places, not taps: a check-in and a pothole on one corner are one place. */
@@ -321,7 +332,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (!playing) return;
     return env.watch((at) => {
       fix.current = at; setMe(at); setLost(null);
-    }, (denied) => { if (denied) { fix.current = null; setMe(null); setLost('denied'); } else if (!fix.current) setLost('none'); });
+    }, (denied, gone) => { if (denied || gone) { fix.current = null; setMe(null); } if (!fix.current) setLost(denied ? 'denied' : 'none'); });
   }, [playing, asked]);
   const viewNow = useRef(view);
   viewNow.current = view;
@@ -410,6 +421,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     setHanded((h) => new Set(h).add(p.id));
     await saves.reload();
     if (env.preview) env.reports().then(setListed).catch(() => {});
+    setSending(null);
     if (fresh) {
       // A find is the best thing that happens on a walk.
       setShot(null); setTarget(null); setView('walk');
@@ -417,11 +429,10 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       stage.current?.map?.burst(p.id);
       buzz([30, 50, 30, 50, 90]);
     }
-    // Once a visit: after that the line about saved reports is enough.
-    const ask = !uid && !env.preview && !askedIn.current;
+    // Only when this phone can't be a guest, and once a visit: after that the line about saved reports is enough.
+    const ask = !(await beGuest()) && !askedIn.current;
     if (ask) askedIn.current = true;
-    setSending(ask ? { p, sent: true } : null);
-    if (ask) focusAsk();
+    if (ask) { setSending({ p, sent: true }); focusAsk(); }
   };
   const askedIn = useRef(false);
   useEffect(() => { if (uid) setSending((s) => (s?.sent ? null : s)); }, [uid]);
@@ -433,7 +444,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (stop || !me) return stop ?? null;
     return spots.reduce<{ s: Spot; d: number } | null>((b, s) => { const d = visited.has(s.id) ? Infinity : metres(s, me); return d < (b?.d ?? Infinity) ? { s, d } : b; }, null)?.s ?? null;
   }, [route, me, spots, visited]);
-  const going = target ?? next1;
+  const going = outside ? null : target ?? next1;
   const far = (s: LatLng) => { if (!me) return ''; const ft = metres(s, me) * 3.281; return ft < 1000 ? t('storm.roam.ft', { n: num(Math.max(50, Math.round(ft / 50) * 50)) }) : t('storm.offer.mi', { n: miles(ft / 3.281) }); };
 
   /** The corner they stand at, until they check in there today. */
@@ -559,9 +570,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   };
   useEffect(() => {
     const m = stage.current?.map, was = framed.current;
-    if (!ready || !m || view !== 'walk' || !me || (was && (m.moved || (was.to === going?.id && metres(was.at, me) < 8)))) return;
+    if (!ready || !m || view !== 'walk' || !me || outside || (was && (m.moved || (was.to === going?.id && metres(was.at, me) < 8)))) return;
     frame(was ? 600 : 900);
-  }, [me, going?.id, view, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me, going?.id, view, ready, outside]); // eslint-disable-line react-hooks/exhaustive-deps
   // The street names come with the walking graph, once there is a walk to need them.
   const named = useRef(false);
   useEffect(() => {
@@ -615,7 +626,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       {!(news.city && todo.length) && news.ps.length === 1 && <p>{t(`storm.what.${news.ps[0].what ?? 'unsure'}`)}, {placeName(news.ps[0])}.</p>}
     </div>
   );
-  const savedLine = onPhone > 0 && <p className="storm-note" role="status">{t(!uid && !env.preview ? 'storm.saved.signIn' : saves.refused ? 'storm.saved.refused' : onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}{!!uid && saves.refused && <> <button type="button" className="storm-x" onClick={saves.again}>{t('storm.saved.again')}</button></>}{!uid && !env.preview && view === 'walk' && <> <button type="button" className="storm-x" onClick={() => { const p = prints.find((x) => saves.waiting.has(x.id)); if (p) { setSending({ p, sent: true }); focusAsk(); } }}>{t('code.go')}</button></>}</p>;
+  const savedLine = onPhone > 0 && <p className="storm-note" role="status">{t(!uid && noGuest ? 'storm.saved.signIn' : saves.refused ? 'storm.saved.refused' : onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}{!!uid && saves.refused && <> <button type="button" className="storm-x" onClick={saves.again}>{t('storm.saved.again')}</button></>}{!uid && noGuest && view === 'walk' && <> <button type="button" className="storm-x" onClick={() => { const p = prints.find((x) => saves.waiting.has(x.id)); if (p) { setSending({ p, sent: true }); focusAsk(); } }}>{t('code.go')}</button></>}</p>;
   const undo = gone && <p className="storm-small storm-undo" role="status">{t('storm.todo.removed')} <button type="button" className="storm-x" onClick={() => { setPrint(gone.id, { state: 'todo', why: undefined, rev: (gone.rev ?? 0) + 1 }); setGone(null); }}>{t('storm.todo.undo')}</button></p>;
   const todoList = todo.length > 0 && (
     <section className="storm-todo" aria-labelledby="storm-todo-h">
@@ -643,7 +654,8 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       <ul>{off.map((r) => <li key={r.id} className="is-off"><span><b>{shortLabel(r.category, t)}</b>{r.address && `${r.address.replace(/,\s*Providence.*$/i, '')}. `}{t(r.status === 'rejected' ? 'storm.off.no' : r.junk === 'photo' ? 'storm.off.photo' : 'storm.off.spam')}</span>{' '}{!env.preview && <Link to={`/r/${r.id}`}>{t('storm.off.why')}</Link>}</li>)}</ul>
     </section>
   );
-  const gate = adding && !uid && !env.preview && (waiting.length > 0 || onPhone > 0) && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
+  const gate = session?.guest ? places > 0 && phase !== 'before' && <SignInGate storm="claim" returnTo="/storm" />
+    : adding && !uid && noGuest && (waiting.length > 0 || onPhone > 0) && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
   // The new part of the stamp prints once, back on the first screen after a walk.
   const [from, setFrom] = useState<number | null>(null);
   useEffect(() => {
@@ -656,7 +668,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     <div className={`storm-game is-${view}${view === 'pick' || view === 'shot' ? ' is-busy' : ''}${newsBox && todo.length ? ' is-next' : ''}${phase === 'after' ? ' is-over' : ''}${fresh ? ' is-fresh' : ''}${phase === 'before' ? ' is-locked' : ''}`} ref={top} tabIndex={-1}>
       {/* What makes an edge look cut by hand (StormPrint.css). */}
       <svg className="storm-vh" aria-hidden="true"><filter id="storm-cut" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
-      <StormStage ref={stage} city={city} scene={scene} onTap={tap} onMe={view === 'walk' && me ? () => frame(500) : undefined} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); stage.current?.map?.flyCity(0); }}>
+      <StormStage ref={stage} city={city} scene={scene} onTap={tap} onMe={view === 'walk' && me && !outside ? () => frame(500) : undefined} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); stage.current?.map?.flyCity(0); }}>
         <header className="storm-poster" ref={poster}>
           <h1>{t('storm.title')}</h1>
           {fresh && <p className="storm-tag">{t('storm.tag')}</p>}

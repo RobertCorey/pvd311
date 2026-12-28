@@ -6,7 +6,7 @@ Relaunched August 2026 from the winter-only PVD Snow project (same repo, see git
 
 ## How it works
 
-1. **Resident** opens the app, taps a category (8 big tiles; "Other" opens the full sheet), snaps a photo (EXIF fills the location) or types the address, adds a description, and taps Send. **An account is required to send** (email link or Google — no password); the draft is kept across the sign-in round trip. The sign-in is the human check (no Turnstile); an AI pass (Claude) only moderates and offers clearer wording — the reporter approves every change. Offline? The report waits in an IndexedDB outbox.
+1. **Resident** opens the app, taps a category (8 big tiles; "Other" opens the full sheet), snaps a photo (EXIF fills the location) or types the address, adds a description, and taps Send. They **sign in** (Google, or a 6-digit code by email — no password) **or send as a guest** and can claim that later (docs/api.md, Guests); the draft is kept across the sign-in round trip. No Turnstile; an AI pass (Claude) only moderates and offers clearer wording — the reporter approves every change. Offline? The report waits in an IndexedDB outbox.
 2. **Worker** (`worker/`, Cloudflare) validates, rate-limits per device, stores the report + photo, and returns an unguessable tracking id (`/r/:id`).
 3. **Review** — HITL at launch: the operator gets an email and approves/rejects from `/admin`; full-auto with an agent in the loop is the goal.
 4. **Portal submit** — the Worker drives the city's 311 portal with a headless browser (Browser Rendering): case type by census GUID, conditional fields (unmapped → an LLM "scout" reads the live controls), submit, case id.
@@ -53,7 +53,7 @@ cd worker && npx wrangler dev    # see wrangler.toml + src/
 
 ```
 
-Real end-to-end submits need a signed-in account — do them from a real browser.
+Real end-to-end submits need a signed-in account or a guest — do them from a real browser.
 
 ## Engineering rules
 

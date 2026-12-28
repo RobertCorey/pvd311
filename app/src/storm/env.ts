@@ -67,13 +67,14 @@ const toFix = (p: GeolocationPosition): Fix => ({ lat: p.coords.latitude, lng: p
 const locate = () => new Promise<Fix>((ok, no) => {
   navigator.geolocation.getCurrentPosition((p) => { if (p.coords.accuracy > SURE) no(new Error('vague')); else ok(toFix(p)); }, no, { enableHighAccuracy: true, timeout: 6000, maximumAge: 5000 });
 });
-/** Where they are, as they move, until the returned function is called. `no` says whether location is refused, or only not found. */
-const watch = (on: (at: Fix) => void, no: (denied: boolean) => void): (() => void) => {
+/** Where they are, as they move, until the returned function is called. `no` says whether location is refused, or only not
+ *  found; `gone`: it was sure once and hasn't been for a while, so the last place no longer holds. */
+const watch = (on: (at: Fix) => void, no: (denied: boolean, gone?: boolean) => void): (() => void) => {
   if (!navigator.geolocation) { no(true); return () => {}; }
   // The clock starts at the first answer of any kind: while the browser still asks for permission, nothing is wrong.
-  let vague = 0;
+  let vague = 0, sure = false;
   const id = navigator.geolocation.watchPosition((p) => {
-    if (p.coords.accuracy <= SURE) { clearTimeout(vague); vague = -1; on(toFix(p)); } else if (!vague) vague = window.setTimeout(() => no(false), 15_000);
+    if (p.coords.accuracy <= SURE) { clearTimeout(vague); vague = 0; sure = true; on(toFix(p)); } else if (!vague) vague = window.setTimeout(() => no(false, sure), sure ? 45_000 : 15_000);
   }, (e) => no(e.code === e.PERMISSION_DENIED), { enableHighAccuracy: true, timeout: 20_000, maximumAge: 5000 });
   return () => { clearTimeout(vague); navigator.geolocation.clearWatch(id); };
 };
