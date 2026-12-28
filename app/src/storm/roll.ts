@@ -25,6 +25,8 @@ export interface Print {
   /** new: photo not checked yet · ok: scored · no: didn't count (`why`) · todo: a problem still to report · done: its report form was opened and sent. */
   state: 'new' | 'ok' | 'no' | 'todo' | 'done';
   why?: string;
+  /** Problem only: the last news about its report shown to the walker, so each is celebrated once. */
+  told?: 'way' | 'city';
   /** The server's own time for the check: how its list and ours are matched. */
   at?: string;
 }
@@ -48,12 +50,17 @@ export const photos = {
 
 /** Photos picked but not sorted yet: they survive a reload, a call, or "later". */
 const ROLL = 'fixmypvd.storm.roll';
+type Kept = Omit<Shot, 'photo'>;
+const kept = (): Kept[] => { try { const v: unknown = JSON.parse(localStorage.getItem(ROLL) ?? '[]'); return Array.isArray(v) ? v as Kept[] : []; } catch { return []; } };
+const keep = (list: Kept[]) => { try { if (list.length) localStorage.setItem(ROLL, JSON.stringify(list)); else localStorage.removeItem(ROLL); } catch { /* full or private: they last as long as the page */ } };
 export const roll = {
-  save: (shots: readonly Shot[]) => { try { if (shots.length) localStorage.setItem(ROLL, JSON.stringify(shots.map(({ photo: _, ...s }) => s))); else localStorage.removeItem(ROLL); } catch { /* full or private: they last as long as the page */ } },
+  // By id, on what is stored now: another tab may have a roll of its own.
+  add: (shots: readonly Shot[]) => keep([...kept().filter((k) => !shots.some((s) => s.id === k.id)), ...shots.map(({ photo: _, ...s }) => s)]),
+  remove: (id: string) => keep(kept().filter((k) => k.id !== id)),
   load: async (): Promise<Shot[]> => {
     try {
-      const list = JSON.parse(localStorage.getItem(ROLL) ?? '[]') as Omit<Shot, 'photo'>[], out: Shot[] = [];
-      for (const s of list) { const photo = await photos.get(s.id); if (photo) out.push({ ...s, photo }); }
+      const out: Shot[] = [];
+      for (const s of kept()) { const photo = await photos.get(s.id); if (photo) out.push({ ...s, photo }); }
       return out;
     } catch { return []; }
   },

@@ -4,16 +4,16 @@ import { track } from '../lib/analytics';
 import { env } from './env';
 import { postcard } from './postcard';
 
-export default function PostcardView({ hoods, places, points, level }: { hoods: readonly string[]; places: number; points: number; level: string | null }) {
+export default function PostcardView({ hoods, places, sent }: { hoods: readonly string[]; places: number; sent: number }) {
   const { t } = useI18n();
   const [img, setImg] = useState<{ url: string; file: File } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => () => { if (img) URL.revokeObjectURL(img.url); }, [img]);
-  const line = t(places === 1 ? 'storm.card.lineOne' : 'storm.card.line', { n: places, points });
+  const lines = [t(places === 1 ? 'storm.card.lineOne' : 'storm.card.line', { n: places }), ...(sent ? [t(sent === 1 ? 'storm.card.sentOne' : 'storm.card.sent', { n: sent })] : [])];
   const make = async () => {
     setBusy(true); track('storm_postcard');
     try {
-      const b = await postcard({ title: t('storm.title'), dates: t('storm.card.dates'), line, level, hoods, foot: 'fixmypvd.org/storm' });
+      const b = await postcard({ title: t('storm.title'), dates: t('storm.card.dates'), lines, hoods, foot: 'fixmypvd.org/storm' });
       setImg({ url: URL.createObjectURL(b), file: new File([b], 'after-storm-walk.png', { type: 'image/png' }) });
     } catch { /* no canvas: the page still has it all in words */ }
     setBusy(false);
@@ -25,7 +25,7 @@ export default function PostcardView({ hoods, places, points, level }: { hoods: 
       <p className="storm-how">{t('storm.card.body')}</p>
       {!img ? <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void make(); }}>{t('storm.card.make')}</button> : (
         <>
-          <img className="storm-card-img" src={img.url} alt={`${t('storm.title')}. ${line}. ${hoods.join(', ')}`} />
+          <img className="storm-card-img" src={img.url} alt={`${t('storm.title')}. ${lines.join(' ')} ${hoods.join(', ')}`} />
           {can ? <button type="button" className="btn btn-primary" onClick={() => { void navigator.share({ files: [img.file] }).catch(() => {}); }}>{t('storm.card.share')}</button>
             : env.preview ? <p className="storm-small">{t('storm.card.hold')}</p> : <a className="btn btn-primary" href={img.url} download="after-storm-walk.png">{t('storm.card.save')}</a>}
         </>

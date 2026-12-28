@@ -8,7 +8,7 @@ const DURING = '2026-12-29T13:00:00-05:00';
 async function open(page: Page, path: string, at: string, o: { items?: object[]; signedIn?: boolean } = {}) {
   await page.clock.install({ time: new Date(at) });
   if (o.signedIn) await page.addInitScript((s) => localStorage.setItem('fixmypvd.session', JSON.stringify(s)), { ...SESSION, expiresAt: Date.parse('2027-06-01') });
-  await page.route('https://api.fixmypvd.org/**', (r) => r.abort());
+  await page.route(/api\.fixmypvd\.org|arcgis\.com|openstreetmap\.org\/\d/, (r) => r.abort());
   await page.route(`${API}/**`, (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
   await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: o.items ?? [] }) }));
   await page.goto(path);
@@ -19,6 +19,7 @@ test('the home banner shows only during the walk and opens /storm; a kind opens 
   await open(page, '/', DURING);
   await page.locator('.storm-banner').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('The After-Storm Walk');
+  await page.locator('.storm-part summary', { hasText: 'What to look for' }).click();
   await expect(page.locator('.storm-row')).toHaveCount(6);
   await page.locator('.storm-row[data-category="storm_drain"]').click();
   await expect(page).toHaveURL(/\/\?c=storm_drain$/);
@@ -38,9 +39,102 @@ test('no banner before or after; the page says when it starts and thanks people 
   await expect(page.locator('.storm-list')).toHaveCount(0);
 });
 
-test('your count: every kind sent during the walk, not rejected or earlier ones', async ({ page }) => {
-  await open(page, '/storm', DURING, { signedIn: true, items: [item(1, 'sent'), item(2, 'sent', undefined, 'pothole'), item(3, 'received'), item(4, 'rejected'), item(5, 'sent', '2026-12-20T12:00:00Z')] });
-  await expect(page.locator('.storm-mine')).toHaveText('2 reports from your walk sent to the city1 more on the way');
+/** Different little pictures, so no two are "the same photo". */
+const pictures = (page: Page, n: number) => page.evaluate((n) => Array.from({ length: n }, (_, k) => {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 240;
+  const g = c.getContext('2d')!;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) { g.fillStyle = `hsl(200 20% ${20 + ((x * 37 + y * 53 + k * 71 + x * y * (k + 3) * 11) % 60)}%)`; g.fillRect((x * 320) / 9, y * 30, 36, 30); }
+  return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+}), n).then((l) => l.map((b, i) => ({ name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(b, 'base64') })));
+const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('fixmypvd.storm.v1') ?? '{"prints":[]}') as { prints: { id: string; kind: string; state: string; why?: string }[] }).prints);
+const box = (page: Page) => page.locator('.storm-stage canvas');
+
+/** Pick a walk from Elmgrove Avenue and add n photos. */
+async function roll(page: Page, n: number) {
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 41.8443, longitude: -71.3915 });
+  await page.getByRole('button', { name: 'Pick a walk' }).click();
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await page.locator('.storm-offers .btn').first().click();
+  await expect(page.getByRole('heading', { name: 'Go. Just use your camera' })).toBeFocused();
+  await page.locator('.storm-acts input[type=file]').setInputFiles(await pictures(page, n));
+  await expect(page.locator('.storm-print')).toBeVisible();
+}
+
+test('a walk, signed out: three offers, photos sorted at home, reload keeps the rest, then sign in to have them checked', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await expect(box(page)).toBeVisible();
+  await roll(page, 3);
+  await expect(page.locator('.storm-photo')).toContainText('3 to go');
+  await page.locator('.storm-clear').click();
+  await expect(page.locator('.storm-photo')).toContainText('2 to go');
+  await page.reload();
+  await page.getByRole('button', { name: 'Finish sorting photos: 2' }).click();
+  await page.locator('.storm-clear').click();
+  await expect(page.locator('.storm-photo')).toContainText('1 to go');
+  await page.locator('.storm-clear').click();
+  await expect(page.locator('.storm-big')).toHaveText('The storm opened over 3 places.');
+  await expect(page.locator('.storm-new')).toContainText('Blackstone');
+  await expect(page.locator('#gate-title')).toHaveText('Keep your points');
+  await expect(page.locator('.storm-score')).toContainText('30 points waiting');
+});
+
+test('signed in: a clear drain is checked and scored, a blocked one goes to the list, an outage is not a refusal', async ({ page }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  let n = 0;
+  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  await page.route(`${API}/api/storm/check`, (r) => {
+    const at = `2026-12-29T18:00:0${n}Z`, check = { corner: `c${n}`, lat: 41.84 + n / 100, lng: -71.39, day: '2026-12-29', at };
+    n++;
+    if (n === 1) return r.fulfill({ json: { verdict: 'clear', points: 10, reason: null, problem: null, check: { ...check, verdict: 'clear' } } });
+    if (n === 2) return r.fulfill({ json: { verdict: 'problem', points: 0, reason: null, problem: 'covered in leaves', check: { ...check, verdict: 'problem' } } });
+    return r.fulfill({ status: 503, json: { error: 'ai_unavailable', retryAfterSec: 3600 } });
+  });
+  await roll(page, 3);
+  for (const left of [2, 1]) { await page.locator('.storm-clear').click(); await expect(page.locator('.storm-photo')).toContainText(`${left} to go`); }
+  await page.locator('.storm-clear').click();
+  await expect(page.locator('.storm-score')).toContainText('10 points');
+  await expect(page.locator('.storm-todo')).toContainText('This drain looked blocked in your photo.');
+  await expect(page.locator('.storm-score')).toContainText("We can't check photos right now");
+  await page.clock.fastForward(20 * 60_000);
+  expect(n).toBe(3); // told to come back in an hour, so nothing is uploaded again before
+  expect((await saved(page)).map((p) => p.state).sort()).toEqual(['new', 'ok', 'todo']);
+});
+
+test('a problem goes through the report form with its photo and its own key, once, and the map says when the city has it', async ({ page }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  await roll(page, 2);
+  for (const kind of ['Pothole', 'Branch or tree down']) {
+    await page.locator('.storm-two .btn-primary').click();
+    await page.getByRole('button', { name: "Yes, that's it" }).click(); // the photo has no place of its own, so it asks
+    await page.locator('.storm-what').getByRole('button', { name: kind }).click();
+    if (kind === 'Pothole') await expect(page.locator('.storm-photo')).toContainText('1 to go');
+  }
+  await expect(page.locator('.storm-todo')).toContainText('2 problems still need you');
+  const pothole = (await saved(page))[0].id;
+  let sent = '';
+  await page.route(`${API}/api/report`, (r) => { sent = r.request().postData() ?? ''; return r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'pothole', createdAt: DURING } }); });
+  await page.getByRole('button', { name: /Check and send: Pothole/ }).click();
+  await expect(page.locator('#address')).not.toHaveValue('');
+  await page.getByRole('button', { name: 'Send to Providence 311' }).click();
+  await expect.poll(() => sent).toContain(pothole);
+  expect(sent).toContain('name="photo"');
+
+  await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [{ ...item(1, 'sent', '2026-12-29T18:05:00Z', 'pothole'), clientId: pothole, lat: 41.845, lng: -71.392 }] } }));
+  await page.goto('/storm');
+  await page.goto('/storm'); // the news is told once
+  await expect(page.locator('.storm-todo')).toContainText('One problem still needs you');
+  await expect(page.locator('.storm-todo')).not.toContainText('Pothole');
+  await expect(page.locator('.storm-score')).toContainText('20 points');
+});
+
+test('without the map the page still says what to look for', async ({ page }) => {
+  await page.route('**/storm/city.json', (r) => r.fulfill({ status: 500, body: '' }));
+  await open(page, '/storm', DURING);
+  await expect(page.locator('.storm-row')).toHaveCount(6);
+  await expect(page.locator('.storm-wires')).toBeVisible();
+  await expect(box(page)).toHaveCount(0);
 });
 
 test('too soon after the last one: the report is kept and goes by itself, with the same id', async ({ page }) => {

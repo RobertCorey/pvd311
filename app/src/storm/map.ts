@@ -238,7 +238,7 @@ export class StormMap {
     }
     const m = this.mask.getContext('2d')!;
     m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, this.mask.width, this.mask.height);
-    if (!holes.length) return;
+    if (!holes.length) { const l = this.light.getContext('2d')!; l.setTransform(1, 0, 0, 1, 0, 0); l.clearRect(0, 0, this.light.width, this.light.height); return; }
     m.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); m.fillStyle = '#000';
     const [ox, oy] = this.screen(0, 0), gx = ((ox % DOT) + DOT) % DOT, gy = ((oy % DOT) + DOT) % DOT;
     m.beginPath();

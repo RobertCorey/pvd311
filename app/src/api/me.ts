@@ -26,7 +26,7 @@ export interface Me {
   push?: { endpoints: string[] };
 }
 /** ReportView plus the signed-in extras the Worker adds. */
-export interface MyReportView extends ReportView { mine?: boolean; following?: boolean; editable?: boolean; description?: string | null; owned?: boolean }
+export interface MyReportView extends ReportView { mine?: boolean; following?: boolean; editable?: boolean; description?: string | null; owned?: boolean; /** The key it was sent with: how /storm tells which photo became which report. */ clientId?: string | null }
 /** One followed city case as GET /api/me/city returns it: the case's current state plus when it was followed.
  *  `open` = status ∉ {Resolved, Closed, Cancelled, Merged}; `closedAt` = the city's resolutionDate, else the watched
  *  close; `resolution` = the city's own Resolution Message; `updatedAt` = statusAt. lat/lng null when unplaced. */

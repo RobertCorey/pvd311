@@ -108,7 +108,7 @@
 /* Keyboard focus never lands under the map that stays put. */
 .storm-game.is-busy .storm-panel :is(button, a, select, input, summary) { scroll-margin-top: calc(38dvh + 16px); }
 .storm-free { text-align: center; }
-.storm-game .storm-wires a { display: inline-flex; min-height: 44px; align-items: center; }
+.storm-game .storm-wires a { display: flex; width: fit-content; min-height: 44px; align-items: center; }
 .storm-clear[aria-disabled="true"] { background: var(--disabled-bg); border-color: var(--disabled-bg); color: var(--disabled-ink); }
 .storm-clear { background: #9DBBD3; border-color: var(--ink); color: var(--ink); }
 .storm-panel .storm-skip { width: auto; justify-self: center; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
@@ -185,3 +185,8 @@
   .storm-print, .storm-two, .storm-what { grid-template-columns: minmax(0, 1fr); }
   .storm-bar { flex-wrap: wrap; }
 }
+.storm-news { padding: 16px; border-radius: var(--radius-lg); background: var(--ember); color: var(--ink); display: grid; gap: 8px; }
+.storm-news > * { margin: 0; color: inherit; }
+.storm-stop { padding: 8px 12px; border-radius: var(--radius); background: var(--ink-soft); }
+.storm-links { display: flex; justify-content: center; gap: 28px; }
+.storm-todo li .storm-x { grid-column: 1 / -1; justify-self: center; }

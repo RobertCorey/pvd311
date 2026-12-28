@@ -1,7 +1,7 @@
 import { loadNeighborhoods } from '../lib/neighborhoods';
 import { STAMPS } from './stamps';
 
-export interface Card { title: string; dates: string; line: string; level: string | null; hoods: readonly string[]; foot: string }
+export interface Card { title: string; dates: string; lines: readonly string[]; hoods: readonly string[]; foot: string }
 const INK = '#16213A', EMBER = '#F4652A', PAPER = '#F7F1E6', W = 1080, H = 1350;
 
 const picture = (svg: string) => new Promise<HTMLImageElement>((ok, no) => {
@@ -24,7 +24,7 @@ export async function postcard(c: Card): Promise<Blob> {
   let a = Infinity, b = Infinity, x1 = -Infinity, y1 = -Infinity;
   const k = Math.cos((41.82 * Math.PI) / 180);
   for (const rings of Object.values(nb)) for (const r of rings) for (const [lng, lat] of r) { a = Math.min(a, lng * k); x1 = Math.max(x1, lng * k); b = Math.min(b, -lat); y1 = Math.max(y1, -lat); }
-  const top = 330, box = got.length > 8 ? 520 : 600, s = Math.min(980 / (x1 - a), box / (y1 - b)), ox = (W - (x1 - a) * s) / 2;
+  const top = 350, box = got.length > 8 ? 510 : 560, s = Math.min(980 / (x1 - a), box / (y1 - b)), ox = (W - (x1 - a) * s) / 2;
   g.lineJoin = 'round';
   for (const [name, rings] of Object.entries(nb)) {
     const on = got.includes(name);
@@ -45,11 +45,12 @@ export async function postcard(c: Card): Promise<Blob> {
   while (g.measureText(c.title).width > W - 120) g.font = face(size -= 4);
   g.fillText(c.title, 60, 140);
   g.fillStyle = EMBER; g.font = face(38); g.fillText(c.dates, 60, 200);
-  g.fillStyle = PAPER; g.font = face(46); g.fillText(c.line, 60, 272);
-  if (c.level) { g.font = face(38); g.textAlign = 'right'; g.fillText(c.level, W - 60, 272); g.textAlign = 'left'; }
+  g.fillStyle = PAPER; let px = 48; g.font = face(px);
+  while (Math.max(...c.lines.map((l) => g.measureText(l).width)) > W - 120) g.font = face(px -= 2);
+  c.lines.forEach((l, i) => g.fillText(l, 60, 270 + i * px * 1.2));
 
-  const cols = got.length > 8 ? Math.ceil(got.length / 2) : Math.max(got.length, 4), rows = got.length > 8 ? 2 : 1;
-  const sw = Math.min(200, (W - 120 - (cols - 1) * 14) / cols), sh = sw * 0.8;
+  const cols = got.length > 8 ? Math.ceil(got.length / 2) : Math.max(got.length, 3), rows = got.length > 8 ? 2 : 1;
+  const sw = Math.min(got.length > 4 ? 200 : 290, (W - 120 - (cols - 1) * 14) / cols), sh = sw * 0.8;
   const y0 = H - 110 - rows * (sh + 18);
   for (let i = 0; i < got.length; i++) {
     const n = Math.min(cols, got.length - Math.floor(i / cols) * cols), x = (W - n * sw - (n - 1) * 14) / 2 + (i % cols) * (sw + 14), y = y0 + Math.floor(i / cols) * (sh + 18);

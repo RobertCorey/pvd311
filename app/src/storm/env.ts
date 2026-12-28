@@ -8,7 +8,7 @@ import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints'
 import type { Print } from './roll';
 
 export interface CheckResult { verdict: StormVerdict; points: number; reason: 'same_photo' | 'same_place' | 'photo_used' | null; check: StormCheck }
-export type StormReportItem = StormReport & { id: string; category: string };
+export type StormReportItem = StormReport & { id: string; category: string; clientId?: string | null };
 
 async function check(p: Print, photo: Blob): Promise<CheckResult> {
   const fd = new FormData();

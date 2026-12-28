@@ -158,6 +158,8 @@ export interface Report {
 
   /** Account (Firebase Auth uid, Worker-verified) that filed this report. Accounts are mandatory. */
   ownerUid?: string | null;
+  /** The key the app sent it with (api.ts idempotency). */
+  clientId?: string | null;
 
   /** Accounts following this report (signed-in follow); they get city-status mail. */
   followerUids?: string[] | null;

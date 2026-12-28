@@ -15,7 +15,7 @@ export function Stamp({ hood, earned, fact }: { hood: string; earned: boolean; f
   );
 }
 
-export default function Passport({ hoods, days, dayList }: { hoods: ReadonlySet<string>; days: ReadonlySet<string>; dayList: readonly string[] }) {
+export default function Passport({ hoods, days, dayList, over }: { hoods: ReadonlySet<string>; days: ReadonlySet<string>; dayList: readonly string[]; over: boolean }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -24,7 +24,7 @@ export default function Passport({ hoods, days, dayList }: { hoods: ReadonlySet<
   return (
     <section className="storm-pass" aria-labelledby="storm-pass-h">
       <h2 id="storm-pass-h" className="storm-h">{t('storm.pass.title')}</h2>
-      <p className="storm-how">{t('storm.pass.body')}</p>
+      {!over && <p className="storm-how">{t('storm.pass.body')}</p>}
       <ul className="storm-days" aria-label={t('storm.days.label')}>
         {dayList.map((d) => (
           <li key={d} className={days.has(d) ? 'is-earned' : ''}><span>{name(d, { weekday: 'short' })}</span><b>{name(d, { day: 'numeric' })}</b><span className="storm-vh">{t(days.has(d) ? 'storm.pass.have' : 'storm.pass.not')}</span></li>
