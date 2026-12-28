@@ -49,7 +49,8 @@ describe('nearbyCases', () => {
 const env = { APP_BASE_URL: 'https://fixmypvd.org' } as Env;
 
 describe('GET /api/street', () => {
-  beforeEach(() => resetStreetCache());
+  beforeEach(() => { resetStreetCache(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); });
+  afterEach(() => vi.useRealTimers());
   const store = (rows: Record<string, unknown>[]) => ({ listCityCasesSince: vi.fn(async () => rows) } as unknown as Store);
 
   it('rejects points outside Rhode Island and clamps radius / days', async () => {
@@ -458,7 +459,8 @@ describe('streetCaseDetail', () => {
 });
 
 describe('GET /api/street/map', () => {
-  beforeEach(() => resetStreetCache());
+  beforeEach(() => { resetStreetCache(); vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(NOW); });
+  afterEach(() => vi.useRealTimers());
   const store = (rows: Record<string, unknown>[]) => ({ listCityCasesSince: vi.fn(async () => rows) } as unknown as Store);
 
   it('snaps days so the caches hit', () => {
