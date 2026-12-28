@@ -1,5 +1,5 @@
-/* While the game's own chunk loads: its map-sized dark block, so nothing jumps. */
-.storm-wait { height: 46dvh; margin: 0 -16px; background: #0E1629; }
+/* While the game's own chunk loads: blank paper, a screen tall, so nothing flashes and the footer stays below. */
+.storm-wait { height: 100dvh; }
 
 /* /storm, "The After-Storm Walk" (Storm.tsx): a harbor-ink poster head, then plain rows on paper. Light mode only. */
 
