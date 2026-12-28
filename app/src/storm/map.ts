@@ -7,7 +7,7 @@ import type { NeighborhoodTable } from '../lib/neighborhoods';
 import type { Street } from './streets';
 
 export interface CityJson { o: [number, number]; q: number; bounds: [number, number, number, number]; major: number[][]; minor: number[][]; path: number[][]; rail: number[][]; highway: number[][]; water: number[][]; river: number[][]; park: number[][] }
-export interface Find { id: string; lat: number; lng: number; kind: 'clear' | 'problem' | 'sent'; /** Radius of open sky in metres, when not the usual. */ r?: number }
+export interface Find { id: string; lat: number; lng: number; kind: 'checkin' | 'problem' | 'sent'; /** Radius of open sky in metres, when not the usual. */ r?: number }
 export interface Corner { id: string; n: string; lat: number; lng: number; k: number }
 export interface Scene {
   finds: readonly Find[];
@@ -15,6 +15,8 @@ export interface Scene {
   /** The neighborhood someone covers: the storm is thinner there. */
   hood: string | null;
   route: readonly [number, number][] | null;
+  /** Today's ground covered, one line from each check-in to the next. */
+  trail: readonly (readonly [number, number][])[];
   stops: readonly { lat: number; lng: number }[];
   start: { lat: number; lng: number } | null;
   /** The corner picked in free roam. */
@@ -31,7 +33,7 @@ interface Print { sea: string; land: string; hood: string; park: string; water: 
 const STORM: Print = { sea: '#1C1838', land: '#3F3670', hood: '#6A5BB0', park: '#332B5E', water: '#1C1838', minor: '#564B8C', major: '#8C7BD0', highway: '#6A5BB0', rail: '#4A3F78', line: '#1C1838', text: '#E6DFF7' };
 const CLEAR: Print = { sea: '#A9DDD6', land: '#F4EAD3', hood: '#F4EAD3', park: '#BFCB6E', water: '#A9DDD6', minor: '#DCC9A0', major: '#F3B61F', highway: '#FF7F9C', rail: '#8C7BD0', line: '#1C1838', text: INK };
 /** How far the sky opens around a find, in metres, and never smaller on screen than this many px. */
-const OPEN_M = { clear: 210, problem: 260, sent: 300 } as const;
+const OPEN_M = { checkin: 210, problem: 260, sent: 300 } as const;
 const OPEN_MIN_PX = 13;
 const DOT = 6; // halftone pitch, px
 const BURST_MS = 1100;
@@ -60,7 +62,7 @@ export class StormMap {
   private cam = { x: 0, y: 0, s: 0.04 };
   private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private scene: Scene = { finds: [], corners: [], hood: null, route: null, stops: [], start: null, target: null, before: [], over: false };
+  private scene: Scene = { finds: [], corners: [], hood: null, route: null, trail: [], stops: [], start: null, target: null, before: [], over: false };
   private readonly bursts = new Map<string, number>();
   private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
@@ -368,6 +370,10 @@ export class StormMap {
 
   private route(g: CanvasRenderingContext2D, now: number) {
     const { route, stops, start } = this.scene;
+    const been = new Path2D();
+    for (const way of this.scene.trail) way.forEach(([lat, lng], i) => { const [x, y] = this.screen(...this.xy(lat, lng)); if (i) been.lineTo(x, y); else been.moveTo(x, y); });
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    for (const [color, width] of [[INK, 9], ['#F3B61F', 5]] as const) { g.strokeStyle = color; g.lineWidth = width; g.stroke(been); }
     if (route && route.length > 1) {
       const p = new Path2D();
       route.forEach(([lat, lng], i) => { const [x, y] = this.screen(...this.xy(lat, lng)); if (i) p.lineTo(x, y); else p.moveTo(x, y); });
@@ -397,12 +403,12 @@ export class StormMap {
     for (const f of this.scene.finds) {
       const [x, y] = this.screen(...this.xy(f.lat, f.lng)), t0 = this.bursts.get(f.id), t = t0 == null ? 1 : clamp((now - t0) / BURST_MS, 0, 1);
       if (t < 1) { // one ring runs out from the find
-        g.beginPath(); g.arc(x, y, ease(t) * Math.max(60, (f.r ?? OPEN_M[f.kind]) * this.cam.s * 1.6), 0, 7); g.lineWidth = 3 * (1 - t) + 0.5; g.globalAlpha = 1 - t; g.strokeStyle = f.kind === 'clear' ? SKY : EMBER; g.stroke(); g.globalAlpha = 1;
+        g.beginPath(); g.arc(x, y, ease(t) * Math.max(60, (f.r ?? OPEN_M[f.kind]) * this.cam.s * 1.6), 0, 7); g.lineWidth = 3 * (1 - t) + 0.5; g.globalAlpha = 1 - t; g.strokeStyle = f.kind === 'checkin' ? SKY : EMBER; g.stroke(); g.globalAlpha = 1;
       }
       const r = (small ? 4 : 7.5) * pop(clamp(t * 1.6, 0, 1));
       if (r <= 0) continue;
       g.lineWidth = small ? 1.4 : 2; g.strokeStyle = INK;
-      if (f.kind === 'clear') drop(g, x, y, r * 0.95, '#25B3A0', INK);
+      if (f.kind === 'checkin') drop(g, x, y, r * 0.95, '#25B3A0', INK);
       else { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = f.kind === 'sent' ? EMBER : PAPER; g.fill(); g.strokeStyle = f.kind === 'sent' ? INK : EMBER; g.lineWidth = small ? 1.8 : 3; g.stroke(); }
     }
   }

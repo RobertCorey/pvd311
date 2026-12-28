@@ -1,26 +1,25 @@
 /**
  * Points for the After-Storm Walk (dates: shared/storm.ts). The one copy of the rules: the Worker uses them to refuse a
  * second score, the app to show the total. Pure: no clock, no network.
- *   Every place checked: 10, an all-clear corner once its photo is checked, a problem as soon as it is marked. 10 more for
- *   the problem once the city has it (the report's status is 'sent').
- *   One all clear and one of each kind of problem per place, person and New York day. The same photo never counts twice.
+ *   Checking in at a corner: 5, for a tap while standing there. A problem: 10 as soon as it is photographed and named, 10
+ *   more once the city has it (the report's status is 'sent'). Finding something always beats covering ground.
+ *   One check-in and one of each kind of problem per place, person and New York day. The same photo never counts twice.
  *   No cap, and nothing compares people.
  */
 import { stormPhotosOpen } from './storm.js';
 
-export const CLEAR_POINTS = 10;
+export const CHECKIN_POINTS = 5;
 /** Marked as a problem, not with the city yet. Counted on the person's own phone only. */
 export const FOUND_POINTS = 10;
 export const PROBLEM_POINTS = 20;
-/** Two photos this close on one day are the same place, unless both name a corner. */
+/** Two places this close on one day are the same place, unless both name a corner. */
 export const SPOT_METERS = 40;
 /** dHashes this many bits apart or fewer are the same photo. */
 export const SAME_PHOTO_BITS = 4;
 
-export type StormVerdict = 'clear' | 'problem' | 'not_a_street' | 'unclear_photo' | 'refused';
 export interface StormPlace { corner: string | null; lat: number | null; lng: number | null }
-/** One checked photo, as GET /api/storm/me returns it. `at` is unique per person. */
-export interface StormCheck extends StormPlace { day: string; verdict: StormVerdict; at: string }
+/** One check-in, as GET /api/storm/me returns it. `at` is when the server got it, unique per person. */
+export interface StormCheck { corner: string; lat: number; lng: number; day: string; at: string }
 /** What scoring needs of a GET /api/me/reports item. */
 export interface StormReport { lat: number | null; lng: number | null; createdAt: string | null; status: string; category?: string }
 /** A problem marked on the phone. */
@@ -55,35 +54,31 @@ export function samePhoto(a: string | null, b: string | null): boolean {
   return !plain(x) && !plain(y) && bits(x ^ y) <= SAME_PHOTO_BITS;
 }
 
-/** The whole event's score. Order of the lists doesn't matter; a check listed twice counts once. */
-export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[]; found?: readonly StormFound[] }): { points: number; clears: number; problems: number } {
+/** The whole event's score. Order of the lists doesn't matter; a corner listed twice on one day counts once. */
+export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[]; found?: readonly StormFound[] }): { points: number; checkins: number; problems: number } {
   const sent: (StormReport & { day: string })[] = [];
   for (const r of [...o.reports].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
     if (r.status !== 'sent' || !r.createdAt || !stormPhotosOpen(Date.parse(r.createdAt))) continue;
     const day = etDay(Date.parse(r.createdAt));
     if (!sent.some((s) => s.day === day && drainKind(s.category) === drainKind(r.category) && near(s, r))) sent.push({ ...r, day });
   }
-  const clear: StormCheck[] = [];
-  for (const c of [...o.checks].sort((a, b) => a.at.localeCompare(b.at))) {
-    if (c.verdict !== 'clear') continue;
-    if (!clear.some((x) => x.day === c.day && (x.at === c.at || sameSpot(x, c)))) clear.push(c);
-  }
+  const checkins = new Set(o.checks.map((c) => `${c.day} ${c.corner}`)).size;
   const found: StormFound[] = [];
   for (const f of o.found ?? []) {
     const kind = drainKind(f.what), here = (x: StormPlace & { day: string }) => x.day === f.day && sameSpot(x, f);
     if (found.some((x) => drainKind(x.what) === kind && here(x)) || sent.some((x) => x.day === f.day && drainKind(x.category) === kind && near(x, f))) continue;
     found.push(f);
   }
-  return { points: clear.length * CLEAR_POINTS + found.length * FOUND_POINTS + sent.length * PROBLEM_POINTS, clears: clear.length, problems: sent.length };
+  return { points: checkins * CHECKIN_POINTS + found.length * FOUND_POINTS + sent.length * PROBLEM_POINTS, checkins, problems: sent.length };
 }
 
 /** Levels, lowest first: `id` is the i18n key of the name. */
 export const STORM_LEVELS = [
   { id: 'storm.level.puddle_jumper', from: 1 },
-  { id: 'storm.level.gutter_scout', from: 50 },
-  { id: 'storm.level.drain_whisperer', from: 120 },
-  { id: 'storm.level.cloud_buster', from: 250 },
-  { id: 'storm.level.harbor_legend', from: 500 },
+  { id: 'storm.level.gutter_scout', from: 30 },
+  { id: 'storm.level.drain_whisperer', from: 80 },
+  { id: 'storm.level.cloud_buster', from: 160 },
+  { id: 'storm.level.harbor_legend', from: 300 },
 ] as const;
 /** The level reached (null below the first) and the next one (null at the top). */
 export function stormLevel(points: number): { level: (typeof STORM_LEVELS)[number] | null; next: (typeof STORM_LEVELS)[number] | null } {

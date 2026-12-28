@@ -10,20 +10,21 @@
 body:has(.storm-game) { background: var(--bg) var(--specks-ink); background-blend-mode: soft-light; }
 
 /* A printed card: the ink outline on one layer, its color on another, 4px off. The words stay on their own, so they stay sharp. */
-.storm-game :is(.storm-going, .storm-crewcard, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn) { isolation: isolate; border-color: transparent; background: none; box-shadow: none; }
-.storm-game :is(.storm-going, .storm-crewcard, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-offers li, .storm-days li, .storm-what button, .btn) { position: relative; }
-.storm-game :is(.storm-going, .storm-crewcard, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::before,
-.storm-game :is(.storm-going, .storm-crewcard, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::after { content: ''; position: absolute; inset: -1px; border-radius: 10px 14px 9px 13px; filter: url(#storm-cut); pointer-events: none; }
-.storm-game :is(.storm-going, .storm-crewcard, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::before { z-index: -1; border: 3px solid var(--ink); }
-.storm-game :is(.storm-going, .storm-crewcard, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::after { z-index: -2; translate: 4px 4px; background: var(--plate, var(--surface)) var(--specks); }
+.storm-game :is(.storm-going, .storm-crewcard, .storm-app, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn) { isolation: isolate; border-color: transparent; background: none; box-shadow: none; }
+.storm-game :is(.storm-going, .storm-crewcard, .storm-app, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-offers li, .storm-days li, .storm-what button, .btn) { position: relative; }
+.storm-game :is(.storm-going, .storm-crewcard, .storm-app, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::before,
+.storm-game :is(.storm-going, .storm-crewcard, .storm-app, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::after { content: ''; position: absolute; inset: -1px; border-radius: 10px 14px 9px 13px; filter: url(#storm-cut); pointer-events: none; }
+.storm-game :is(.storm-going, .storm-crewcard, .storm-app, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::before { z-index: -1; border: 3px solid var(--ink); }
+.storm-game :is(.storm-going, .storm-crewcard, .storm-app, .storm-need, .storm-score, .storm-todo, .storm-news, .storm-note, .storm-cheer, .storm-offers li, .storm-days li, .storm-what button, .btn)::after { z-index: -2; translate: 4px 4px; background: var(--plate, var(--surface)) var(--specks); }
 
 .storm-game .btn { --plate: var(--surface); color: var(--ink); }
 .storm-game .btn-primary { --plate: var(--ember); }
 .storm-game .btn:active::after { translate: 0 0; }
-.storm-game .storm-clear { --plate: var(--teal); }
+.storm-app { --plate: var(--mustard); }
 .storm-game .btn[aria-disabled="true"] { --plate: var(--disabled-bg); }
 .storm-game .btn-ghost::before { border-width: 2px; }
-.storm-going.is-here, .storm-news { --plate: var(--ember); }
+.storm-going.is-here { --plate: var(--sky); }
+.storm-news { --plate: var(--ember); }
 .storm-crewcard { --plate: var(--sky); }
 .storm-note { --plate: var(--mustard); }
 .storm-score { --plate: var(--ink); }

@@ -66,10 +66,8 @@ export interface UserDoc {
   push?: PushSub[];                        // web push subscriptions (POST/DELETE /api/me/push; pushAll drops the ones the push service says are gone)
   trusted?: boolean;                       // admin override for the per-account trust ramp
 }
-/** One check in stormWalks/{uid}.checks (storm.ts): never the photo, only its fingerprints. */
 export interface StormNotify { email: string; lang: 'en' | 'es'; at: string }
 
-export interface StoredCheck extends StormCheck { sha: string; dhash: string | null }
 export type PortalDraft = NonNullable<Report['portalDraft']>;
 
 /** firestore.ts — Firestore REST + Firebase Storage JSON API via service-account JWT. */
@@ -159,14 +157,10 @@ export interface Store {
   getPushOwner(id: string): Promise<{ uid: string } | null>;
   setPushOwner(id: string, uid: string): Promise<void>;
   /** stormWalks/{uid} — one doc per walker for the whole event (storm.ts). `rev` = the doc's updateTime, null when there is none. */
-  getStormWalk(uid: string): Promise<{ checks: StoredCheck[]; rev: string | null }>;
-  /** Write the list if the doc is still at `rev` and, with `claimSha`, if nobody holds stormPhotos/{sha}: both or neither.
-   *  false = one of the two changed; read again. */
-  saveStormWalk(uid: string, checks: StoredCheck[], rev: string | null, claimSha: string | null): Promise<boolean>;
-  stormPhotoTaken(sha: string): Promise<boolean>;
-  /** Add n to the day's total and to one IP's and one account's count (both hashed) in meta/storm_{day}; returns the new counts. One write, no read. */
-  bumpStormDay(day: string, ip: string, person: string, n: number): Promise<{ total: number; ip: number; person: number }>;
-  /** Add n all-clear corners to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
+  getStormWalk(uid: string): Promise<{ checks: StormCheck[]; rev: string | null }>;
+  /** Write the list if the doc is still at `rev`; false = it changed, read again. */
+  saveStormWalk(uid: string, checks: StormCheck[], rev: string | null): Promise<boolean>;
+  /** Add n check-ins to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
   bumpStormCrew(day: string, person: string, n: number): Promise<void>;
   /** Reports the city got since an instant: an aggregation, one read. */
   countSubmittedSince(iso: string): Promise<number>;

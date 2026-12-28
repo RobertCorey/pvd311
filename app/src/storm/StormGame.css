@@ -78,9 +78,6 @@
 /* What this place just earned, rising out of the photo toward its hole in the storm. */
 .storm-plus { position: absolute; left: 70px; top: 40px; z-index: 2; font: 800 2.6rem/1 var(--font-display); color: var(--ember); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; pointer-events: none; animation: storm-plus 0.95s var(--ease-out) both; }
 @keyframes storm-plus { 0% { opacity: 0; transform: scale(0.5); } 25% { opacity: 1; transform: scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-90px); } }
-.storm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.storm-two .btn { flex-direction: column; gap: 1px; min-height: 66px; padding: 8px; line-height: 1.15; }
-.storm-two small { font-size: 0.86rem; }
 .storm-place { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; overflow-wrap: anywhere; }
 /* The native picker, worn as a link. */
 .storm-game :is(h2, .label):focus, .storm-game:focus { outline: none; }
@@ -89,8 +86,6 @@
 .storm-free { text-align: center; }
 .storm-game .storm-wires p { min-width: 0; }
 .storm-game .storm-wires a { display: flex; width: fit-content; min-height: 44px; align-items: center; white-space: normal; }
-.storm-clear[aria-disabled="true"] { background: var(--disabled-bg); border-color: var(--disabled-bg); color: var(--disabled-ink); }
-.storm-clear { background: #A9DDD6; border-color: var(--ink); color: var(--ink); }
 .storm-what { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .storm-what button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; line-height: 1.15; text-align: left; cursor: pointer; }
 .storm-what svg { flex: none; }
@@ -105,14 +100,13 @@
 .storm-big { font-size: clamp(1.7rem, 8vw, 2.3rem); line-height: 1; letter-spacing: -0.03em; }
 .storm-bar-slim h2 { font-size: 1.15rem; }
 .storm-todo { padding: 14px; border: 2px solid var(--ember); border-radius: var(--radius-lg); background: var(--surface); }
-.storm-todo ul, .storm-nos, .storm-new ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.storm-todo ul, .storm-new ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
 .storm-todo li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
-.storm-todo img, .storm-nos img { object-fit: cover; border: 2px solid var(--ink); border-radius: 8px; }
+.storm-todo img { object-fit: cover; border: 2px solid var(--ink); border-radius: 8px; }
 .storm-todo span { font-size: 0.9rem; line-height: 1.35; }
 .storm-todo b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1.02rem; }
 .storm-todo em { display: block; font-style: normal; color: var(--muted); }
 .storm-todo .btn { grid-column: 1 / -1; min-height: 48px; padding: 8px 14px; }
-.storm-nos li { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; line-height: 1.4; }
 
 .storm-days { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
 .storm-days li { position: relative; display: grid; justify-items: center; padding: 6px 2px; border: 2px dashed #9A8FB0; border-radius: 10px; font-size: 0.8rem; line-height: 1.2; color: var(--muted); text-transform: capitalize; }
@@ -157,7 +151,7 @@
 /* Very large text, or a very narrow phone: one thing under another, and the map scrolls away. */
 @media (max-height: 30em) { .storm-game.is-busy .storm-stage { position: relative; } }
 @media (max-width: 18em) {
-  .storm-print, .storm-two, .storm-what { grid-template-columns: minmax(0, 1fr); }
+  .storm-print, .storm-what { grid-template-columns: minmax(0, 1fr); }
   .storm-bar { flex-wrap: wrap; }
 }
 .storm-news { padding: 16px; border-radius: var(--radius-lg); background: var(--ember); color: var(--ink); display: grid; gap: 8px; }
@@ -196,17 +190,15 @@
 .storm-going { position: relative; }
 .storm-going:has(.storm-far) { padding-right: 112px; }
 .storm-far { position: absolute; right: 14px; top: 50%; translate: 0 -50%; font: 800 1.5rem/1 var(--font-display); letter-spacing: -0.03em; }
-.storm-going.is-here { background: var(--ember); }
+.storm-going.is-here { background: #A9DDD6; }
 .storm-going.is-here .storm-kind { color: var(--ink); }
 .storm-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; text-align: center; }
 .storm-acts .storm-x, .storm-acts > a { min-height: 44px; display: grid; place-items: center; white-space: normal; font-size: 0.92rem; font-weight: 600; line-height: 1.25; }
 .storm-shutter { position: relative; display: grid; justify-items: center; gap: 5px; font-family: var(--font-display); font-weight: 800; cursor: pointer; }
 .storm-shutter i { width: 76px; height: 76px; display: grid; place-items: center; border: 3px solid var(--ink); border-radius: 50%; background: var(--ember); color: var(--ink); box-shadow: 0 4px 0 var(--ink), inset 0 0 0 4px #FFF9EA; transition: transform 0.1s, box-shadow 0.1s; }
 .storm-shutter:active i { transform: translateY(4px); box-shadow: 0 0 0 var(--ink), inset 0 0 0 4px #FFF9EA; }
-.storm-going.is-here ~ .storm-acts .storm-shutter i { animation: storm-beat 1s ease-in-out infinite alternate; }
-@keyframes storm-beat { to { transform: scale(1.08); } }
 .storm-howto { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; margin: 0 0 14px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--ink); }
-@media (prefers-reduced-motion: reduce) { .storm-cheer, .storm-award, .storm-award svg, .storm-shutter i { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .storm-cheer, .storm-award, .storm-award svg { animation: none !important; } }
 /* A phone on its side: pinch instead, the points need that corner. */
 @media (max-height: 30em) { .storm-game.is-walk .storm-zoom { display: none; } }
 
@@ -321,3 +313,13 @@
 .storm-kindpic.is-sinkhole { background-position: 0 100%; }
 .storm-kindpic.is-pothole { background-position: 50% 100%; }
 .storm-kindpic.is-storm_drain_damaged { background-position: 100% 100%; }
+.storm-cards > h2 { margin: 0; padding: 0 20px; font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; line-height: 1.15; text-align: center; }
+.storm-cards > img, .storm-cards video { display: block; align-self: center; width: 100%; max-width: 560px; height: auto; min-height: 0; object-fit: contain; }
+.storm-cards > img { max-height: 56dvh; border: solid var(--ink); border-width: 3px 0; object-fit: cover; object-position: 50% 0; }
+.storm-cards video { max-height: calc(100dvh - 110px); }
+.storm-in { min-height: 64px; margin-top: 8px; font-size: 1.35rem; gap: 10px; }
+.storm-in small { font-size: 1.05rem; }
+.storm-app { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px 14px; align-items: center; padding: 14px 16px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--surface); line-height: 1.4; }
+.storm-app > * { grid-column: 1 / -1; margin: 0; }
+.storm-app > img { grid-column: 1; grid-row: 1 / 3; border-radius: 14px; }
+.storm-app > img ~ h2, .storm-app > img ~ h2 + p { grid-column: 2; }

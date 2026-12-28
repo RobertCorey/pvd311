@@ -67,6 +67,7 @@ const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['home', (p) => p.goto('/')],
   ['storm', async (p) => { await p.addInitScript(() => { localStorage.setItem('fixmypvd.storm.film', '1'); localStorage.setItem('fixmypvd.storm.how', '1'); }); await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.locator('.storm-patches').waitFor(); }],
   ['storm-cards', async (p) => { await p.addInitScript(() => localStorage.setItem('fixmypvd.storm.film', '1')); await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.getByRole('button', { name: 'Start walking' }).click(); await p.locator('.storm-cards').waitFor(); }],
+  ['storm-slides', async (p) => { await p.addInitScript(() => localStorage.setItem('fixmypvd.storm.film', '1')); await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.getByRole('button', { name: 'Start walking' }).click(); await p.getByRole('button', { name: 'Swipe 4 pictures' }).click(); await p.locator('.storm-cards ol').waitFor(); }],
   // The walk's other views: out walking, three routes to choose from, and one photo waiting for its answer.
   ['storm-walk', async (p) => { await stormWalk(p); }],
   ['storm-offers', async (p) => { await stormWalk(p); await p.getByRole('button', { name: 'Suggest a route' }).click(); await p.locator('.storm-offers').waitFor(); }],
