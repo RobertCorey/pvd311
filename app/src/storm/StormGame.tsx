@@ -25,6 +25,10 @@ const NewStamps = lazy(() => import('./NewStamps'));
 const Spotted = lazy(() => import('./Spotted'));
 const PostcardView = lazy(() => import('./PostcardView'));
 
+/** Places to check in a day: small enough to finish on one walk, and nothing stops at it. */
+const GOAL = 5;
+/** The how-to-play video on the opening screen, once there is one: files in public/storm/. */
+const HOW_TO: { src: string; poster: string } | null = null;
 const DAYS = ['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
 const MINUTES: Minutes[] = [20, 40, 60, 120];
 const STYLES: Style[] = ['scenic', 'winding', 'new'];
@@ -63,7 +67,16 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const json = async <T,>(name: string): Promise<T> => { const r = await fetch(`${env.base}${name}.json`); if (!r.ok) throw new Error(`${name} ${r.status}`); return (await r.json()) as T; };
 
 /** Room the map leaves for what floats over it: the title at home, the hint and the zoom buttons elsewhere. */
-const insets = (v: View) => ({ top: v === 'home' ? 34 : v === 'walk' ? 38 : 0, right: v === 'home' ? 0 : 46, bottom: 0, left: v === 'home' ? 20 : 0 });
+const insets = (v: View) => ({ top: v === 'home' ? 34 : v === 'walk' ? 56 : 0, right: v === 'home' ? 0 : 46, bottom: 0, left: v === 'home' ? 20 : 0 });
+
+const CameraIcon = () => <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"><path d="M3 8h4l1.6-2.6h6.8L17 8h4v11H3Z" /><circle cx="12" cy="13" r="3.6" /></svg>;
+
+/** The day's goal as five drops: each place checked fills one, blue for a clear drain and orange for a problem. */
+const Goal = ({ kinds, label }: { kinds: string[]; label: string }) => (
+  <span className="storm-goal" role="img" aria-label={label}>
+    {Array.from({ length: GOAL }, (_, i) => <svg key={`${i}${kinds[i] ?? ''}`} viewBox="0 0 20 26" className={kinds[i] ? `is-${kinds[i]}` : ''}><path d="M10 2C13 8 18 12 18 17a8 8 0 0 1-16 0C2 12 7 8 10 2Z" /></svg>)}
+  </span>
+);
 
 /** The After-Storm Walk as a game, one way to play: allow location, walk, take a photo here, say what it shows. The phone
  *  says where the photo was taken; nobody places one by hand, and without location there is no game (the normal report
@@ -221,7 +234,6 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   /** With the photos still waiting for their check: what they see add up while sorting. */
   const hoped = { ...scored, checks: [...scored.checks, ...waiting.map(asCheck)] }, tally = stormScore(hoped).points;
   const adds = (p: Print) => stormScore(p.kind === 'clear' ? { ...hoped, checks: [...hoped.checks, asCheck(p)] } : { ...hoped, found: [...hoped.found, p] }).points > tally;
-  const { level, next } = stormLevel(score.points);
   const short = home ? home.of - home.n : 0, hoodLine = phase === 'on' && home && short > 0 ? t(short === 1 ? 'storm.hood.leftOne' : 'storm.hood.left', { n: num(short), hood: home.hood }) : '';
   const todo = prints.filter((p) => p.state === 'todo' && !reportOf.has(p.id) && !left(p.id));
   const coming = reports.filter((r) => r.status !== 'sent').length + prints.filter((p) => p.state === 'todo' && p.day === today && left(p.id) && !saves.waiting.has(p.id) && !reportOf.has(p.id)).length;
@@ -229,6 +241,13 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
 
   /** Places, not photos: a clear drain and a pothole on one corner are one place. */
   const places = useMemo(() => finds.reduce<LatLng[]>((o, f) => (o.some((x) => metres(x, f) < 45) ? o : [...o, f]), []).length, [finds]);
+  /** Today's places, one entry each: a problem outranks a clear drain on the same corner. */
+  const placesOf = (ps: Print[]) => ps.reduce<{ at: Print; kind: Print['kind'] }[]>((o, p) => {
+    const seen = p.day !== today || p.state === 'no' ? null : o.find((x) => metres(x.at, p) < 45);
+    if (seen) { if (p.kind === 'problem') seen.kind = 'problem'; } else if (p.day === today && p.state !== 'no') o.push({ at: p, kind: p.kind });
+    return o;
+  }, []);
+  const goal = placesOf(prints).map((x) => x.kind), goalLabel = t('storm.goal.count', { n: num(goal.length), of: num(GOAL) });
   // News of a report since last time: it left this phone, or the city has it. Said once each, with the map going there.
   const [news, setNews] = useState<{ ps: Print[]; city: boolean } | null>(null);
   useEffect(() => {
@@ -334,6 +353,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   };
   const focusAsk = () => setTimeout(() => top.current?.querySelector<HTMLElement>('.storm-ask .label')?.focus({ preventScroll: true }), 60);
   const retake = () => { if (shot) void photos.drop(shot.id); setShot(null); setView('walk'); };
+  /** What the last photo did, over the map for a moment. */
+  const [cheer, setCheer] = useState<{ big: string; small: string; won?: boolean } | null>(null);
+  useEffect(() => { if (!cheer) return; const id = setTimeout(() => setCheer(null), cheer.won ? 4200 : 2600); return () => clearTimeout(id); }, [cheer]);
   const [developing, setDeveloping] = useState(false);
   const [plus, setPlus] = useState(false); // this one adds points
   const commit = (kind: 'clear' | 'problem', what?: string) => {
@@ -344,12 +366,18 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     const why = kind === 'clear' ? again : prints.some((x) => x.kind === 'problem' && x.what === what && repeats([x], p)) ? 'same_place' : null;
     if (why) { setMsg(t(`storm.why.${why}`)); return; }
     track('storm_find', { category: what ?? 'clear', meta: 'spot' });
-    setPlus(adds(p)); setDeveloping(true);
+    const more = adds(p), n = placesOf([...prints, p]).length, rank = stormLevel(tally + (more ? 10 : 0)).level;
+    const won = n === GOAL && goal.length < GOAL, up = rank && rank.id !== stormLevel(tally).level?.id && tally > 0;
+    setPlus(more); setDeveloping(true);
     setSaved((s) => ({ ...s, prints: [...s.prints, p] }));
     setSaid(t(kind === 'clear' ? 'storm.roll.clear' : `storm.what.${what}`));
     stage.current?.map?.burst(p.id);
     if (navigator.vibrate) try { navigator.vibrate(18); } catch { /* not allowed */ }
-    setTimeout(() => { setDeveloping(false); setShot(null); setTarget(null); setView('walk'); if (kind === 'problem') void report(p); /* still standing there: the form, with the photo and the place in it */ }, 950);
+    setTimeout(() => { setDeveloping(false); setShot(null); setTarget(null); setView('walk');
+      if (kind === 'clear') setCheer(won ? { big: t('storm.goal.won'), small: t('storm.goal.wonBody', { n: num(n) }), won } : up ? { big: t(rank.id), small: t('storm.cheer.rank'), won: true } : { big: more ? '+10' : t('storm.cheer.seen'), small: placeName({ place: p.place, near: p.near }) });
+      if (won && navigator.vibrate) try { navigator.vibrate([40, 60, 40, 60, 120]); } catch { /* not allowed */ }
+      if (kind === 'problem') void report(p); /* still standing there: the form, with the photo and the place in it */
+    }, 950);
   };
   const [gone, setGone] = useState<Print | null>(null); // the to-do just removed: one step back
   const report = async (p: Print) => {
@@ -370,6 +398,10 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   }, [route, me, spots, visited]);
   const going = target ?? next1;
   const far = (s: LatLng) => { if (!me) return ''; const ft = metres(s, me) * 3.281; return ft < 1000 ? t('storm.roam.ft', { n: num(Math.max(50, Math.round(ft / 50) * 50)) }) : t('storm.offer.mi', { n: miles(ft / 3.281) }); };
+
+  /** Close enough to look for the drain. */
+  const arrived = !!me && !!going && !visited.has(going.id) && metres(going, me) < 30;
+  useEffect(() => { if (arrived && view === 'walk' && navigator.vibrate) try { navigator.vibrate(60); } catch { /* not allowed */ } }, [arrived, going?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── The map's scene ──
   const [demo, setDemo] = useState(false);
@@ -419,20 +451,22 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     return `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${pts[8]}&waypoints=${encodeURIComponent(pts.slice(0, 8).join('|'))}`;
   }, [route]);
 
+  const playable = phase === 'on' && !lost && !!me && !outside;
   const camera = (
-    <>
-      <label className="btn btn-primary">{t('storm.spot.go')}<input type="file" accept="image/*" capture="environment" className="storm-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void spotPhoto(f); }} /></label>
-      {env.preview && <button type="button" className="btn btn-ghost" onClick={() => { void env.preview!.photo().then(spotPhoto); }}>{env.preview.label}</button>}
-    </>
+      <label className="storm-shutter"><i aria-hidden="true"><CameraIcon /></i>{t('storm.spot.go')}<input type="file" accept="image/*" capture="environment" className="storm-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void spotPhoto(f); }} /></label>
   );
-  const scoreLine = score.points > 0 || waiting.length > 0 || coming > 0 ? (
+  const shown = !uid && !env.preview ? tally : score.points, rank = stormLevel(shown);
+  /** The scoreboard: today's goal, then points and how far the next rank is. */
+  const board = (goal.length > 0 || shown > 0 || waiting.length > 0 || coming > 0) && (
     <div className="storm-score" role="status">
-      <p><b className="storm-score-n">{num(!uid && !env.preview ? tally : score.points)}</b> {t(!uid && !env.preview && waiting.length ? 'storm.pointsWaiting' : 'storm.points')}{level && <span className="storm-level">{t(level.id)}</span>}</p>
-      {next && adding && score.points > 0 && <p className="storm-next">{t('storm.level.next', { n: num(next.from - score.points), level: t(next.id) })}</p>}
+      {phase === 'on' && <div className="storm-today"><h2 className="storm-big">{goal.length >= GOAL ? t('storm.goal.won') : goalLabel}</h2><Goal kinds={goal} label={goalLabel} /></div>}
+      {phase === 'on' && <p className="storm-next">{goal.length >= GOAL ? t('storm.goal.wonBody', { n: num(goal.length) }) : t(GOAL - goal.length === 1 ? 'storm.goal.moreOne' : 'storm.goal.more', { n: num(GOAL - goal.length) })}{hoodLine && ` ${hoodLine}`}</p>}
+      <p><b className="storm-score-n">{num(shown)}</b> {t(!uid && !env.preview && waiting.length ? 'storm.pointsWaiting' : 'storm.points')}{rank.level && <span className="storm-level">{t(rank.level.id)}</span>}</p>
+      {rank.next && adding && shown > 0 && <><span className="storm-meter" aria-hidden="true"><i style={{ width: `${Math.max(4, (100 * (shown - (rank.level?.from ?? 0))) / (rank.next.from - (rank.level?.from ?? 0)))}%` }} /></span><p className="storm-next">{t('storm.level.next', { n: num(rank.next.from - shown), level: t(rank.next.id) })}</p></>}
       {coming > 0 && <p className="storm-next">{t('storm.coming', { n: num(coming) })}</p>}
       {waiting.length > 0 && <p className="storm-next">{checkNote && uid ? t(checkNote) : t(uid || env.preview ? 'storm.check.now' : 'storm.check.signIn', { n: num(waiting.length) })}</p>}
     </div>
-  ) : null;
+  );
   /** Problems the city has, sent in time to score or not. */
   const cityHas = Math.max(score.problems, prints.filter((p) => p.kind === 'problem' && reportOf.get(p.id)?.status === 'sent').length);
   const thanks = `${t(places === 1 ? 'storm.end.one' : 'storm.end', { n: num(places) })} ${cityHas ? `${t(cityHas === 1 ? 'storm.end.sentOne' : 'storm.end.sent', { n: num(cityHas) })} ` : ''}${t('storm.end.thanks')}`;
@@ -463,6 +497,18 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   );
   const gate = adding && !uid && !env.preview && (waiting.length > 0 || onPhone > 0) && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
   const refused = prints.filter((p) => p.state === 'no' && p.why !== 'removed');
+  // A photo that didn't count takes its drop back, so say why while they are still standing there.
+  const noes = useRef(refused.length);
+  useEffect(() => {
+    const last = refused[refused.length - 1];
+    if (refused.length > noes.current && viewNow.current === 'walk') setCheer({ big: t('storm.cheer.no'), small: t(`storm.why.${last.why ?? 'unclear_photo'}`), won: true });
+    noes.current = refused.length;
+  }, [refused.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const looks = todo.filter((p) => p.why === 'looks_blocked').length, looked = useRef(looks);
+  useEffect(() => {
+    if (looks > looked.current && viewNow.current === 'walk') setCheer({ big: t('storm.cheer.looks'), small: t('storm.cheer.looksBody'), won: true });
+    looked.current = looks;
+  }, [looks]); // eslint-disable-line react-hooks/exhaustive-deps
   // The new part of the stamp prints once, back on the first screen after a walk.
   const [from, setFrom] = useState<number | null>(null);
   useEffect(() => {
@@ -478,26 +524,37 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
           <h1>{t('storm.title')}</h1>
           <p>{t('storm.dates')}</p>
         </header>
-        {tap && <p className="storm-taphint">{t('storm.roam.tap')}</p>}
+        {view === 'walk' && (
+          <div className="storm-hud">
+            <button type="button" className="storm-quit" onClick={() => setView('home')}>{t(phase === 'on' ? 'storm.walk.done' : 'storm.back')}</button>
+            {phase === 'on' && <Goal kinds={goal} label={goalLabel} />}
+            {phase === 'on' && <span className="storm-pts"><b>{num(tally)}</b> {t('storm.pts')}</span>}
+          </div>
+        )}
+        {tap && !finds.length && !cheer && <p className="storm-taphint">{t('storm.roam.tap')}</p>}
+        {cheer && view === 'walk' && <div className={`storm-cheer${cheer.won ? ' is-won' : ''}`} role="status"><b>{cheer.big}</b><span>{cheer.small}</span></div>}
       </StormStage>
 
       <p className="storm-vh" role="status">{said}</p>
       <div className="storm-panel">
         {view === 'home' && (
           <>
-            {newsBox ?? <p className="storm-lede">{phase === 'on' && finds.length ? (days.has(today) ? t(today === DAYS[5] ? 'storm.day.last.done' : 'storm.day.done', { day: dayName }) : t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { day: dayName, n: num(DAYS.length - DAYS.indexOf(today)) })) : phase === 'after' && places > 0 ? thanks : t(phase === 'after' ? 'storm.after' : phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}{hoodLine && ` ${hoodLine}`}</p>}
+            {newsBox ?? (goal.length > 0 && phase === 'on' ? null : <p className="storm-lede">{phase === 'on' && finds.length ? t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { day: dayName, n: num(DAYS.length - DAYS.indexOf(today)) }) : phase === 'after' && places > 0 ? thanks : t(phase === 'after' ? 'storm.after' : phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}</p>)}
             {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
             {msg && <p className="storm-msg" role="status">{msg}</p>}
             {undo}{todoList}{savedLine}
-            {phase !== 'after' && <button type="button" className={`btn ${todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setView('walk')}>{t(phase === 'before' ? 'storm.game.look' : 'storm.game.roam')}</button>}
+            {board}
+            {phase === 'on' && !board && <p className="storm-mission"><Goal kinds={goal} label={goalLabel} /><b>{t('storm.goal.today', { of: num(GOAL) })}</b></p>}
+            {phase !== 'after' && <button type="button" className={`btn ${todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setView('walk')}>{t(phase === 'before' ? 'storm.game.look' : goal.length ? 'storm.walk.again' : 'storm.game.roam')}</button>}
             {phase !== 'after' && !finds.length && <p className="storm-small storm-free">{t('storm.game.free')}</p>}
-            {scoreLine}
             {home && from !== null && home.n > from && <Quiet><Suspense fallback={null}><NewStamps home={home} from={from} /></Suspense></Quiet>}
             {gate}
             {phase !== 'after' && !finds.length && (
+              <section aria-labelledby="storm-howto-h"><h2 id="storm-howto-h" className="storm-h">{t('storm.howto')}</h2>
+              {HOW_TO && <video className="storm-howto" src={env.base + HOW_TO.src} poster={env.base + HOW_TO.poster} width="720" height="900" controls muted loop playsInline autoPlay={!calm()} preload={calm() ? 'none' : 'metadata'} />}
               <ol className="storm-steps">
                 {[1, 2, 3].map((i) => <li key={i}><b>{t(`storm.step.${i}`)}</b><span>{t(`storm.step.${i}.body`)}</span></li>)}
-              </ol>
+              </ol></section>
             )}
             {safety}
           </>
@@ -505,7 +562,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
 
         {view === 'walk' && (
           <>
-            <div className="storm-bar"><h2 tabIndex={-1}>{t(phase === 'on' ? 'storm.walk.title' : 'storm.game.look')}</h2><button type="button" className="storm-x" onClick={() => setView('home')}>{t(phase === 'on' ? 'storm.walk.done' : 'storm.back')}</button></div>
+            <h2 className="storm-vh" tabIndex={-1}>{t(phase === 'on' ? 'storm.walk.title' : 'storm.game.look')}</h2>
             {newsBox}
             {msg && <p className="storm-msg" role="status">{msg}</p>}
             {phase !== 'on' ? <p className="storm-how">{t('storm.walk.wait')}</p> : lost ? (
@@ -515,29 +572,25 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                 <button type="button" className="btn btn-primary" onClick={() => { setLost(null); setAsked((n) => n + 1); }}>{t('storm.need.again')}</button>
                 <Link to="/">{t('storm.need.form')}</Link>
               </div>
-            ) : !me ? <p className="storm-how" role="status">{t('storm.need.finding')}</p> : outside ? <p className="storm-how" role="status">{t('storm.need.outside')}</p> : camera}
+            ) : !me ? <p className="storm-how" role="status">{t('storm.need.finding')}</p> : outside && <p className="storm-how" role="status">{t('storm.need.outside')}</p>}
             {going && (
-              <div className="storm-going">
-                <span className="storm-kind">{t(target ? 'storm.roam.picked' : route ? 'storm.walk.next' : 'storm.roam.closest')}</span>
+              <div className={`storm-going${arrived ? ' is-here' : ''}`}>
+                <span className="storm-kind">{t(arrived ? 'storm.here' : target ? 'storm.roam.picked' : route ? 'storm.walk.next' : 'storm.roam.closest')}</span>
                 <strong>{going.n}</strong>
-                <span>{[far(going), t(visited.has(going.id) ? 'storm.walk.seen' : `storm.corner.${going.k}`)].filter(Boolean).join(' · ')}</span>
-                <a href={`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${going.lat.toFixed(5)},${going.lng.toFixed(5)}`} target="_blank" rel="noopener">{t('storm.roam.way')}</a>
+                <span>{t(visited.has(going.id) ? 'storm.walk.seen' : arrived ? 'storm.here.body' : `storm.corner.${going.k}`)}</span>
+                {me && !arrived && <b className="storm-far">{far(going)}</b>}
               </div>
             )}
-            {scoreLine}
-            {undo}{todoList}{savedLine}
-            {gate}
-            {phase === 'on' && !lost && <p className="storm-how">{t('storm.roam.body')}</p>}
-            {me && !outside && <button type="button" className="btn btn-secondary" onClick={() => { setSeed(0); setOffers(null); setStart({ lat: me.lat, lng: me.lng }); setView('pick'); }}>{t(route ? 'storm.walk.other' : 'storm.game.pick')}</button>}
-            {route && (
-              <details className="storm-turns"><summary>{t('storm.walk.turns')}</summary>
-                <a href={maps} target="_blank" rel="noopener">{t('storm.walk.maps')}</a>
-                <ol>{route.steps.filter((s) => s.meters > 25).map((s, i) => <li key={i}>{s.street || t('storm.walk.path')} <span>{t('storm.offer.mi', { n: miles(Math.max(161, s.meters)) })}</span></li>)}</ol>
-                <button type="button" className="storm-x" onClick={() => setSaved((s) => ({ ...s, walk: null, at: Date.now() }))}>{t('storm.walk.drop')}</button>
-              </details>
+            {playable && (
+              <div className="storm-acts">
+                <button type="button" className="storm-x" onClick={() => { setSeed(0); setOffers(null); setStart({ lat: me.lat, lng: me.lng }); setView('pick'); }}>{t(route ? 'storm.walk.other' : 'storm.game.pick')}</button>
+                {camera}
+                {going ? <a href={route && !target ? maps : `https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${going.lat.toFixed(5)},${going.lng.toFixed(5)}`} target="_blank" rel="noopener">{t('storm.walk.way')}</a> : <span />}
+              </div>
             )}
-            <p className="storm-small">{t('storm.roam.dots', { n: num(spots.length) })}</p>
-            {safety}
+            {playable && env.preview && <button type="button" className="btn btn-ghost" onClick={() => { void env.preview!.photo().then(spotPhoto); }}>{env.preview.label}</button>}
+            {playable && !goal.length && <p className="storm-small">{t('storm.roam.body')}</p>}
+            {phase !== 'on' && <p className="storm-small">{t('storm.roam.dots', { n: num(spots.length) })}</p>}
           </>
         )}
 
@@ -548,6 +601,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
               {MINUTES.map((m) => <label key={m} className={minutes === m ? 'is-on' : ''}><input type="radio" name="storm-min" checked={minutes === m} onChange={() => { setMinutes(m); setSeed(0); }} />{t(`storm.min.${m}`)}</label>)}
             </fieldset>
             <p className="storm-msg" role="status">{planning ? t('storm.pick.planning') : msg}</p>
+            {route && <button type="button" className="storm-x" onClick={() => { setSaved((s) => ({ ...s, walk: null, at: Date.now() })); setView('walk'); }}>{t('storm.walk.drop')}</button>}
             {offers && start && !planning && (
               <>
                 <ul className="storm-offers" key={`${seed}-${minutes}`} onScroll={onSlide}>
@@ -613,15 +667,15 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
           </>
         )}
 
-        {(view === 'home' || view === 'walk') && (
+        {view === 'home' && (
           <>
             {phase !== 'after' && <Quiet><Suspense fallback={null}><Spotted found={spotted.found} city={spotted.city} /></Suspense></Quiet>}
-            {refused.length > 0 && view === 'home' && (
+            {refused.length > 0 && (
               <section aria-labelledby="storm-no-h"><h2 id="storm-no-h" className="storm-h">{t('storm.no.title')}</h2>
                 <ul className="storm-nos">{refused.map((p) => <li key={p.id}><img src={p.thumb} alt="" width="48" height="48" /><span>{t(`storm.why.${p.why ?? 'unclear_photo'}`)}</span></li>)}</ul></section>
             )}
-            {view === 'home' && home && <Quiet><Suspense fallback={null}><PostcardView home={home} places={places} sent={cityHas} /></Suspense></Quiet>}
-            {view === 'home' && <Quiet><Suspense fallback={null}><Passport home={from === null ? home : null /* already on this screen, printing */} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>}
+            {home && <Quiet><Suspense fallback={null}><PostcardView home={home} places={places} sent={cityHas} /></Suspense></Quiet>}
+            <Quiet><Suspense fallback={null}><Passport home={from === null ? home : null /* already on this screen, printing */} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>
           </>
         )}
       </div>

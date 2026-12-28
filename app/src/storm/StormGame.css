@@ -5,7 +5,6 @@
 .storm-game { margin: 0 -16px; scroll-margin-top: 0; }
 .storm-stage { position: relative; z-index: 3; height: clamp(230px, 42dvh, 480px); overflow: hidden; background: #0E1629; border-block: 2px solid var(--ink); transition: height 0.35s var(--ease-out); }
 .storm-game.is-pick .storm-stage, .storm-game.is-shot .storm-stage { height: clamp(190px, 36dvh, 380px); }
-.storm-game.is-walk .storm-stage { height: clamp(240px, 44dvh, 480px); }
 /* A short phone: the button has to clear the tab bar. */
 @media (max-height: 640px) and (max-width: 899px) { .storm-game .storm-stage { height: 38dvh; } .storm-game .storm-lede { font-size: 1rem; } }
 .storm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
@@ -21,7 +20,7 @@
 .storm-game.is-over .storm-poster { color: var(--ink); }
 .storm-game.is-over .storm-poster h1, .storm-game.is-over .storm-poster p { text-shadow: 0 0 8px #F7F1E6, 0 0 3px #F7F1E6, 0 0 14px #F7F1E6; }
 .storm-game.is-over .storm-poster p { color: #A93A0E; }
-.storm-taphint { position: absolute; left: 12px; top: 12px; margin: 0; padding: 5px 11px; border-radius: 999px; background: var(--surface); border: 2px solid var(--ink); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
+.storm-taphint { position: absolute; left: 12px; top: 68px; margin: 0; padding: 5px 11px; border-radius: 999px; background: var(--surface); border: 2px solid var(--ink); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
 .is-home .storm-zoom { display: none; }
 .storm-zoom { position: absolute; right: 10px; bottom: 12px; display: grid; gap: 6px; }
 .storm-zoom button { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1; cursor: pointer; }
@@ -68,10 +67,7 @@
 .storm-worth { font-size: 0.9rem; color: var(--muted); }
 
 .storm-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.btn:has(> .storm-file:focus-visible) { outline: 3px solid var(--ember); outline-offset: 2px; }
-.storm-turns summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--link); cursor: pointer; }
-.storm-turns ol { margin: 0; padding-left: 1.4rem; line-height: 1.7; }
-.storm-turns span { color: var(--muted); font-size: 0.86rem; }
+.storm-shutter:has(:focus-visible) i { outline: 3px solid var(--ember); outline-offset: 3px; }
 
 /* A print drying on the line. */
 .storm-print { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; align-items: center; animation: storm-in 0.4s var(--ease-out); }
@@ -87,7 +83,6 @@
 .storm-need a { display: flex; min-height: 44px; align-items: center; justify-content: center; }
 .storm-going { display: grid; gap: 3px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--surface); }
 .storm-going strong { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; line-height: 1.12; }
-.storm-going a { justify-self: start; padding: 8px 0 2px; }
 .storm-spotted .storm-h span { float: right; font-family: var(--font-body, inherit); font-weight: 600; font-size: 0.9rem; letter-spacing: 0; color: var(--muted); }
 .storm-spotted ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .storm-spotted li { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 10px 4px; border: 2px dashed #B9AE9A; border-radius: var(--radius); text-align: center; font-size: 0.82rem; line-height: 1.2; color: var(--muted); }
@@ -190,3 +185,51 @@
 .storm-todo li .storm-x { grid-column: 1 / -1; justify-self: center; }
 .storm-ask .storm-msg:empty { min-height: 0; margin: 0; }
 .storm-undo { margin: 0; }
+
+/* Playing: on a phone the game takes the whole screen, the map above and what to do next under the thumb. */
+@media (max-width: 899px) and (min-height: 30.01em) {
+  body:has(.storm-game:is(.is-walk, .is-pick, .is-shot)) { overflow: hidden; }
+  .storm-game:is(.is-walk, .is-pick, .is-shot) { position: fixed; inset: 0; z-index: 30; margin: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .storm-game:is(.is-walk, .is-pick, .is-shot) .storm-stage { position: relative; flex: 1 1 0; height: auto; min-height: 24dvh; border-top: 0; transition: none; }
+  .storm-game:is(.is-walk, .is-pick, .is-shot) .storm-panel { flex: 0 1 auto; align-content: start; overflow-y: auto; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+.storm-hud { position: absolute; inset: calc(10px + env(safe-area-inset-top)) 10px auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.storm-quit, .storm-pts { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 0.95rem; white-space: nowrap; }
+.storm-quit { cursor: pointer; }
+.storm-pts b { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.storm-goal { display: inline-flex; gap: 3px; flex: none; }
+.storm-goal svg { width: 20px; height: 26px; fill: rgba(14, 22, 41, 0.55); stroke: #C4D3E4; stroke-width: 2; overflow: visible; }
+.storm-goal svg:is(.is-clear, .is-problem) { stroke: #FFFCF7; animation: storm-pop 0.6s var(--ease-bounce) both; }
+.storm-goal .is-clear { fill: #6FA3CC; }
+.storm-goal .is-problem { fill: var(--ember); }
+@keyframes storm-pop { from { transform: scale(0.2); } 60% { transform: scale(1.35); } }
+.storm-goal svg { transform-origin: 50% 60%; transform-box: fill-box; }
+.storm-mission { display: flex; align-items: center; gap: 12px; font-size: 1.05rem; line-height: 1.25; }
+.storm-mission b { font-family: var(--font-display); font-weight: 800; }
+.storm-mission svg { fill: none; stroke: var(--ink); }
+.storm-today { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 4px; }
+.storm-today h2 { margin: 0; color: inherit; font-size: 1.4rem; }
+.storm-score .storm-next + p:has(.storm-score-n) { margin-top: 12px; }
+.storm-meter { display: block; height: 10px; margin: 8px 0 4px; border-radius: 99px; background: rgba(247, 241, 230, 0.2); overflow: hidden; }
+.storm-meter i { display: block; height: 100%; border-radius: 99px; background: #FF8A57; transition: width 0.8s var(--ease-out); }
+.storm-cheer { position: absolute; left: 50%; top: calc(72px + env(safe-area-inset-top)); translate: -50% 0; width: max-content; max-width: calc(100% - 32px); display: grid; justify-items: center; gap: 2px; padding: 10px 20px 12px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: #FFFCF7; box-shadow: 0 4px 0 rgba(14, 22, 41, 0.6); text-align: center; pointer-events: none; animation: storm-cheer 0.5s var(--ease-bounce) both; }
+.storm-cheer b { font: 800 2.2rem/1 var(--font-display); letter-spacing: -0.03em; }
+.storm-cheer span { font-weight: 600; line-height: 1.3; }
+.storm-cheer.is-won { background: var(--ember); }
+@keyframes storm-cheer { from { opacity: 0; transform: translateY(-20px) scale(0.6); } }
+.storm-going { position: relative; }
+.storm-going:has(.storm-far) { padding-right: 112px; }
+.storm-far { position: absolute; right: 14px; top: 50%; translate: 0 -50%; font: 800 1.5rem/1 var(--font-display); letter-spacing: -0.03em; }
+.storm-going.is-here { background: var(--ember); }
+.storm-going.is-here .storm-kind { color: var(--ink); }
+.storm-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; text-align: center; }
+.storm-acts .storm-x, .storm-acts > a { min-height: 44px; display: grid; place-items: center; white-space: normal; font-size: 0.92rem; font-weight: 600; line-height: 1.25; }
+.storm-shutter { position: relative; display: grid; justify-items: center; gap: 5px; font-family: var(--font-display); font-weight: 800; cursor: pointer; }
+.storm-shutter i { width: 76px; height: 76px; display: grid; place-items: center; border: 3px solid var(--ink); border-radius: 50%; background: var(--ember); color: var(--ink); box-shadow: 0 4px 0 var(--ink), inset 0 0 0 4px #FFFCF7; transition: transform 0.1s, box-shadow 0.1s; }
+.storm-shutter:active i { transform: translateY(4px); box-shadow: 0 0 0 var(--ink), inset 0 0 0 4px #FFFCF7; }
+.storm-going.is-here ~ .storm-acts .storm-shutter i { animation: storm-beat 1s ease-in-out infinite alternate; }
+@keyframes storm-beat { to { transform: scale(1.08); } }
+.storm-howto { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; margin: 0 0 14px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .storm-cheer, .storm-goal svg, .storm-shutter i { animation: none !important; } }
+/* A phone on its side: pinch instead, the points need that corner. */
+@media (max-height: 30em) { .storm-game.is-walk .storm-zoom { display: none; } }
