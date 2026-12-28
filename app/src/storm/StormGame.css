@@ -48,7 +48,7 @@
 .storm-bar h2 { margin: 0; font-size: 1.45rem; }
 .storm-x { white-space: nowrap; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .storm-where { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.storm-where .btn-secondary { grid-column: 1 / -1; min-height: 48px; padding: 10px; }
+.storm-where .btn-primary, .storm-where .btn-secondary { grid-column: 1 / -1; min-height: 48px; padding: 10px; }
 .storm-where .btn-ghost { width: auto; }
 .storm-mins { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); border: 2px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
 .storm-mins label { min-height: 44px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; cursor: pointer; background: var(--surface); }

@@ -1451,7 +1451,7 @@
   "storm.pick.where": "Or type an address",
   "storm.pick.go": "Go",
   "storm.pick.tap": "Or tap the map to start there",
-  "storm.pick.private": "Your walk stays on this phone. We don't save where it starts.",
+  "storm.pick.private": "Your walk and where it starts stay on this phone.",
   "storm.pick.long": "How long?",
   "storm.min.20": "20 min",
   "storm.min.40": "40 min",
@@ -1623,5 +1623,7 @@
   "storm.day.hood": "The closest stamp you don't have is {hood}.",
   "storm.saved.signIn": "Reports saved on this phone: {n}. Sign in and they go to Providence 311.",
   "storm.saved.refused": "We couldn't send a saved report. Reports still on this phone: {n}.",
-  "storm.saved.again": "Try again"
+  "storm.saved.again": "Try again",
+  "storm.pick.same": "Start where I did last time",
+  "storm.done.next": "Every day has its own postmark, and the closest stamp you don't have is {hood}. A good walk for tomorrow."
 }

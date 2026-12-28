@@ -77,6 +77,10 @@ test('a walk, signed out: three offers, photos sorted at home, reload keeps the 
   await expect(page.locator('.storm-new')).toContainText('Blackstone');
   await expect(page.locator('#gate-title')).toHaveText('Keep your points');
   await expect(page.locator('.storm-score')).toContainText('30 points waiting');
+  await page.getByRole('button', { name: 'Done' }).click(); // the next walk needs one tap, not the address again
+  await page.getByRole('button', { name: 'Pick the next walk' }).click();
+  await page.getByRole('button', { name: 'Start where I did last time' }).click();
+  await expect(page.locator('.storm-offers')).toBeVisible();
 });
 
 test('signed in: a clear drain is checked and scored, a blocked one goes to the list, an outage is not a refusal', async ({ page }) => {

@@ -519,6 +519,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
           <>
             <div className="storm-bar"><h2 tabIndex={-1}>{t(start ? 'storm.game.pick' : 'storm.pick.title')}</h2><button type="button" className="storm-x" onClick={() => setView(walk && !over ? 'walk' : 'home')}>{t('storm.back')}</button></div>
             {start ? <p className="storm-from">{t('storm.pick.from', { place: startName })} <button type="button" className="storm-x" onClick={() => { setStart(null); setOffers(null); }}>{t('storm.pick.change')}</button></p> : <><form className="storm-where" onSubmit={search}>
+              {walk && <button type="button" className="btn btn-primary" onClick={() => begin(walk.start)}>{t('storm.pick.same')}</button>}
               <button type="button" className="btn btn-secondary" onClick={useMine}>{t('storm.pick.mine')}</button>
               <label className="storm-vh" htmlFor="storm-where">{t('storm.pick.where')}</label>
               <input id="storm-where" className="input" value={where} onChange={(e) => setWhere(e.target.value)} placeholder={t('storm.pick.where')} autoComplete="street-address" enterKeyHint="search" />
@@ -642,6 +643,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             {later}
             {todoList}{undo}{savedLine}
             {fresh.length > 0 && <Quiet><Suspense fallback={null}><NewStamps hoods={fresh} /></Suspense></Quiet>}
+            {phase === 'on' && nextHood && <p className="storm-how">{t(today === DAYS[5] ? 'storm.day.hood' : 'storm.done.next', { hood: nextHood })}</p>}
             {scoreLine}
             {gate}
             <div className="storm-acts">

@@ -1517,7 +1517,7 @@
   "storm.pick.where": "O escribe una dirección",
   "storm.pick.go": "Ir",
   "storm.pick.tap": "O toca el mapa para empezar ahí",
-  "storm.pick.private": "Tu caminata se queda en este teléfono. No guardamos dónde empieza.",
+  "storm.pick.private": "Tu caminata y el punto donde empieza se quedan en este teléfono.",
   "storm.pick.long": "¿Cuánto tiempo?",
   "storm.min.20": "20 min",
   "storm.min.40": "40 min",
@@ -1689,5 +1689,7 @@
   "storm.day.hood": "El sello más cercano que te falta es {hood}.",
   "storm.saved.signIn": "Reportes guardados en este teléfono: {n}. Inicia sesión y saldrán hacia el 311 de Providence.",
   "storm.saved.refused": "No pudimos enviar un reporte guardado. Reportes que siguen en este teléfono: {n}.",
-  "storm.saved.again": "Intentar otra vez"
+  "storm.saved.again": "Intentar otra vez",
+  "storm.pick.same": "Empezar donde empecé la última vez",
+  "storm.done.next": "Cada día tiene su propio matasellos, y el sello más cercano que te falta es {hood}. Un buen paseo para mañana."
 }
