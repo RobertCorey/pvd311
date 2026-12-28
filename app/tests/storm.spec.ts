@@ -131,13 +131,18 @@ test('a walk, signed out: one tap checks in at a corner, the ground between is d
   await expect(page.locator('.storm-panel select, .storm-panel input:not([capture])')).toHaveCount(0); // no placing by hand
   await page.getByRole('button', { name: 'Take it again' }).click();
   await snap(page, 0, pics[0]);
+  await page.locator('.storm-what').getByRole('button', { name: 'Pothole' }).click(); // the wrong one
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.locator('.storm-what').getByRole('button', { name: 'Broken street sign' }).click();
-  await expect(page.locator('.storm-found')).toContainText('+10');
   await expect(page.locator('.storm-send')).toContainText('Broken street signElmgrove Ave & Savoy St'); // the corner, as the city writes it
+  expect(await saved(page)).toHaveLength(3); // nothing is found until it is sent
+  await page.getByRole('button', { name: 'Send to Providence 311 +20' }).click();
+  await expect(page.locator('.storm-found')).toContainText('+20');
+  await expect(page.locator('.storm-pts')).toHaveText('35 pts'); // now, not when the city has it
   expect((await saved(page)).map((p) => [p.kind, p.state])).toEqual([['checkin', 'new'], ['checkin', 'new'], ['checkin', 'new'], ['problem', 'todo']]);
   expect(posts).toEqual([]); // nothing leaves the phone without an account
   await page.goto('/storm');
-  await expect(page.locator('.storm-score')).toContainText('25 points, not saved yet');
+  await expect(page.locator('.storm-score')).toContainText('35 points, not saved yet');
   await expect(page.locator('.storm-score')).toContainText(/3 places today\. About 0\.\d mi on foot/);
   await expect(page.locator('.storm-patches li', { hasText: 'Bad Sign' })).toContainText('Found. Waiting on the city.');
   await expect(page.locator('#gate-title')).toHaveText('Keep your points with FixMyPVD');
@@ -327,51 +332,57 @@ test('signed in: a check-in goes up by itself; offline ones wait and go together
   await page.clock.fastForward(61_000);
   await expect.poll(async () => (await saved(page)).map((p) => p.state)).toEqual(['ok', 'ok', 'ok']);
   await page.getByRole('button', { name: "I'm done" }).click();
-  await expect(page.locator('.storm-score')).toContainText('15 points');
-  await expect(page.locator('.gate')).toHaveCount(0);
+  await expect(page.locator('.storm-score')).toContainText('35 points');
 });
 
-test('a problem taken off the list can be put back', async ({ page }) => {
+test('a problem opened in the form and not sent waits on the list, for no points, and can be taken off and put back', async ({ page }) => {
   await open(page, '/storm', DURING);
   await walk(page);
   await snap(page, 0, (await pictures(page, 1))[0]);
   await page.locator('.storm-what').getByRole('button', { name: 'Branch or tree down' }).click();
-  await page.getByRole('button', { name: 'Not now' }).click();
-  await page.getByRole('button', { name: "I'm done" }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.locator('#address')).not.toHaveValue('');
+  await page.goto('/storm');
+  await expect(page.locator('.storm-todo')).toContainText('+20 when you send it.');
+  await expect(page.locator('.storm-score')).not.toContainText(/[1-9]\d* points/);
   await page.getByRole('button', { name: /^Remove/ }).click();
   await expect(page.locator('.storm-todo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('button', { name: /Check and send/ })).toBeVisible();
 });
 
-test('a problem goes from the list with its photo and its own key, once, and the map says when the city has it', async ({ page }) => {
+test('two problems: 20 each on Send, with the photo and its own key; what the check calls junk loses them, and says why', async ({ page }) => {
   await open(page, '/storm', DURING, { signedIn: true });
   await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [] } }));
+  const sent: string[] = [];
+  await page.route(`${API}/api/report`, (r) => { sent.push(r.request().postData() ?? ''); return r.fulfill({ status: 201, json: { id: `abc${sent.length}`, trackingUrl: '/r/abc', category: 'pothole', createdAt: DURING } }); });
   const pics = await pictures(page, 2);
   await walk(page);
   for (const [i, kind] of ['Pothole', 'Branch or tree down'].entries()) {
     await snap(page, i, pics[i]);
     await page.locator('.storm-what').getByRole('button', { name: kind }).click();
-    await expect(page.locator('.storm-found')).toBeVisible(); // still standing there: a cheer, and the card to send it
-    await page.getByRole('button', { name: 'Not now' }).click();
-    await expect(camera(page)).toBeAttached();
+    await page.getByRole('button', { name: 'Send to Providence 311 +20' }).click();
+    await expect(page.locator('.storm-found')).toContainText('+20');
+    await expect(page.locator('.storm-pts')).toHaveText(`${20 * (i + 1)} pts`);
+    await expect(camera(page)).toBeAttached(); // and the walk goes on
+    await expect.poll(() => sent.length).toBe(i + 1);
   }
-  await page.getByRole('button', { name: "I'm done" }).click(); // not sent yet: they wait on the storm page
-  await expect(page.locator('.storm-todo')).toContainText('2 problems not sent');
-  const pothole = (await saved(page))[0].id;
-  let sent = '';
-  await page.route(`${API}/api/report`, (r) => { sent = r.request().postData() ?? ''; return r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'pothole', createdAt: DURING } }); });
-  await page.getByRole('button', { name: /Check and send: Pothole/ }).click();
-  await page.getByRole('button', { name: 'Send to Providence 311' }).click();
-  await expect.poll(() => sent).toContain(pothole);
-  expect(sent).toContain('name="photo"');
+  const [pothole, tree] = (await saved(page)).map((p) => p.id);
+  expect(sent[0]).toContain(pothole);
+  expect(sent[0]).toContain('name="photo"');
 
-  await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [{ ...item(1, 'sent', '2026-12-29T18:05:00Z', 'pothole'), clientId: pothole, lat: 41.845, lng: -71.392 }] } }));
+  const at = '2026-12-29T18:05:00Z';
+  await page.unroute(`${API}/api/me/reports*`);
+  await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [
+    { ...item(1, 'sent', at, 'pothole'), clientId: pothole, lat: 41.845, lng: -71.392, junk: null },
+    { ...item(2, 'received', at, 'tree'), clientId: tree, lat: 41.8443, lng: -71.3915, junk: 'photo' },
+  ] } }));
   await page.goto('/storm');
-  await page.goto('/storm'); // the news is told once
-  await expect(page.locator('.storm-todo')).toContainText('1 problem not sent');
-  await expect(page.locator('.storm-todo')).not.toContainText('Pothole');
-  await expect(page.locator('.storm-score')).toContainText('30 points'); // 20 with the city, 10 for the one still to send
+  await expect(page.locator('.storm-score')).toContainText('20 points');
+  await expect(page.locator('.storm-todo')).toContainText('Points taken back: 20');
+  await expect(page.locator('.storm-todo')).toContainText("The photo doesn't show it.");
+  await expect(page.locator('.storm-todo').getByRole('link', { name: 'See why' })).toBeVisible();
 });
 
 test('a second problem sent too soon goes out from the storm map, and only then is it on its way', async ({ page }) => {
@@ -422,13 +433,19 @@ test('signed out: a find is sent from its card, then a code on the same page, an
   await expect(page.locator('.gate')).toHaveCount(0);
 });
 
-test('"something else" needs words, so it opens the form', async ({ page }) => {
+test('"something else" needs words, on the same card', async ({ page }) => {
   await open(page, '/storm', DURING, { signedIn: true });
   await walk(page);
   await snap(page, 1, (await pictures(page, 1))[0]);
   await page.locator('.storm-what').getByRole('button', { name: 'Something else' }).click();
-  await page.getByRole('button', { name: 'Add a few words' }).click();
-  await expect(page.locator('#address')).not.toHaveValue('');
+  let sent = '';
+  await page.route(`${API}/api/report`, (r) => { sent = r.request().postData() ?? ''; return r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'unsure', createdAt: DURING } }); });
+  const go = page.getByRole('button', { name: 'Send to Providence 311 +20' });
+  await expect(page.locator('.storm-send')).toContainText('Cole Ave');
+  await expect(go).toBeDisabled();
+  await page.getByLabel('What is it?').fill('A fence is lying across the sidewalk');
+  await go.click();
+  await expect.poll(() => sent).toContain('A fence is lying across the sidewalk');
 });
 
 /** A problem of the storm map whose report is still in this phone's outbox. */

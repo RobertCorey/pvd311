@@ -74,7 +74,7 @@ describe('needsHumanApproval — ramp, new account', () => {
     const s = memStore();
     expect(await needsHumanApproval(s.store, env(), report())).toBe(true);
     expect(moderate).toHaveBeenCalledTimes(2);
-    expect(s.patches[0]).toMatchObject({ intakeFlags: ['spam'] });
+    expect(s.patches[0]).toMatchObject({ intakeFlags: ['spam'], aiJunk: null }); // it couldn't look: a person does, and nobody is called junk
   });
 
   it('moderation runs once per report: an already-moderated report reuses its stored flags', async () => {
@@ -142,11 +142,13 @@ describe('needsHumanApproval — the photo', () => {
 
   it('holds a photo flag, a photo that is missing from storage, and one the model cannot read', async () => {
     moderate.mockResolvedValue({ ...clean, flags: ['photo'] });
-    expect(await needsHumanApproval(memStore([], { trusted: true }).store, env(), report())).toBe(true);
+    const wrong = memStore([], { trusted: true });
+    expect(await needsHumanApproval(wrong.store, env(), report())).toBe(true);
+    expect(wrong.patches[0]).toMatchObject({ aiJunk: 'photo' });
     moderate.mockResolvedValue(clean);
     const gone = memStore([], null, { photo: null });
     expect(await needsHumanApproval(gone.store, env(), report())).toBe(true);
-    expect(gone.patches[0]).toMatchObject({ intakeFlags: ['photo'] });
+    expect(gone.patches[0]).toMatchObject({ intakeFlags: ['photo'], aiJunk: null });
     const heic = { bytes: new Uint8Array(3), contentType: 'image/heic' };
     expect(photoReadable(heic)).toBe(false);
     expect(await needsHumanApproval(memStore([], null, { photo: heic }).store, env(), report())).toBe(true);

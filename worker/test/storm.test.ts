@@ -186,14 +186,20 @@ describe('shared/stormPoints.ts', () => {
   const r = (o: Partial<StormReport>): StormReport => ({ ...A, createdAt: '2026-12-29T18:00:00.000Z', status: 'sent', ...o });
   const score = (checks: StormCheck[], reports: StormReport[] = []) => stormScore({ checks, reports }).points;
 
-  it('a check-in is 5, a problem the city has is 20, and both count on one corner', () => {
+  it('a check-in is 5, a problem is 20, and both count on one corner', () => {
     expect(score([c()])).toBe(5);
     expect(score([], [r({})])).toBe(20);
     expect(score([c()], [r({})])).toBe(25);
     expect(score([c(), c('a', { day: '2026-12-30' })], [r({})])).toBe(30);
   });
-  it('a report counts once the city has it, and only one made during the walk', () => {
-    for (const status of ['received', 'sending', 'needs_attention', 'rejected']) expect(score([c()], [r({ status })])).toBe(5);
+  it('a report counts from the moment it is sent, until it is called junk or turned down, and only one made during the walk', () => {
+    for (const status of ['received', 'sending', 'needs_attention', 'sent']) expect(score([c()], [r({ status, junk: null })])).toBe(25);
+    for (const junk of ['photo', 'spam', 'abuse']) expect(score([c()], [r({ status: 'received', junk })])).toBe(5);
+    expect(score([c()], [r({ status: 'rejected', notFiled: { code: 'reviewed' } })])).toBe(5);
+    expect(score([c()], [r({ status: 'rejected', notFiled: { code: 'duplicate' } })])).toBe(25); // someone told the city first: still a real find
+    // Taken back, then a real one from the same spot.
+    expect(score([], [r({ status: 'received', junk: 'photo' }), r({ status: 'received', createdAt: '2026-12-29T18:10:00.000Z' })])).toBe(20);
+    expect(stormScore({ checks: [], reports: [r({ status: 'received' }), r({ createdAt: '2026-12-29T19:00:00.000Z' })] })).toMatchObject({ points: 20, problems: 1 });
     expect(score([], [r({ createdAt: '2026-12-28T18:00:00.000Z' }), r({ createdAt: null })])).toBe(0);
   });
   it('one score per place and day, whatever the order or repeats; no cap', () => {
@@ -201,12 +207,12 @@ describe('shared/stormPoints.ts', () => {
     expect(score([], [r({}), r({ createdAt: '2026-12-29T19:00:00.000Z' })])).toBe(20);
     expect(score([], [r({ lat: null, lng: null }), r({ lat: null, lng: null })])).toBe(40); // no place to compare
     expect(score(Array.from({ length: 200 }, (_, i) => c(`c${i}`)))).toBe(1000);
-    // A problem marked on the phone: 10 now, 20 in all once the city has it, never both for one place.
+    // Sent from the phone, on the server's list or not yet: 20, never twice for one place.
     const f = { corner: null, lat: 41.82, lng: -71.41, day: '2026-12-29' }, found = (o: Parameters<typeof stormScore>[0]) => stormScore({ ...o, found: [f, f] }).points;
-    expect(found({ checks: [], reports: [] })).toBe(10);
+    expect(found({ checks: [], reports: [] })).toBe(20);
     expect(found({ checks: [], reports: [r({ lat: f.lat, lng: f.lng })] })).toBe(20);
     // Another kind of thing on the same corner counts by itself.
-    expect(stormScore({ checks: [c('a', { lat: f.lat, lng: f.lng })], reports: [], found: [{ ...f, what: 'pothole' }, { ...f, what: 'pothole' }, { ...f, what: 'storm_drain_damaged' }, { ...f, what: 'storm_drain' }] }).points).toBe(25);
+    expect(stormScore({ checks: [c('a', { lat: f.lat, lng: f.lng })], reports: [], found: [{ ...f, what: 'pothole' }, { ...f, what: 'pothole' }, { ...f, what: 'storm_drain_damaged' }, { ...f, what: 'storm_drain' }] }).points).toBe(45);
   });
   it('places and photos', () => {
     expect(sameSpot({ corner: 'a', ...A }, { corner: null, ...north(39) })).toBe(true);
