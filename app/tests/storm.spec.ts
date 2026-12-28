@@ -531,6 +531,18 @@ test('Back pressed the moment the walk opens still returns to the map', async ({
   await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
 });
 
+test('while it loads there is only blank paper: no footer in sight, no tab bar', async ({ page }) => {
+  let go = () => {};
+  const held = new Promise<void>((ok) => { go = ok; });
+  await page.route(/assets\/StormGame-.*\.js/, async (r) => { await held; await r.continue(); });
+  await open(page, '/storm', '2026-12-28T18:00:00-05:00');
+  await expect(page.locator('.storm-wait')).toBeAttached();
+  await expect(page.locator('.tabbar')).toBeHidden();
+  await expect(page.locator('.app-footer')).not.toBeInViewport();
+  go();
+  await expect(page.locator('.storm-lock')).toBeVisible();
+});
+
 test('without the map the page still says what to look for', async ({ page }) => {
   await page.route('**/storm/city.json', (r) => r.fulfill({ status: 500, body: '' }));
   await open(page, '/storm', DURING);
