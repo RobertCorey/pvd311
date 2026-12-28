@@ -33,11 +33,11 @@ export default function Passport({ home, days, dayList, over }: { home: Home | n
       <h2 id="storm-pass-h" className="storm-h">{t('storm.pass.title')}</h2>
       {!over && <p className="storm-how">{t('storm.pass.body')}</p>}
       {home && <Stamp home={home} />}
-      <ul className="storm-days" aria-label={t('storm.days.label')}>
+      {days.size > 0 && <ul className="storm-days" aria-label={t('storm.days.label')}>
         {dayList.map((d) => (
           <li key={d} className={days.has(d) ? 'is-earned' : ''}><span>{name(d, { weekday: 'short' })}</span><b>{name(d, { day: 'numeric' })}</b><span className="storm-vh">{t(days.has(d) ? 'storm.pass.have' : 'storm.pass.not')}</span></li>
         ))}
-      </ul>
+      </ul>}
     </section>
   );
 }

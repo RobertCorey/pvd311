@@ -1,13 +1,16 @@
 /**
  * Points for the After-Storm Walk (dates: shared/storm.ts). The one copy of the rules: the Worker uses them to refuse a
  * second score, the app to show the total. Pure: no clock, no network.
- *   A clear drain, checked by its photo: 10. A problem the city has: 20 (the report's status is 'sent').
+ *   Every place checked: 10, a clear drain once its photo is checked, a problem as soon as it is marked. 10 more for the
+ *   problem once the city has it (the report's status is 'sent'), so calling a clear drain a problem gains nothing.
  *   One score per place, person and New York day; a report beats a clear check there. The same photo never counts twice.
  *   No cap, and nothing compares people.
  */
 import { stormPhotosOpen } from './storm.js';
 
 export const CLEAR_POINTS = 10;
+/** Marked as a problem, not with the city yet. Counted on the person's own phone only. */
+export const FOUND_POINTS = 10;
 export const PROBLEM_POINTS = 20;
 /** Two photos this close on one day are the same place, unless both name a corner. */
 export const SPOT_METERS = 40;
@@ -48,7 +51,7 @@ export function samePhoto(a: string | null, b: string | null): boolean {
 }
 
 /** The whole event's score. Order of the lists doesn't matter; a check listed twice counts once. */
-export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[] }): { points: number; clears: number; problems: number } {
+export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[]; found?: readonly (StormPlace & { day: string })[] }): { points: number; clears: number; problems: number } {
   const sent: (StormReport & { day: string })[] = [];
   for (const r of [...o.reports].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
     if (r.status !== 'sent' || !r.createdAt || !stormPhotosOpen(Date.parse(r.createdAt))) continue;
@@ -60,7 +63,9 @@ export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly
     if (c.verdict !== 'clear' || sent.some((s) => s.day === c.day && near(s, c))) continue;
     if (!clear.some((x) => x.day === c.day && (x.at === c.at || sameSpot(x, c)))) clear.push(c);
   }
-  return { points: clear.length * CLEAR_POINTS + sent.length * PROBLEM_POINTS, clears: clear.length, problems: sent.length };
+  const found: (StormPlace & { day: string })[] = [];
+  for (const f of o.found ?? []) if (![...clear, ...found].some((x) => x.day === f.day && sameSpot(x, f)) && !sent.some((x) => x.day === f.day && near(x, f))) found.push(f);
+  return { points: clear.length * CLEAR_POINTS + found.length * FOUND_POINTS + sent.length * PROBLEM_POINTS, clears: clear.length, problems: sent.length };
 }
 
 /** Levels, lowest first: `id` is the i18n key of the name. */

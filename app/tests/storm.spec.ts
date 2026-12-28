@@ -56,8 +56,8 @@ async function roll(page: Page, n: number) {
   await page.getByRole('button', { name: 'Pick a walk' }).click();
   await page.getByRole('button', { name: 'Use my location' }).click();
   await page.locator('.storm-offers .btn').first().click();
-  await expect(page.getByRole('heading', { name: 'Go. Just use your camera' })).toBeFocused();
-  await page.locator('.storm-acts input[type=file]').setInputFiles(await pictures(page, n));
+  await expect(page.getByRole('heading', { name: 'Go. Any drain counts' })).toBeFocused();
+  await page.locator('.storm-acts input[type=file]:not([capture])').setInputFiles(await pictures(page, n));
   await expect(page.locator('.storm-print')).toBeVisible();
 }
 
@@ -97,7 +97,7 @@ test('signed in: a clear drain is checked and scored, a blocked one goes to the 
   await roll(page, 3);
   for (const left of [2, 1]) { await page.locator('.storm-clear').click(); await expect(page.locator('.storm-photo')).toContainText(`${left} to go`); }
   await page.locator('.storm-clear').click();
-  await expect(page.locator('.storm-score')).toContainText('10 points');
+  await expect(page.locator('.storm-score')).toContainText('20 points'); // the clear one, and the blocked one before the city has it
   await expect(page.locator('.storm-todo')).toContainText('This drain looked blocked in your photo.');
   await page.getByRole('button', { name: /^Remove/ }).click();
   await expect(page.locator('.storm-todo')).toHaveCount(0);
@@ -135,7 +135,30 @@ test('a problem goes through the report form with its photo and its own key, onc
   await page.goto('/storm'); // the news is told once
   await expect(page.locator('.storm-todo')).toContainText('One problem still needs you');
   await expect(page.locator('.storm-todo')).not.toContainText('Pothole');
-  await expect(page.locator('.storm-score')).toContainText('20 points');
+  await expect(page.locator('.storm-score')).toContainText('30 points'); // 20 with the city, 10 for the one still to send
+});
+
+test('on the spot: one drain checked mid-walk is kept, a problem opens the report with its photo and place', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 41.8443, longitude: -71.3915, accuracy: 8 });
+  await page.getByRole('button', { name: 'Pick a walk' }).click();
+  await page.getByRole('button', { name: 'Use my location' }).click();
+  await page.locator('.storm-offers .btn').first().click();
+  const camera = page.locator('.storm-acts input[capture]'), [a, b] = await pictures(page, 2);
+  await camera.setInputFiles(a);
+  await expect(page.locator('.storm-place')).toBeVisible();
+  await expect(page.locator('.storm-at .label')).toHaveText('Where was this?'); // the phone knows, so it doesn't ask
+  await page.locator('.storm-clear').click();
+  await expect(page.locator('.storm-score')).toContainText('10 points waiting');
+  await expect(page.locator('#gate-title')).toBeVisible();
+  await expect(camera).toBeAttached(); // back on the walk, ready for the next one
+  await page.context().setGeolocation({ latitude: 41.8463, longitude: -71.3915, accuracy: 8 });
+  await camera.setInputFiles(b);
+  await page.locator('.storm-two .btn-primary').click();
+  await page.locator('.storm-what').getByRole('button', { name: 'Pothole' }).click();
+  await expect(page.locator('#address')).not.toHaveValue('');
+  expect((await saved(page)).map((p) => [p.kind, p.state])).toEqual([['clear', 'new'], ['problem', 'todo']]);
 });
 
 test('a second problem sent too soon goes out from the storm map, and only then is it on its way', async ({ page }) => {

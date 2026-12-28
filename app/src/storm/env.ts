@@ -31,9 +31,11 @@ async function checks(): Promise<StormCheck[]> {
     return ((await r.json()) as { checks: StormCheck[] }).checks;
   } finally { t.done(); }
 }
-const locate = () => new Promise<{ lat: number; lng: number }>((ok, no) => {
+/** `fresh` is for a photo just taken: where they stand now, or nothing if the phone isn't sure to about a corner. */
+const locate = (fresh = false) => new Promise<{ lat: number; lng: number }>((ok, no) => {
   if (!navigator.geolocation) { no(new Error('unsupported')); return; }
-  navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 });
+  if (fresh) setTimeout(() => no(new Error('slow')), 15_000); // the browser's own limit doesn't run while it asks for permission
+  navigator.geolocation.getCurrentPosition((p) => { if (fresh && p.coords.accuracy > 50) no(new Error('vague')); else ok({ lat: p.coords.latitude, lng: p.coords.longitude }); }, no, { enableHighAccuracy: true, timeout: fresh ? 8000 : 12_000, maximumAge: fresh ? 5000 : 60_000 });
 });
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
  *  report's idempotency key: the same problem opened twice is filed once. The address is in English, for the city. */
@@ -52,5 +54,5 @@ export const env = {
   check, checks, locate, toForm, geocode: forwardGeocode,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and sample photos stand in for a walk. */
-  preview: null as null | { label: string; photos: () => Promise<File[]> },
+  preview: null as null | { label: string; spot: string; photos: () => Promise<File[]> },
 };
