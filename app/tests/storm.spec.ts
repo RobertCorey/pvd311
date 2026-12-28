@@ -294,6 +294,20 @@ test('outside the city, or with a phone that is not sure where it is, there is n
   await page.context().setGeolocation({ latitude: 42.36, longitude: -71.06, accuracy: 8 });
   await expect(page.getByText("You're outside Providence")).toBeVisible();
   await expect(camera(page)).toHaveCount(0);
+  await expect(page.locator('.storm-going')).toHaveCount(0); // no "closest to you: 38 mi"
+});
+
+test('a phone that stops knowing where it is offers no check-in at the last corner it was sure of', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await walk(page);
+  await expect(page.getByRole('button', { name: /^Check in/ })).toBeVisible();
+  await stand(page, 1, 300);
+  await page.waitForTimeout(300); // the vague answer has to arrive before its wait can be moved on
+  await page.clock.fastForward(46_000);
+  await expect(page.locator('.storm-need')).toContainText("We can't find you yet");
+  await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0);
+  await stand(page, 1);
+  await expect(page.locator('.storm-going')).toContainText("You're hereCole Ave & Faunce Dr"); // and it is back by itself
 });
 
 test('a suggested route starts where they stand, and its corners come up one after another', async ({ page }) => {

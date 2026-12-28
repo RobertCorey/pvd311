@@ -302,7 +302,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (!playing) return;
     return env.watch((at) => {
       fix.current = at; setMe(at); setLost(null);
-    }, (denied) => { if (denied) { fix.current = null; setMe(null); setLost('denied'); } else if (!fix.current) setLost('none'); });
+    }, (denied, gone) => { if (denied || gone) { fix.current = null; setMe(null); } if (!fix.current) setLost(denied ? 'denied' : 'none'); });
   }, [playing, asked]);
   const viewNow = useRef(view);
   viewNow.current = view;
@@ -413,7 +413,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (stop || !me) return stop ?? null;
     return spots.reduce<{ s: Spot; d: number } | null>((b, s) => { const d = visited.has(s.id) ? Infinity : metres(s, me); return d < (b?.d ?? Infinity) ? { s, d } : b; }, null)?.s ?? null;
   }, [route, me, spots, visited]);
-  const going = target ?? next1;
+  const going = outside ? null : target ?? next1;
   const far = (s: LatLng) => { if (!me) return ''; const ft = metres(s, me) * 3.281; return ft < 1000 ? t('storm.roam.ft', { n: num(Math.max(50, Math.round(ft / 50) * 50)) }) : t('storm.offer.mi', { n: miles(ft / 3.281) }); };
 
   /** The corner they stand at, until they check in there today. */
@@ -539,9 +539,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   };
   useEffect(() => {
     const m = stage.current?.map, was = framed.current;
-    if (!ready || !m || view !== 'walk' || !me || (was && (m.moved || (was.to === going?.id && metres(was.at, me) < 8)))) return;
+    if (!ready || !m || view !== 'walk' || !me || outside || (was && (m.moved || (was.to === going?.id && metres(was.at, me) < 8)))) return;
     frame(was ? 600 : 900);
-  }, [me, going?.id, view, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [me, going?.id, view, ready, outside]); // eslint-disable-line react-hooks/exhaustive-deps
   // The street names come with the walking graph, once there is a walk to need them.
   const named = useRef(false);
   useEffect(() => {
@@ -630,7 +630,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     <div className={`storm-game is-${view}${view === 'pick' || view === 'shot' ? ' is-busy' : ''}${newsBox && todo.length ? ' is-next' : ''}${phase === 'after' ? ' is-over' : ''}${fresh ? ' is-fresh' : ''}${phase === 'before' ? ' is-locked' : ''}`} ref={top} tabIndex={-1}>
       {/* What makes an edge look cut by hand (StormPrint.css). */}
       <svg className="storm-vh" aria-hidden="true"><filter id="storm-cut" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
-      <StormStage ref={stage} city={city} scene={scene} onTap={tap} onMe={view === 'walk' && me ? () => frame(500) : undefined} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); stage.current?.map?.flyCity(0); }}>
+      <StormStage ref={stage} city={city} scene={scene} onTap={tap} onMe={view === 'walk' && me && !outside ? () => frame(500) : undefined} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); stage.current?.map?.flyCity(0); }}>
         <header className="storm-poster" ref={poster}>
           <h1>{t('storm.title')}</h1>
           {fresh && <p className="storm-tag">{t('storm.tag')}</p>}

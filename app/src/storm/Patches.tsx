@@ -58,7 +58,7 @@ export default function Patches({ tally, over }: { tally: Tally; over: boolean }
       <li key={p.id} className={on ? 'is-earned' : ''}>
         <PatchArt id={p.id} on={on} />
         <b>{name(p)}</b>
-        <span>{half ? t('storm.patch.half') : how(p)}{!on && p.n && p.n > 1 && n > 0 ? ` ${t('storm.patch.sofar', { n })}` : ''}</span>
+        <span>{half ? t('storm.patch.half') : how(p)}{!on && p.n && p.n > 1 && n > 0 ? `. ${t('storm.patch.sofar', { n })}` : ''}</span>
       </li>
     );
   };
