@@ -11,13 +11,12 @@ interface Props {
   onTap?: (at: { lat: number; lng: number }) => void;
   onReady?: () => void;
   onFail: () => void;
-  picking: boolean;
   children?: ReactNode;
 }
 
 /** The storm map's canvas with its gestures: drag, pinch, wheel, double tap, + and −. It is a picture of what the page
  *  below says in words and lists, so it is hidden from screen readers. */
-export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onTap, onReady, onFail, picking, children }, ref) {
+export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onTap, onReady, onFail, children }, ref) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const map = useRef<StormMap | null>(null);
@@ -73,7 +72,7 @@ export default forwardRef<StageHandle, Props>(function StormStage({ city, scene,
   useEffect(() => { map.current?.update(scene); }, [scene]);
 
   return (
-    <div className={`storm-stage${picking ? ' is-picking' : ''}`}>
+    <div className="storm-stage">
       <canvas ref={canvas} aria-hidden="true" />
       {children}
       <div className="storm-zoom">

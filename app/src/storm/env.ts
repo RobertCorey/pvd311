@@ -4,7 +4,7 @@ import { myReports } from '../api/me';
 import type { ReportSubmission } from '../api/types';
 import { authHeaders } from '../lib/auth';
 import { draftStore } from '../lib/draft';
-import { forwardGeocode, reverseGeocode } from '../lib/geo';
+import { reverseGeocode } from '../lib/geo';
 import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints';
 import type { Print } from './roll';
 
@@ -31,17 +31,23 @@ async function checks(): Promise<StormCheck[]> {
     return ((await r.json()) as { checks: StormCheck[] }).checks;
   } finally { t.done(); }
 }
-/** `fresh` is for a photo just taken: where they stand now, or nothing if the phone isn't sure to about a corner. */
-const locate = (fresh = false) => new Promise<{ lat: number; lng: number }>((ok, no) => {
-  if (!navigator.geolocation) { no(new Error('unsupported')); return; }
-  if (fresh) setTimeout(() => no(new Error('slow')), 15_000); // the browser's own limit doesn't run while it asks for permission
-  navigator.geolocation.getCurrentPosition((p) => { if (fresh && p.coords.accuracy > 50) no(new Error('vague')); else ok({ lat: p.coords.latitude, lng: p.coords.longitude }); }, no, { enableHighAccuracy: true, timeout: fresh ? 8000 : 12_000, maximumAge: fresh ? 5000 : 60_000 });
+/** A place this phone is sure of to about a corner, and when (this device's clock). */
+export interface Fix { lat: number; lng: number; t: number }
+const SURE = 50; // metres
+const toFix = (p: GeolocationPosition): Fix => ({ lat: p.coords.latitude, lng: p.coords.longitude, t: Date.now() });
+/** Where they stand now, for a photo just taken; nothing when the phone isn't sure. */
+const locate = () => new Promise<Fix>((ok, no) => {
+  navigator.geolocation.getCurrentPosition((p) => { if (p.coords.accuracy > SURE) no(new Error('vague')); else ok(toFix(p)); }, no, { enableHighAccuracy: true, timeout: 6000, maximumAge: 5000 });
 });
-/** Where they are, as they move, until the returned function is called. */
-const watch = (on: (at: { lat: number; lng: number }) => void, no: () => void): (() => void) => {
-  if (!navigator.geolocation) { no(); return () => {}; }
-  const id = navigator.geolocation.watchPosition((p) => on({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 10_000 });
-  return () => navigator.geolocation.clearWatch(id);
+/** Where they are, as they move, until the returned function is called. `no` says whether location is refused, or only not found. */
+const watch = (on: (at: Fix) => void, no: (denied: boolean) => void): (() => void) => {
+  if (!navigator.geolocation) { no(true); return () => {}; }
+  // The clock starts at the first answer of any kind: while the browser still asks for permission, nothing is wrong.
+  let vague = 0;
+  const id = navigator.geolocation.watchPosition((p) => {
+    if (p.coords.accuracy <= SURE) { clearTimeout(vague); vague = -1; on(toFix(p)); } else if (!vague) vague = window.setTimeout(() => no(false), 15_000);
+  }, (e) => no(e.code === e.PERMISSION_DENIED), { enableHighAccuracy: true, timeout: 20_000, maximumAge: 5000 });
+  return () => { clearTimeout(vague); navigator.geolocation.clearWatch(id); };
 };
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
  *  report's idempotency key: the same problem opened twice is filed once. The address is in English, for the city. */
@@ -57,8 +63,8 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  check, checks, locate, watch, toForm, geocode: forwardGeocode,
+  check, checks, locate, watch, toForm,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
-  /** Set only by the preview (app/preview): nobody has to sign in, and sample photos stand in for a walk. */
-  preview: null as null | { label: string; spot: string; photos: () => Promise<File[]> },
+  /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
+  preview: null as null | { label: string; photo: () => Promise<File> },
 };
