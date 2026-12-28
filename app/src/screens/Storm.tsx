@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { STORM_KINDS, stormPhase } from '@shared/storm';
 import CategoryIcon from '../components/CategoryIcon';
@@ -6,6 +6,7 @@ import Skyline from '../components/Skyline';
 import { useT } from '../i18n';
 import { track } from '../lib/analytics';
 import { env } from '../storm/env';
+import Quiet from '../storm/Quiet';
 import './Storm.css';
 
 const StormGame = lazy(() => import('../storm/StormGame'));
@@ -13,13 +14,10 @@ const StormGame = lazy(() => import('../storm/StormGame'));
 /** Rhode Island Energy's outage and downed-wire line (rienergy.com, providenceri.gov/pema; checked 2026-12-28). */
 const RIE_PHONE = '1-855-743-1102';
 
-/** The game is a bonus on this page: if anything in it breaks, the page goes on without it. */
-class Quiet extends Component<{ onFail: () => void; children: ReactNode }> {
-  componentDidCatch() { this.props.onFail(); }
-  static getDerivedStateFromError() { return { failed: true }; }
-  state = { failed: false };
-  render() { return this.state.failed ? null : this.props.children; }
-}
+/** A part of the guide: open on the plain page, folded under the game. */
+const Part = ({ plain, title, children }: { plain: boolean; title: string; children: ReactNode }) => plain
+  ? <><h2 className="storm-h">{title}</h2>{children}</>
+  : <details className="storm-part"><summary>{title}</summary>{children}</details>;
 
 /** /storm, "The After-Storm Walk": the storm map (src/storm/StormGame.tsx), and under it what to look for, how to stay safe
  *  and what makes a good report. Dates and kinds: shared/storm.ts. Without the map the page still does its job. */
@@ -27,6 +25,12 @@ export default function Storm() {
   const t = useT();
   const phase = stormPhase(env.now());
   const [plain, setPlain] = useState(false);
+
+  const wires = (
+    <div className="notice notice-warn storm-wires" role="note">
+      <p><strong>{t('storm.wires.title')}</strong> {t('storm.wires.body')} <a href={`tel:${RIE_PHONE}`}>{t('storm.wires.call', { phone: RIE_PHONE })}</a></p>
+    </div>
+  );
 
   return (
     <section className="section storm">
@@ -39,7 +43,7 @@ export default function Storm() {
           <Skyline className="storm-skyline" />
         </header>
       ) : (
-        <Quiet onFail={() => setPlain(true)}><Suspense fallback={<div className="storm-wait" aria-hidden="true" />}><StormGame onFail={() => setPlain(true)} /></Suspense></Quiet>
+        <Quiet onFail={() => setPlain(true)}><Suspense fallback={<div className="storm-wait" aria-hidden="true" />}><StormGame onFail={() => setPlain(true)} safety={phase !== 'after' && wires} /></Suspense></Quiet>
       )}
 
       <div className="storm-guide">
@@ -53,11 +57,9 @@ export default function Storm() {
 
       {phase !== 'after' && (
         <>
-          <div className="notice notice-warn storm-wires" role="note">
-            <p><strong>{t('storm.wires.title')}</strong> {t('storm.wires.body')} <a href={`tel:${RIE_PHONE}`}>{t('storm.wires.call', { phone: RIE_PHONE })}</a></p>
-          </div>
+          {plain && wires}
 
-          <h2 className="storm-h">{t('storm.find.title')}</h2>
+          <Part plain={plain} title={t('storm.find.title')}>
           <ul className="storm-list">
             {STORM_KINDS.map((k) => {
               const body = (
@@ -80,11 +82,13 @@ export default function Storm() {
             })}
           </ul>
           <p className="storm-any">{t('storm.find.any')}</p>
+          </Part>
 
-          <h2 className="storm-h">{t('storm.good.title')}</h2>
+          <Part plain={plain} title={t('storm.good.title')}>
           <ul className="storm-good">
             {[1, 2, 3, 4, 5].map((i) => <li key={i}>{t(`storm.good.${i}`)}</li>)}
           </ul>
+          </Part>
         </>
       )}
       {!plain && (

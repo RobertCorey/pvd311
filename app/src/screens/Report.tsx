@@ -6,7 +6,7 @@ import { getNearby, intake, submitReport } from '../api/client';
 import { signOut, useSession } from '../lib/auth';
 import { track } from '../lib/analytics';
 import { useLocation } from 'react-router-dom';
-import { draftStore } from '../lib/draft';
+import { draftStore, sentDrafts } from '../lib/draft';
 import { ApiError, type IntakeResult, type NearbyItem, type Quota, type ReportSubmission } from '../api/types';
 import { getMe } from '../api/me';
 import { flushOutbox, isOutboxPaused, outbox, resumeOutbox, retryIn } from '../lib/outbox';
@@ -181,6 +181,7 @@ export default function Report() {
       // ~800 ms later — after which that Blob can be unreadable and Send fails with a bare TypeError ("Load failed").
       // Lost report 2026-10-20. Unreadable already → drop it; the photo step re-asks.
       const photoBytes = d.photo ? await d.photo.arrayBuffer().catch(() => null) : null;
+      if (d.clientId) draftId.current = d.clientId;
       setCategory(d.category, { replace: true }); setAddress(d.address); setLoc(d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
       setExtra(d.extra); setDescription(d.description);
       if (d.descriptionOriginal != null) setWordingApplied(d.descriptionOriginal);
@@ -201,7 +202,7 @@ export default function Report() {
     const id = window.setTimeout(() => {
       void draftStore.save({
         category: cat.key, address: address.trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null,
-        extra, description, descriptionOriginal: wordingApplied, photo, reason: 'autosave',
+        extra, description, descriptionOriginal: wordingApplied, photo, clientId: draftId.current, reason: 'autosave',
       });
     }, delay);
     return () => window.clearTimeout(id);
@@ -397,6 +398,7 @@ export default function Report() {
   /** Keep the report on the phone; the outbox effect above sends it. */
   async function saveForLater(report: ReportSubmission) {
     await outbox.add(report, draftId.current);
+    sentDrafts.add(draftId.current);
     draftId.current = crypto.randomUUID();
     setPending((n) => n + 1);
     void draftStore.clear();
@@ -413,7 +415,7 @@ export default function Report() {
       // Park the whole draft (photo included) so the sign-in round trip loses nothing.
       const saved = await draftStore.save({
         category: cat.key, address: address.trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null, extra, description,
-        descriptionOriginal: wordingApplied, photo: photo ?? null, reason: 'sign_in',
+        descriptionOriginal: wordingApplied, photo: photo ?? null, clientId: draftId.current, reason: 'sign_in',
       });
       setDraftUnsaved(!saved);
       setGated(true);
@@ -435,6 +437,7 @@ export default function Report() {
       const created = await submitReport(report, draftId.current);
       track('report_submitted', { category: cat.key, has_photo: !!photo, queued: false });
       void draftStore.clear();
+      sentDrafts.add(draftId.current);
       draftId.current = crypto.randomUUID();
       navigate(`/r/${created.id}`, { state: { justSubmitted: true } });
     } catch (err) {
@@ -449,7 +452,7 @@ export default function Report() {
           signOut();
           const saved = await draftStore.save({
             category: cat.key, address: address.trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null, extra, description,
-            descriptionOriginal: wordingApplied, photo: photo ?? null, reason: 'sign_in',
+            descriptionOriginal: wordingApplied, photo: photo ?? null, clientId: draftId.current, reason: 'sign_in',
           });
           setDraftUnsaved(!saved); setError(t('report.error.sessionExpired')); setGated(true);
           return;

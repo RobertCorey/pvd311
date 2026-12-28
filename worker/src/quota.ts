@@ -4,14 +4,14 @@
  *
  *   Per mailbox (paceIdentity): 5/day + 15/week; 60 s minimum gap. Days reset 00:00 America/New_York, weeks Monday 00:00 ET.
  *   Per IP (loose backstop for shared networks): 30/day, no weekly limit, no gap.
- *   During the After-Storm Walk (shared/storm.ts dates): 25/day + 60/week, and 60/day per IP. Same 60 s gap.
+ *   During the After-Storm Walk and the Monday after (shared/storm.ts dates): 25/day + 60/week, and 60/day per IP. Same 60 s gap.
  *
  * Records live in Firestore meta `pace_<key>` (same ids as the old 3-min/5-per-UTC-day pacing, whose shape
  * `{ last, day, count }` is read tolerantly — see normalize()). Every accepted POST /api/report counts, including
  * reports later rejected; a reporter's own cancel before filing refunds the day + week it was counted in.
  */
 import type { Store } from './contracts.js';
-import { stormPhase } from '../../shared/storm.js';
+import { STORM_PHOTOS_END, stormPhotosOpen } from '../../shared/storm.js';
 
 export const QUOTA = {
   day: 5,
@@ -19,10 +19,11 @@ export const QUOTA = {
   gapMs: 60_000,
   ipDay: 30,
 } as const;
-/** The walk's limits, for everyone, so one person can report 20 problems on one long walk. Its last day is a Sunday, so
- *  the week and the walk end together and nobody is left over the normal limit. */
+/** The walk's limits, for everyone, so one person can report 20 problems from one long walk, also on the Monday after,
+ *  while its photos can still be added. That Monday opens a new week, so the weekly limit stays up until that week ends:
+ *  nobody is left over the normal one. */
 export const STORM_QUOTA = { day: 25, week: 60, ipDay: 60 } as const;
-const limits = (now: number) => (stormPhase(now) === 'on' ? STORM_QUOTA : QUOTA);
+const limits = (now: number) => (stormPhotosOpen(now) ? STORM_QUOTA : { ...QUOTA, week: now >= Date.parse(STORM_PHOTOS_END) && now < Date.parse(STORM_PHOTOS_END) + 6 * 86_400_000 ? STORM_QUOTA.week : QUOTA.week });
 
 const TZ = 'America/New_York';
 

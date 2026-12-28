@@ -3,7 +3,7 @@ import { apiFetch, parseError, withTimeout } from '../api/client';
 import { myReports } from '../api/me';
 import { authHeaders } from '../lib/auth';
 import { draftStore } from '../lib/draft';
-import { forwardGeocode } from '../lib/geo';
+import { forwardGeocode, reverseGeocode } from '../lib/geo';
 import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints';
 import type { Print } from './roll';
 
@@ -34,8 +34,14 @@ const locate = () => new Promise<{ lat: number; lng: number }>((ok, no) => {
   if (!navigator.geolocation) { no(new Error('unsupported')); return; }
   navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 });
 });
-/** Hand a problem photo to the normal report form, filled in; true when the form should open now. */
-const toForm = (p: Print, photo: Blob | null): Promise<boolean> => draftStore.save({ category: p.what ?? 'storm_drain', address: p.place, lat: p.lat, lng: p.lng, extra: {}, description: '', descriptionOriginal: null, photo, reason: 'autosave' });
+/** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
+ *  report's idempotency key: the same problem opened twice is filed once. The address is in English, for the city. */
+async function toForm(p: Print, photo: Blob | null): Promise<boolean> {
+  const t = withTimeout(4000);
+  const found = p.near ? await reverseGeocode(p.lat, p.lng, t.signal).catch(() => null) : null;
+  t.done();
+  return draftStore.save({ category: p.what ?? 'storm_drain', address: found ?? (p.near && p.place ? `Near ${p.place}` : p.place), lat: p.lat, lng: p.lng, extra: {}, description: '', descriptionOriginal: null, photo, clientId: p.id, reason: 'autosave' });
+}
 
 export const env = {
   now: () => Date.now(),

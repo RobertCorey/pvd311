@@ -18,7 +18,8 @@ export function Stamp({ hood, earned, fact }: { hood: string; earned: boolean; f
 export default function Passport({ hoods, days, dayList }: { hoods: ReadonlySet<string>; days: ReadonlySet<string>; dayList: readonly string[] }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
-  const name = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00-05:00`).toLocaleDateString(lang === 'es' ? 'es' : 'en-US', { ...o, timeZone: 'America/New_York' });
+  const [all, setAll] = useState(false);
+  const name = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00-05:00`).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { ...o, timeZone: 'America/New_York' });
   const order = [...NEIGHBORHOOD_NAMES].sort((a, b) => Number(hoods.has(b)) - Number(hoods.has(a)) || a.localeCompare(b));
   return (
     <section className="storm-pass" aria-labelledby="storm-pass-h">
@@ -30,10 +31,11 @@ export default function Passport({ hoods, days, dayList }: { hoods: ReadonlySet<
         ))}
       </ul>
       <ul className="storm-stamps">
-        {order.map((h) => (
+        {(all ? order : order.slice(0, hoods.size + 3 - (hoods.size % 3))).map((h) => (
           <li key={h}><button type="button" aria-expanded={open === h} onClick={() => setOpen(open === h ? null : h)}><Stamp hood={h} earned={hoods.has(h)} fact={open === h} /></button></li>
         ))}
       </ul>
+      {!all && hoods.size < 23 && <button type="button" className="btn btn-ghost" onClick={() => setAll(true)}>{t('storm.pass.all', { n: order.length })}</button>}
     </section>
   );
 }

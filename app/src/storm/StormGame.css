@@ -17,7 +17,7 @@
 .storm-poster { position: absolute; left: 16px; right: 16px; top: 14px; pointer-events: none; color: #F7F1E6; opacity: 0; transition: opacity 0.25s; }
 .storm-game.is-home .storm-poster { opacity: 1; }
 .storm-poster h1 { margin: 0; color: inherit; font-size: clamp(2rem, 10.4vw, 3rem); font-weight: 800; line-height: 0.92; letter-spacing: -0.04em; max-width: 7.5em; text-shadow: 0 0 14px #16213A, 0 0 5px #16213A; }
-.storm-poster p { margin: 8px 0 0; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: #FF8A57; text-shadow: 0 0 8px #16213A, 0 0 3px #16213A; }
+.storm-poster p { margin: 8px 0 0; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: #F7F1E6; text-shadow: 0 0 8px #16213A, 0 0 3px #16213A; }
 /* The storm has lifted: ink on a pale map. */
 .storm-game.is-over .storm-poster { color: var(--ink); }
 .storm-game.is-over .storm-poster h1, .storm-game.is-over .storm-poster p { text-shadow: 0 0 8px #F7F1E6, 0 0 3px #F7F1E6, 0 0 14px #F7F1E6; }
@@ -46,11 +46,11 @@
 
 .storm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .storm-bar h2 { margin: 0; font-size: 1.45rem; }
-.storm-x { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.storm-x { white-space: nowrap; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .storm-where { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .storm-where .btn-secondary { grid-column: 1 / -1; min-height: 48px; padding: 10px; }
 .storm-where .btn-ghost { width: auto; }
-.storm-mins { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 2px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
+.storm-mins { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); border: 2px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
 .storm-mins label { min-height: 44px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; cursor: pointer; background: var(--surface); }
 .storm-mins label + label { border-left: 2px solid var(--ink); }
 .storm-mins label.is-on { background: var(--ink); color: var(--bg); }
@@ -98,6 +98,17 @@
 .storm-two .btn { flex-direction: column; gap: 1px; min-height: 66px; padding: 8px; line-height: 1.15; }
 .storm-two small { font-size: 0.86rem; }
 .storm-at.is-empty .select { border-color: var(--ember); }
+.storm-at .select { padding-left: 10px; }
+.storm-place { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; overflow-wrap: anywhere; }
+/* The native picker, worn as a link. */
+.storm-change { position: relative; justify-self: start; min-height: 44px; display: inline-flex; align-items: center; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; padding-right: 14px; }
+.storm-change .select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; }
+.storm-change:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
+.storm-game :is(h2, .label):focus, .storm-game:focus { outline: none; }
+/* Keyboard focus never lands under the map that stays put. */
+.storm-game.is-busy .storm-panel :is(button, a, select, input, summary) { scroll-margin-top: calc(38dvh + 16px); }
+.storm-free { text-align: center; }
+.storm-game .storm-wires a { display: inline-flex; min-height: 44px; align-items: center; }
 .storm-clear[aria-disabled="true"] { background: var(--disabled-bg); border-color: var(--disabled-bg); color: var(--disabled-ink); }
 .storm-clear { background: #9DBBD3; border-color: var(--ink); color: var(--ink); }
 .storm-panel .storm-skip { width: auto; justify-self: center; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
@@ -113,13 +124,15 @@
 .storm-level { float: right; margin-top: 12px; font-family: var(--font-display); font-weight: 800; color: #FF8A57; }
 .storm-next { font-size: 0.92rem; color: #C4D3E4; }
 .storm-big { font-size: clamp(1.7rem, 8vw, 2.3rem); line-height: 1; letter-spacing: -0.03em; }
+.storm-bar-slim h2 { font-size: 1.15rem; }
+.storm-todo { padding: 14px; border: 2px solid var(--ember); border-radius: var(--radius-lg); background: var(--surface); }
 .storm-todo ul, .storm-nos, .storm-new ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
-.storm-todo li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.storm-todo li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
 .storm-todo img, .storm-nos img { object-fit: cover; border: 2px solid var(--ink); border-radius: 8px; }
 .storm-todo span { font-size: 0.9rem; line-height: 1.35; }
 .storm-todo b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1.02rem; }
 .storm-todo em { display: block; font-style: normal; color: var(--muted); }
-.storm-todo .btn { width: auto; min-height: 44px; padding: 8px 14px; font-size: 0.95rem; }
+.storm-todo .btn { grid-column: 1 / -1; min-height: 48px; padding: 8px 14px; }
 .storm-nos li { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; line-height: 1.4; }
 
 .storm-days { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
@@ -160,3 +173,15 @@
 }
 
 .storm-credit { margin: 28px 0 0; }
+.storm-part { border-top: 2px solid var(--line); margin-top: 0; }
+.storm-part:last-of-type { border-bottom: 2px solid var(--line); }
+.storm-part > summary { min-height: 56px; display: flex; align-items: center; justify-content: space-between; font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; cursor: pointer; list-style: none; }
+.storm-part > summary::-webkit-details-marker { display: none; }
+.storm-part > summary::after { content: '+'; font-size: 1.5rem; }
+.storm-part[open] > summary::after { content: '−'; }
+/* Very large text, or a very narrow phone: one thing under another, and the map scrolls away. */
+@media (max-height: 30em) { .storm-game.is-busy .storm-stage { position: relative; } }
+@media (max-width: 18em) {
+  .storm-print, .storm-two, .storm-what { grid-template-columns: minmax(0, 1fr); }
+  .storm-bar { flex-wrap: wrap; }
+}

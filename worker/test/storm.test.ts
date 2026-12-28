@@ -24,7 +24,7 @@ const north = (m: number) => ({ lat: A.lat + m / 110_540, lng: A.lng });
 function memStore() {
   const walks = new Map<string, { checks: StoredCheck[]; rev: string }>();
   const photos = new Set<string>();
-  const days = new Map<string, { total: number; ips: Record<string, number> }>();
+  const days = new Map<string, { total: number; ips: Record<string, number>; people: Record<string, number> }>();
   const meta = new Map<string, any>();
   const io = { reads: 0, writes: 0 };
   let rev = 0;
@@ -38,11 +38,11 @@ function memStore() {
       return true;
     },
     stormPhotoTaken: async (sha: string) => { io.reads++; return photos.has(sha); },
-    bumpStormDay: async (day: string, ip: string, n: number) => {
+    bumpStormDay: async (day: string, ip: string, person: string, n: number) => {
       io.writes++;
-      const d = days.get(day) ?? { total: 0, ips: {} }; days.set(day, d);
-      d.total += n; d.ips[ip] = (d.ips[ip] ?? 0) + n;
-      return { total: d.total, ip: d.ips[ip] };
+      const d = days.get(day) ?? { total: 0, ips: {}, people: {} }; days.set(day, d);
+      d.total += n; d.ips[ip] = (d.ips[ip] ?? 0) + n; d.people[person] = (d.people[person] ?? 0) + n;
+      return { total: d.total, ip: d.ips[ip], person: d.people[person] };
     },
     getMeta: async (id: string) => { io.reads++; return meta.get(id) ?? null; },
     setMeta: async (id: string, v: unknown) => { io.writes++; meta.set(id, v); },
@@ -212,7 +212,7 @@ describe('POST /api/storm/check', () => {
 
   it('the day\'s ceiling: 503 busy, no AI call', async () => {
     const s = memStore();
-    s.days.set('2026-12-29', { total: LIMITS.all, ips: {} });
+    s.days.set('2026-12-29', { total: LIMITS.all, ips: {}, people: {} });
     for (let i = 0; i < 2; i++) expect(await check(s, 'ann')).toMatchObject({ status: 503, body: { error: 'busy', retryAfterSec: 12 * 3600 } });
     expect(ai).not.toHaveBeenCalled();
     expect(s.days.get('2026-12-29')!.total).toBe(LIMITS.all);
@@ -252,7 +252,7 @@ describe('Firestore requests (firestore.ts)', () => {
   it('a save is one atomic commit with both preconditions; a conflict is false, any other failure throws', async () => {
     const { privateKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
     const pem = Buffer.from(await crypto.subtle.exportKey('pkcs8', privateKey)).toString('base64');
-    let reply = () => Response.json({ writeResults: [{ transformResults: [{ integerValue: '5' }, { integerValue: '2' }] }] });
+    let reply = () => Response.json({ writeResults: [{ transformResults: [{ integerValue: '5' }, { integerValue: '2' }, { integerValue: '1' }] }] });
     let sent: any;
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
       if (url.includes('oauth2')) return Response.json({ access_token: 't', expires_in: 3600 });
@@ -261,7 +261,7 @@ describe('Firestore requests (firestore.ts)', () => {
       return reply();
     }));
     const store = createStore({ FIREBASE_PROJECT_ID: 'p', FIREBASE_SERVICE_ACCOUNT: JSON.stringify({ client_email: 'a@b', private_key: pem }) } as Env);
-    expect(await store.bumpStormDay('2026-12-29', 'habc', 1)).toEqual({ total: 5, ip: 2 });
+    expect(await store.bumpStormDay('2026-12-29', 'habc', 'hann', 1)).toEqual({ total: 5, ip: 2, person: 1 });
     expect(sent.writes).toHaveLength(1);
     expect(sent.writes[0].updateMask).toEqual({ fieldPaths: [] }); // without it the commit would empty the document
     expect(await store.saveStormWalk('ann', [], 'rev1', 'sha1')).toBe(true);

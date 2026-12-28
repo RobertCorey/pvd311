@@ -860,14 +860,14 @@ export function createStore(env: Env): Store {
       return (await getDoc(env, `stormPhotos/${sha}`)) !== null;
     },
 
-    async bumpStormDay(day, ip, n) {
+    async bumpStormDay(day, ip, person, n) {
       const increment = { integerValue: String(n) };
       for (let i = 0; i < 3; i++) {
         const r = await commit(env, [{
           update: { name: docName(env, `meta/storm_${day}`), fields: {} }, updateMask: { fieldPaths: [] },
-          updateTransforms: [{ fieldPath: 'total', increment }, { fieldPath: `ips.${ip}`, increment }],
+          updateTransforms: [{ fieldPath: 'total', increment }, { fieldPath: `ips.${ip}`, increment }, { fieldPath: `people.${person}`, increment }],
         }]);
-        if (r) { const [total, mine] = (r[0]?.transformResults ?? []).map((v) => Number(decodeValue(v))); return { total, ip: mine }; }
+        if (r) { const [total, byIp, byPerson] = (r[0]?.transformResults ?? []).map((v) => Number(decodeValue(v))); return { total, ip: byIp, person: byPerson }; }
       }
       throw new Error('firestore commit: storm day counter contended');
     },

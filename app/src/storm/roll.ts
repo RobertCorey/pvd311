@@ -14,7 +14,9 @@ export interface Print {
   lat: number;
   lng: number;
   corner: string | null;
+  /** The nearest named corner, in English as the city writes it; `near` when it is not the place itself. */
   place: string;
+  near?: boolean;
   hood: string | null;
   kind: 'clear' | 'problem';
   /** Problem only: the report category. */
@@ -29,12 +31,41 @@ export interface Print {
 export interface Shot { id: string; photo: Blob; thumb: string; takenAt: number | null; gps: { lat: number; lng: number } | null; dhash: string | null }
 
 const SPEC: StoreSpec = { db: 'fixmypvd-storm', store: 'photos' };
+/** This visit's photos when the browser won't store them (private mode, full phone). */
+const held = new Map<string, Blob>();
 /** Bytes, not a Blob: on iPhones a Blob read back from IndexedDB can go dead (lost report, 2026-10-20). */
 export const photos = {
-  put: async (id: string, b: Blob) => { const bytes = await b.arrayBuffer(); await idbTx<IDBValidKey>(SPEC, 'readwrite', (s) => s.put(bytes, id)); },
-  get: async (id: string): Promise<Blob | null> => { const b = await idbTx<ArrayBuffer | undefined>(SPEC, 'readonly', (s) => s.get(id)).catch(() => undefined); return b ? new Blob([b], { type: 'image/jpeg' }) : null; },
-  drop: (id: string) => idbTx<undefined>(SPEC, 'readwrite', (s) => s.delete(id)).catch(() => undefined),
+  put: async (id: string, b: Blob) => { try { const bytes = await b.arrayBuffer(); await idbTx<IDBValidKey>(SPEC, 'readwrite', (s) => s.put(bytes, id)); } catch { held.set(id, b); } },
+  /** Null when the photo is gone for good; throws when the store can't be read right now. */
+  get: async (id: string): Promise<Blob | null> => {
+    const h = held.get(id);
+    if (h) return h;
+    const b = await idbTx<ArrayBuffer | undefined>(SPEC, 'readonly', (s) => s.get(id));
+    return b ? new Blob([b], { type: 'image/jpeg' }) : null;
+  },
+  drop: (id: string) => { held.delete(id); return idbTx<undefined>(SPEC, 'readwrite', (s) => s.delete(id)).catch(() => undefined); },
 };
+
+/** Photos picked but not sorted yet: they survive a reload, a call, or "later". */
+const ROLL = 'fixmypvd.storm.roll';
+export const roll = {
+  save: (shots: readonly Shot[]) => { try { if (shots.length) localStorage.setItem(ROLL, JSON.stringify(shots.map(({ photo: _, ...s }) => s))); else localStorage.removeItem(ROLL); } catch { /* full or private: they last as long as the page */ } },
+  load: async (): Promise<Shot[]> => {
+    try {
+      const list = JSON.parse(localStorage.getItem(ROLL) ?? '[]') as Omit<Shot, 'photo'>[], out: Shot[] = [];
+      for (const s of list) { const photo = await photos.get(s.id); if (photo) out.push({ ...s, photo }); }
+      return out;
+    } catch { return []; }
+  },
+};
+
+const RANK = { new: 0, todo: 1, done: 2, ok: 2, no: 2 } as const;
+/** Two tabs keep one list (email sign-in opens a second one): every print once, the one further along. */
+export function merge(a: readonly Print[], b: readonly Print[]): Print[] {
+  const out = new Map(a.map((p) => [p.id, p]));
+  for (const p of b) { const q = out.get(p.id); if (!q || RANK[p.state] > RANK[q.state]) out.set(p.id, p); }
+  return [...out.values()];
+}
 
 /** When the photo was taken, from its EXIF (local time, so it is read as Providence time); null when it doesn't say. */
 export async function readTakenAt(file: Blob): Promise<number | null> {

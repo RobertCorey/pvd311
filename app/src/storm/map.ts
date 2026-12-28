@@ -6,7 +6,7 @@
 import type { NeighborhoodTable } from '../lib/neighborhoods';
 
 export interface CityJson { o: [number, number]; q: number; bounds: [number, number, number, number]; major: number[][]; minor: number[][]; path: number[][]; rail: number[][]; highway: number[][]; water: number[][]; river: number[][]; park: number[][] }
-export interface Find { id: string; lat: number; lng: number; kind: 'clear' | 'problem' | 'sent'; }
+export interface Find { id: string; lat: number; lng: number; kind: 'clear' | 'problem' | 'sent'; /** Radius of open sky in metres, when not the usual. */ r?: number }
 export interface Corner { id: string; n: string; lat: number; lng: number; k: number }
 export interface Scene {
   finds: readonly Find[];
@@ -19,7 +19,7 @@ export interface Scene {
   /** The storm is gone (after Sunday): the whole city is in the clear. */
   over: boolean;
 }
-export interface Insets { top: number; right: number; bottom: number; left: number }
+export interface Insets { top: number; right: number; bottom: number; left: number; /** The corner the title covers, px: no names printed under it. */ title?: { w: number; h: number } }
 
 const INK = '#16213A', EMBER = '#F4652A', PAPER = '#F7F1E6', SKY = '#9DBBD3';
 interface Print { sea: string; land: string; hood: string; park: string; water: string; minor: string; major: string; highway: string; rail: string; line: string; text: string }
@@ -53,6 +53,7 @@ export class StormMap {
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
   private scene: Scene = { finds: [], corners: [], hoods: new Set(), route: null, stops: [], start: null, over: false };
   private readonly bursts = new Map<string, number>();
+  private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
   private readonly light = document.createElement('canvas');
   private readonly mask = document.createElement('canvas');
@@ -134,6 +135,9 @@ export class StormMap {
   /** Open the sky at a find, from nothing. */
   burst(id: string) { if (!this.still) this.bursts.set(id, performance.now()); this.stale = true; this.kick(); }
 
+  /** The storm rolls back over a find that is no longer in the scene. */
+  close(f: Find) { if (!this.still) this.closing = { f, t0: performance.now() }; this.stale = true; this.kick(); }
+
   flyCity(ms = 900) { this.go(this.fitCity(), ms); }
   flyTo(lat: number, lng: number, s = 0.3, ms = 900) { const [x, y] = this.xy(lat, lng); this.go({ x, y, s }, ms); }
   flyFit(points: readonly (readonly [number, number])[], ms = 900, pad = 26) {
@@ -162,7 +166,7 @@ export class StormMap {
   private readonly frame = (now: number) => {
     this.raf = 0;
     if (this.dead || document.hidden || !this.visible || !this.w) return;
-    const moving = !!this.fly || this.bursts.size > 0 || this.stale;
+    const moving = !!this.fly || this.bursts.size > 0 || !!this.closing || this.stale;
     // Rain alone runs at 30 frames a second; a phone in the cold has better uses for its battery.
     if (!moving && now - this.last < 32) { this.kick(); return; }
     const dt = Math.min(60, now - this.last); this.last = now;
@@ -176,9 +180,10 @@ export class StormMap {
       this.stale = true;
     }
     for (const [id, t0] of this.bursts) { if (now - t0 > BURST_MS) this.bursts.delete(id); this.stale = true; }
-    if (this.stale) { this.compose(now); this.stale = this.bursts.size > 0; }
+    if (this.closing) { if (now - this.closing.t0 > BURST_MS) this.closing = null; this.stale = true; }
+    if (this.stale) { this.compose(now); this.stale = this.bursts.size > 0 || !!this.closing; }
     this.paint(now, dt);
-    if (!this.still && !this.scene.over) this.kick(); else if (this.fly || this.bursts.size) this.kick();
+    if (!this.still && !this.scene.over) this.kick(); else if (this.fly || this.bursts.size || this.closing) this.kick();
   };
 
   /** One print of the city on its own canvas. */
@@ -213,6 +218,7 @@ export class StormMap {
     for (const h of this.hoodPaths) {
       const [x, y] = this.screen(h.cx, h.cy), tw = g.measureText(h.name).width / 2 + 5, th = size * 0.75;
       if (x < -tw || x > this.w + tw || y < 0 || y > this.h) continue;
+      if (this.inset.title && x - tw < this.inset.title.w && y - th < this.inset.title.h) continue;
       if (used.some(([a, b, c2, e]) => x - tw < c2 && x + tw > a && y - th < e && y + th > b)) continue;
       used.push([x - tw, y - th, x + tw, y + th]);
       g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = p.land; g.globalAlpha = 0.85; g.strokeText(h.name, x, y);
@@ -224,9 +230,10 @@ export class StormMap {
     if (this.scene.over) { this.print(this.light, CLEAR, false); return; }
     this.print(this.dark, STORM, true);
     const holes: { x: number; y: number; r: number }[] = [];
-    for (const f of this.scene.finds) {
+    const end = this.closing;
+    for (const f of end ? [...this.scene.finds, end.f] : this.scene.finds) {
       const [x, y] = this.screen(...this.xy(f.lat, f.lng)), t0 = this.bursts.get(f.id);
-      const r = Math.max(OPEN_MIN_PX, OPEN_M[f.kind] * this.cam.s) * (t0 == null ? 1 : pop(clamp((now - t0) / (BURST_MS * 0.7), 0, 1)));
+      const r = Math.max(OPEN_MIN_PX, (f.r ?? OPEN_M[f.kind]) * this.cam.s) * (f === end?.f ? 1 - ease(clamp((now - end.t0) / BURST_MS, 0, 1)) : t0 == null ? 1 : pop(clamp((now - t0) / (BURST_MS * 0.7), 0, 1)));
       if (r > 0.5 && x > -r * 1.4 && x < this.w + r * 1.4 && y > -r * 1.4 && y < this.h + r * 1.4) holes.push({ x, y, r });
     }
     const m = this.mask.getContext('2d')!;
@@ -276,7 +283,7 @@ export class StormMap {
         g.moveTo(x, y); g.lineTo(x - r.l * 0.24, y + r.l);
       }
       g.stroke();
-      if (scene.finds.length) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.light, 0, 0); }
+      if (scene.finds.length || this.closing) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.light, 0, 0); }
     }
     g.setTransform(d, 0, 0, d, 0, 0);
     this.route(g, now);
@@ -305,15 +312,16 @@ export class StormMap {
       g.strokeStyle = PAPER; g.lineWidth = 4.5; g.stroke(p);
       g.strokeStyle = EMBER; g.lineWidth = 4.5; g.setLineDash([9, 7]); g.lineDashOffset = this.still ? 0 : -(now / 45) % 16; g.stroke(p); g.setLineDash([]);
     }
+    if (start) {
+      const [x, y] = this.screen(...this.xy(start.lat, start.lng));
+      g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = EMBER; g.fill(); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.beginPath(); g.arc(x, y, 9.8, 0, 7); g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();
+    }
+    // After the start: a walk whose last corner is at the start still shows its number.
     stops.forEach((q, i) => {
       const [x, y] = this.screen(...this.xy(q.lat, q.lng));
       g.beginPath(); g.arc(x, y, 9.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
       g.fillStyle = INK; g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x, y + 0.5);
     });
-    if (start) {
-      const [x, y] = this.screen(...this.xy(start.lat, start.lng));
-      g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = EMBER; g.fill(); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.beginPath(); g.arc(x, y, 9.8, 0, 7); g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();
-    }
   }
 
   private marks(g: CanvasRenderingContext2D, now: number) {
@@ -321,7 +329,7 @@ export class StormMap {
     for (const f of this.scene.finds) {
       const [x, y] = this.screen(...this.xy(f.lat, f.lng)), t0 = this.bursts.get(f.id), t = t0 == null ? 1 : clamp((now - t0) / BURST_MS, 0, 1);
       if (t < 1) { // one ring runs out from the find
-        g.beginPath(); g.arc(x, y, ease(t) * Math.max(60, OPEN_M[f.kind] * this.cam.s * 1.6), 0, 7); g.lineWidth = 3 * (1 - t) + 0.5; g.globalAlpha = 1 - t; g.strokeStyle = f.kind === 'clear' ? SKY : EMBER; g.stroke(); g.globalAlpha = 1;
+        g.beginPath(); g.arc(x, y, ease(t) * Math.max(60, (f.r ?? OPEN_M[f.kind]) * this.cam.s * 1.6), 0, 7); g.lineWidth = 3 * (1 - t) + 0.5; g.globalAlpha = 1 - t; g.strokeStyle = f.kind === 'clear' ? SKY : EMBER; g.stroke(); g.globalAlpha = 1;
       }
       const r = (small ? 4 : 7.5) * pop(clamp(t * 1.6, 0, 1));
       if (r <= 0) continue;

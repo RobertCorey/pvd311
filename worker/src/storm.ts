@@ -145,17 +145,21 @@ export async function checkDrain(request: Request, env: Env, store: Store, auth:
   let walk = await store.getStormWalk(auth.uid);
   const before = known(walk.checks, c);
   if (before) return answer(before.check, 0, before.reason);
-  if (walk.checks.filter((x) => etDate(Date.parse(x.at)) === today).length >= LIMITS.person) return later(429, 'rate_limited', tomorrow, 'day');
 
   // Count the photo before paying for it. Two photos at once can't both take the last place.
-  const ipId = `h${(await sha256(new TextEncoder().encode(ip))).slice(0, 16)}`;
-  const allFull = `${today}|all`, ipFull = `${today}|${ipId}`;
+  // The account's count is here too, not only in its list: photos the AI couldn't open, and many sent at once, use it up as well.
+  const id = async (s: string) => `h${(await sha256(new TextEncoder().encode(s))).slice(0, 16)}`;
+  const ipId = await id(ip), me = await id(auth.uid);
+  const allFull = `${today}|all`, ipFull = `${today}|${ipId}`, meFull = `${today}|${me}`;
   const busy = () => later(503, 'busy', tomorrow);
+  const enough = () => later(429, 'rate_limited', tomorrow, 'day');
   const ipBusy = () => later(429, 'rate_limited', tomorrow, 'ip');
+  if (full.has(meFull) || walk.checks.filter((x) => etDate(Date.parse(x.at)) === today).length >= LIMITS.person) return enough();
   if (full.has(allFull)) return busy();
   if (full.has(ipFull)) return ipBusy();
-  const count = await store.bumpStormDay(today, ipId, 1);
-  const giveBack = () => store.bumpStormDay(today, ipId, -1).catch((e) => { console.error('[storm] give back failed', e); });
+  const count = await store.bumpStormDay(today, ipId, me, 1);
+  const giveBack = () => store.bumpStormDay(today, ipId, me, -1).catch((e) => { console.error('[storm] give back failed', e); });
+  if (count.person > LIMITS.person) { full.add(meFull); await giveBack(); return enough(); }
   if (count.ip > LIMITS.ip) { full.add(ipFull); await giveBack(); return ipBusy(); }
   if (count.total > LIMITS.all) { full.add(allFull); await giveBack(); return busy(); }
 

@@ -46,7 +46,7 @@ export async function postcard(c: Card): Promise<Blob> {
   g.fillText(c.title, 60, 140);
   g.fillStyle = EMBER; g.font = face(38); g.fillText(c.dates, 60, 200);
   g.fillStyle = PAPER; g.font = face(46); g.fillText(c.line, 60, 272);
-  if (c.level) { g.font = face(38); g.textAlign = 'right'; g.fillText(c.level, W - 60, 200); g.textAlign = 'left'; }
+  if (c.level) { g.font = face(38); g.textAlign = 'right'; g.fillText(c.level, W - 60, 272); g.textAlign = 'left'; }
 
   const cols = got.length > 8 ? Math.ceil(got.length / 2) : Math.max(got.length, 4), rows = got.length > 8 ? 2 : 1;
   const sw = Math.min(200, (W - 120 - (cols - 1) * 14) / cols), sh = sw * 0.8;

@@ -16,12 +16,21 @@ export interface Draft {
   description: string;
   descriptionOriginal: string | null;
   photo: Blob | null;
+  /** The report's idempotency key, so a draft opened twice (a reload, the storm map's list) can't file twice. */
+  clientId?: string;
   /**
    * Why it was parked. 'sign_in' = the send round trip (photo kept);
    * 'autosave' = debounced while composing, restored on reload (photo kept).
    */
   reason: 'sign_in' | 'autosave';
 }
+
+const SENT = 'fixmypvd.sent';
+/** Keys of the last drafts sent (or queued to send) from this phone, for whoever opened the form with one (/storm). */
+export const sentDrafts = {
+  all: (): string[] => { try { const v: unknown = JSON.parse(localStorage.getItem(SENT) ?? '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } },
+  add: (id: string) => { try { localStorage.setItem(SENT, JSON.stringify([...sentDrafts.all(), id].slice(-100))); } catch { /* private mode */ } },
+};
 
 const tx = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => idbTx<T>(SPEC, mode, fn);
 

@@ -33,7 +33,7 @@ export type Route = {
   kind: { park: number; water: number; quiet: number; busy: number };
   /** The best-known place on the walk, as a full English name ("Blackstone Boulevard"). */
   landmark: string | null;
-  /** The street or path with the most metres, '' if none has a name. */
+  /** The street or path with the most metres of new ground, '' if none has a name. planOffers gives each offer a different one where it can. */
   main: string;
   /** Metres uphill, rounded; from ground heights at corners. */
   climb: number;
@@ -76,6 +76,14 @@ export type Graph = {
   costs: Record<Style, Float32Array>; cur: Float32Array; again: number; turn: number;
   /** edges of offers already made (avoid[e] === offer) */
   avoid: Int32Array; offer: number;
+  /** nodes the running walk has already been through (been[v] === walk) */
+  been: Int32Array;
+  /** 1 on a road nobody would pick for a walk: see ROUGH */
+  rough: Uint8Array;
+  /** walking cost between corners, kept from one plan to the next: a row per corner, by its place in spotAt */
+  spotAt: Map<number, number>; rows: (Float32Array | undefined)[]; free: boolean;
+  /** least cost per metre worth assuming by style; steers the search */
+  pull: number;
   used: Int32Array; walk: number; hk: Float64Array; hv: Int32Array;
 };
 
@@ -83,13 +91,22 @@ export const WALK_MPS = 1.25;
 export const STOP_MIN = 1;
 const PER_MIN = WALK_MPS * 60;
 /** Cost per metre by penalty class: quiet, tertiary, secondary, primary, path or park, by water, industrial edge, under a bridge. */
-const COST = [1, 1.05, 1.12, 1.45, 1.3, 1.55, 1.8, 2.4];
+const COST = [1, 1.05, 1.15, 1.9, 1.3, 1.55, 2.0, 2.4];
 /** Extra cost per metre for walking a street twice. */
-const AGAIN: Record<Style, number> = { scenic: 1.8, winding: 4, new: 2.2 };
+const AGAIN: Record<Style, number> = { scenic: 4, winding: 5, new: 4 };
+/** Cost in metres of coming back through a corner the walk has already used: keeps it a loop, not a knot. */
+const CROSS = 90;
+/** Fast, wide or ramp-lined roads. The map's road class does not tell them from a shopping street, so they are named here. */
+const ROUGH = new Set(['Allens Ave', 'Huntington Ave', 'Service Road 1', 'Service Road 3', 'Service Rd', 'Royal Little Dr', 'Dupont Dr', 'Niantic Ave', 'Reservoir Ave', 'Memorial Blvd', 'Harris Ave', 'Kinsley Ave', 'Park Ave', 'Gano St', 'Branch Ave', 'Smithfield Ave', 'Thurbers Ave', 'Dean St', 'Orms St', 'Silver Spring St', 'North Main St']);
+const ROUGH_COST = 1.2;
+/** Metres a walk must spend at a place to be named after it: a fifth of the walk, or 1.2 km on a long one. */
+const claim = (meters: number) => Math.min(1200, Math.max(250, 0.2 * meters));
+/** A walk shorter than this share of the minutes asked is not an answer. */
+const TOO_SHORT = 0.65;
 /** Extra cost per metre for a street another offer already uses. */
-const SHARED = 0.9;
+const SHARED = 1.4;
 /** Cost in metres of turning into another street: keeps a walk from stair-stepping through a grid. */
-const TURN: Record<Style, number> = { scenic: 18, winding: 0, new: 18 };
+const TURN: Record<Style, number> = { scenic: 25, winding: 6, new: 25 };
 const WINDING = [1, 1.6, 2.3, 3, 1.25, 1.6, 2.5, 3];
 const VALUE = [1, 2.2, 3.8];
 const USUAL: Record<number, number> = { 20: 2, 40: 5, 60: 8, 120: 16 };
@@ -148,16 +165,19 @@ export function loadGraph(j: WalkJson): Graph {
     costs: { scenic: new Float32Array(M), winding: new Float32Array(M), new: new Float32Array(M) }, cur: new Float32Array(0), again: AGAIN.new, turn: TURN.new,
     avoid: new Int32Array(M), offer: 1,
     dist: new Float64Array(N), from: new Int32Array(N), mark: new Int32Array(N), closed: new Int32Array(N), stamp: 0,
+    been: new Int32Array(N), rough: Uint8Array.from(j.n, (n, e) => (ROUGH.has(j.names[n]) && j.p[e] !== '0' && j.p[e] !== '4' ? 1 : 0)),
+    spotAt: new Map(), rows: [], free: false, pull: 1,
     used: new Int32Array(M), walk: 0, hk: new Float64Array(4 * M + 16), hv: new Int32Array(4 * M + 16),
   };
+  for (const v of g.spots.values()) if (!g.spotAt.has(v)) g.spotAt.set(v, g.spotAt.size);
   for (let e = 0; e < M; e++) {
-    const p = g.pen[e], dull = 9 - g.nice[e];
-    g.costs.new[e] = COST[p];
-    g.costs.scenic[e] = 1 + 0.17 * dull + (p === 7 ? 0.8 : p === 5 ? 0.1 : 0);
-    g.costs.winding[e] = WINDING[p] * (1 + 0.04 * dull);
+    const p = g.pen[e], dull = 9 - g.nice[e], bad = ROUGH_COST * g.rough[e];
+    g.costs.new[e] = COST[p] + bad;
+    g.costs.scenic[e] = 1 + 0.17 * dull + (p === 7 ? 0.8 : p === 5 ? 0.1 : 0) + bad;
+    g.costs.winding[e] = WINDING[p] * (1 + 0.04 * dull) + bad;
   }
   g.cur = g.costs.new;
-  // side-by-side pairs: the middle of one lies within 28 m of the other, abreast of it, and they point the same way
+  // side-by-side pairs: the middle of one lies within 28 m of the other (50 m for two sides of one boulevard), abreast of it, and they point the same way
   const pairs: number[][] = Array.from({ length: M }, () => []);
   for (let e = 0; e < M; e++) {
     if (g.len[e] < 12) continue;
@@ -167,7 +187,7 @@ export function loadGraph(j: WalkJson): Graph {
       const f = cells[k];
       if (f === e) continue;
       const p = project(g, f, m.x, m.y);
-      if (p.d > 28 || p.end || Math.abs((p.ux * dx + p.uy * dy) / dl) < 0.9) continue;
+      if (p.d > (g.name[e] && g.name[e] === g.name[f] ? 50 : 28) || p.end || Math.abs((p.ux * dx + p.uy * dy) / dl) < 0.9) continue;
       if (!pairs[e].includes(f)) pairs[e].push(f);
       if (!pairs[f].includes(e)) pairs[f].push(e);
     }
@@ -267,18 +287,18 @@ function pop(g: Graph, n: number): number {
   hk[i] = k; hv[i] = v; return m;
 }
 /** Sets what the searches that follow count as a good street. */
-function use(g: Graph, s: Style) { g.cur = g.costs[s]; g.again = AGAIN[s]; g.turn = TURN[s]; }
-const edgeCost = (g: Graph, e: number) => g.len[e] * (g.cur[e] + (g.used[e] >= g.walk ? g.again : 0) + (g.avoid[e] === g.offer ? SHARED : 0));
+function use(g: Graph, s: Style) { g.cur = g.costs[s]; g.again = AGAIN[s]; g.turn = TURN[s]; g.pull = s === 'scenic' ? 1.35 : 1; }
+const edgeCost = (g: Graph, e: number) => g.len[e] * (g.cur[e] + (g.used[e] >= g.walk ? g.again : 0) + (g.avoid[e] === g.offer && !g.free ? SHARED : 0));
 
 /** From a node (or the start point) to one node, or to everything within `limit` when dst is -1. Distances stay in g.dist where g.mark is g.stamp. */
 function search(g: Graph, src: number | Start, dst: number, limit: number, half?: [boolean, boolean]): boolean {
-  const { X, Y, A, B, H, adj, dist, from, mark, closed, hk, hv } = g, stamp = ++g.stamp;
+  const { X, Y, A, B, H, adj, dist, from, mark, closed, been, walk, pull, hk, hv } = g, stamp = ++g.stamp;
   const tx = dst < 0 ? 0 : X[dst], ty = dst < 0 ? 0 : Y[dst];
   const startEdge = typeof src === 'number' ? -1 : src.e;
   let n = 0;
   const seed = (v: number, d: number, e: number) => {
     if (mark[v] === stamp && dist[v] <= d) return;
-    mark[v] = stamp; dist[v] = d; from[v] = e; n = push(g, n, d + (dst < 0 ? 0 : Math.hypot(X[v] - tx, Y[v] - ty)), v);
+    mark[v] = stamp; dist[v] = d; from[v] = e; n = push(g, n, d + (dst < 0 ? 0 : pull * Math.hypot(X[v] - tx, Y[v] - ty)), v);
   };
   if (typeof src === 'number') seed(src, 0, -1);
   else {
@@ -295,10 +315,10 @@ function search(g: Graph, src: number | Start, dst: number, limit: number, half?
     for (let i = H[v]; i < H[v + 1]; i++) {
       const e = adj[i], u = A[e] === v ? B[e] : A[e];
       if (closed[u] === stamp || e === startEdge) continue; // from part way along an edge, going its whole length means passing the door again
-      const f = from[v], d = dist[v] + edgeCost(g, e) + (g.name[f === -1 ? e : f < 0 ? startEdge : f] === g.name[e] ? 0 : g.turn);
+      const f = from[v], d = dist[v] + edgeCost(g, e) + (g.name[f === -1 ? e : f < 0 ? startEdge : f] === g.name[e] ? 0 : g.turn) + (been[u] === walk && u !== dst ? CROSS : 0);
       if (mark[u] === stamp && dist[u] <= d) continue;
       mark[u] = stamp; dist[u] = d; from[u] = e;
-      n = push(g, n, dst < 0 ? d : d + Math.hypot(X[u] - tx, Y[u] - ty), u);
+      n = push(g, n, dst < 0 ? d : d + pull * Math.hypot(X[u] - tx, Y[u] - ty), u);
     }
   }
   return dst < 0;
@@ -324,7 +344,7 @@ function realise(g: Graph, st: Start, tour: number[], nodeOf: (c: number) => num
   const lay = (edges: number[]) => {
     for (const e of edges) add(e, g.len[e]);
     for (const e of edges) mark(g, e);
-    for (const e of edges) { const v = w.nodes[w.nodes.length - 1]; w.edges.push(e); w.nodes.push(g.A[e] === v ? g.B[e] : g.A[e]); }
+    for (const e of edges) { const v = w.nodes[w.nodes.length - 1]; w.edges.push(e); const u = g.A[e] === v ? g.B[e] : g.A[e]; w.nodes.push(u); g.been[u] = g.walk; }
   };
   /** never trim back past the last stop */
   const free = () => !w.stops.length || w.stops[w.stops.length - 1].i < w.nodes.length - 1;
@@ -332,7 +352,7 @@ function realise(g: Graph, st: Start, tour: number[], nodeOf: (c: number) => num
     const dst = nodeOf(tour[i]);
     if (i === 0) {
       if (!search(g, st, dst, 1e9)) return null;
-      const t = trace(g, dst), first = t.end === -2 ? 0 : 1; w.out = t.end; half[first] = true; w.nodes.push(first ? g.B[st.e] : g.A[st.e]);
+      const t = trace(g, dst), first = t.end === -2 ? 0 : 1; w.out = t.end; half[first] = true; w.nodes.push(first ? g.B[st.e] : g.A[st.e]); g.been[w.nodes[0]] = g.walk;
       w.meters += first ? st.db : st.da; lay(t.edges);
     } else if (w.nodes[w.nodes.length - 1] !== dst) {
       if (!search(g, w.nodes[w.nodes.length - 1], dst, 1e9)) return null;
@@ -356,12 +376,15 @@ function realise(g: Graph, st: Start, tour: number[], nodeOf: (c: number) => num
 }
 
 /** What a walk goes past: mean niceness, metres by kind, metres at each known place, share of metres other offers use. */
-function measure(g: Graph, w: Walk): { nice: number; kind: number[]; marks: Float64Array; shared: number } {
-  const kind = [0, 0, 0, 0, 0], on = new Map<number, number>(); let sum = 0, all = 0, shared = 0;
-  for (const e of w.edges) { const l = g.len[e]; all += l; sum += l * g.nice[e]; kind[g.kind[e]] += l; if (g.avoid[e] === g.offer) shared += l; on.set(e, (on.get(e) ?? 0) + l); }
+function measure(g: Graph, w: Walk): { nice: number; kind: number[]; marks: Float64Array; shared: number; rough: number; most: number; knots: number } {
+  const kind = [0, 0, 0, 0, 0], on = new Map<number, number>(); let sum = 0, all = 0, shared = 0, rough = 0, most = 0, knots = 0;
+  const by = new Map<number, number>(), met = new Set<number>();
+  for (const e of w.edges) { const l = g.len[e]; all += l; sum += l * g.nice[e]; kind[g.kind[e]] += l; if (g.avoid[e] === g.offer) shared += l; if (g.rough[e]) rough += l; if (!on.has(e) && g.name[e]) { const t = (by.get(g.name[e]) ?? 0) + l; by.set(g.name[e], t); if (t > most) most = t; } on.set(e, (on.get(e) ?? 0) + l); }
+  // a knot: the walk comes back to a corner it has been through, other than by turning straight round (a stretch walked twice is one knot)
+  for (let i = 0, was = false; i < w.nodes.length; i++) { const v = w.nodes[i], hit = met.has(v); if (hit && !was) knots++; was = hit; met.add(v); }
   const marks = new Float64Array(g.marks.length);
   if (on.size) g.marks.forEach((m, i) => { for (const e of m.edges) if (on.has(e)) marks[i] += g.len[e]; });
-  return { nice: all ? sum / all : 0, kind, marks, shared: all ? shared / all : 0 };
+  return { nice: all ? sum / all : 0, kind, marks, shared: all ? shared / all : 0, rough, most, knots };
 }
 
 /** Length of a string pulled tight around the walk: a plain loop is about as long as this, a serpentine much longer. */
@@ -380,6 +403,16 @@ function rng(seed: number): () => number {
   let a = (Math.floor(seed) * 2654435761 + 1013904223) >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+
+/** Metres of new ground on each named street: the block walked out and back again to the door counts once. */
+function streets(g: Graph, st: Start, w: Walk): Map<string, number> {
+  const by = new Map<string, number>(), add = (n: number, l: number) => { if (n) by.set(g.names[n], (by.get(g.names[n]) ?? 0) + l); };
+  add(g.name[st.e], w.home && w.home !== w.out ? st.da + st.db : w.out === -2 ? st.da : st.db);
+  for (const e of new Set(w.edges)) add(g.name[e], g.len[e]);
+  return by;
+}
+/** "Elmgrove Ave", "Elmgrove Avenue" and "Blackstone Boulevard Walking Path" name one place each. */
+const plain = (s: string) => s.replace(/ (St|Street|Ave|Avenue|Blvd|Boulevard|Pkwy|Parkway|Rd|Dr|Ct|Pl|Ln|Ter|Way)\b.*$/, '');
 
 function finish(g: Graph, st: Start, w: Walk, spotOf: (c: number) => Spot, loop: boolean, style: Style | null): Route {
   const pts: [number, number][] = [], put = (x: number, y: number) => { const p = toLL(g, x, y), l = pts[pts.length - 1]; if (!l || l[0] !== p[0] || l[1] !== p[1]) pts.push(p); };
@@ -416,10 +449,9 @@ function finish(g: Graph, st: Start, w: Walk, spotOf: (c: number) => Spot, loop:
   if (!merged.length) merged.push({ street: steps[0].street, meters: carry });
   const m = measure(g, w), kinds = m.kind.map(Math.round);
   let landmark: string | null = null, fame = 0;
-  for (const [i, k] of g.marks.entries()) { const l = m.marks[i], f = k.rank * k.rank * Math.min(l, 700); if (l >= (k.rank === 3 ? 200 : 260) && f > fame) { fame = f; landmark = k.name; } }
+  for (const [i, k] of g.marks.entries()) { const l = m.marks[i], f = k.rank * k.rank * l; if (l >= claim(w.meters || run) && f > fame) { fame = f; landmark = k.name; } }
   let main = '', most = 0;
-  const by = new Map<string, number>(); for (const s of steps) if (s.street) by.set(s.street, (by.get(s.street) ?? 0) + s.meters);
-  for (const [s, l] of by) if (l > most) { most = l; main = s; }
+  for (const [s, l] of streets(g, st, w)) if (l > most) { most = l; main = s; }
   // a rise counts once it is more than 1.5 m, so uneven ground is not a hill
   let climb = 0, low = Infinity, high = -Infinity;
   for (const v of w.nodes) { const h = g.z[v] / 2; if (h > high) high = h; if (low === Infinity) low = h; if (h < high - 1.5) { if (high - low > 1.5) climb += high - low; low = high = h; } if (h < low) low = high = h; }
@@ -456,35 +488,51 @@ export function planLoop(g: Graph, spots: readonly Spot[], start: LatLng, opts: 
 /** Three kinds of walk from one place. A kind that would only repeat another is null. */
 export function planOffers(g: Graph, spots: readonly Spot[], start: LatLng, opts: Omit<LoopOpts, 'style'>): Offers {
   const out: Offers = { scenic: null, winding: null, new: null };
+  const made: Plan[] = [];
   g.offer++;
   for (const style of ['scenic', 'winding', 'new'] as const) {
-    let p = longer(g, spots, start, { ...opts, style });
-    if (p && p.shared > 0.45) { const q = longer(g, spots, start, { ...opts, style, seed: (opts.seed ?? 0) + 101 }); if (q && q.shared < p.shared) p = q; }
+    const least = style === 'new' ? Math.max(0, ...made.filter((m) => !m.route.longer).map((m) => m.route.stops.length)) : 0;
+    let p = longer(g, spots, start, { ...opts, style, least });
+    for (let k = 1; k < (opts.minutes > 60 ? 2 : 4) && p && p.shared > 0.4; k++) { const q = longer(g, spots, start, { ...opts, style, least, seed: (opts.seed ?? 0) + 101 * k }); if (q && q.shared < p.shared) p = q; }
     if (!p || p.shared > 0.6) continue;
-    out[style] = p.route;
+    out[style] = p.route; made.push(p);
     for (const e of p.walk.edges) { g.avoid[e] = g.offer; for (let i = g.T0[e]; i < g.T0[e + 1]; i++) g.avoid[g.twin[i]] = g.offer; }
+  }
+  // "nothing shorter starts here" cannot stand beside a walk that is shorter
+  if (made.some((p) => !p.route.longer)) for (const p of made.filter((m) => m.route.longer)) { out[p.route.style!] = null; made.splice(made.indexOf(p), 1); }
+  // no two cards under one name: a later walk takes its next street
+  const said = new Set<string>(), dim = (s: string) => (ROUGH.has(s) ? 0.6 : 1); // nor under a ramp road, if a better street comes close
+  for (const { route, walk, st } of made) {
+    const by = [...streets(g, st, walk)].sort((a, b) => b[1] * dim(b[0]) - a[1] * dim(a[0])), pick = by.find(([s]) => !said.has(plain(s)));
+    if (route.style === 'scenic' && route.landmark) said.add(plain(route.landmark));
+    else { if (pick) route.main = pick[0]; said.add(plain(route.main)); }
   }
   return out;
 }
 
-type Plan = { route: Route; walk: Walk; shared: number };
-function longer(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): Plan | null {
+type Plan = { route: Route; walk: Walk; shared: number; st: Start };
+/** least: stops another offer already has, so that "most to check" is not the one with fewer */
+type Ask = LoopOpts & { least?: number };
+function longer(g: Graph, spots: readonly Spot[], start: LatLng, opts: Ask): Plan | null {
   try {
     const hope = spots.some((s) => !opts.visited?.has(s.id));
+    let small: Plan | null = null;
     for (const minutes of LENGTHS) {
       if (minutes < opts.minutes) continue;
       const p = plan(g, spots, start, { ...opts, minutes });
       if (!p || (hope && !p.route.stops.length)) continue;
       if (minutes !== opts.minutes) p.route.longer = true;
-      return p;
+      if (p.route.minutes >= minutes * TOO_SHORT) return p;
+      small ??= p;
     }
+    return small;
   } catch { /* no walk is better than a broken page */ } finally { use(g, 'new'); }
   return null;
 }
 
 type Cand = { spot: Spot | null; node: number; x: number; y: number; v: number };
 
-function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): Plan | null {
+function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: Ask): Plan | null {
   const style = opts.style ?? 'new', T = opts.minutes, st = findStart(g, start);
   if (!st || !(T > 0)) return null;
   const rand = rng(opts.seed ?? 0), budget = Math.max(200, T * PER_MIN * 0.88 - 2 * st.gap);
@@ -504,23 +552,25 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
   for (let v = 0; v < g.N; v++) if (g.closed[v] === g.stamp) far[v] = g.dist[v];
   const d0: number[] = [];
   cands = cands.filter((c) => { if (g.mark[c.node] !== g.stamp || g.dist[c.node] > reach * 1.3) return false; d0.push(g.dist[c.node]); return true; });
-  const n = cands.length, rows: (Float32Array | undefined)[] = [], span = Math.min(1500, reach);
+  const n = cands.length, span = 1500;
+  /** Kept on the graph: the same whatever the walk, so three offers and "three more" share the work. */
   const row = (i: number): Float32Array => {
-    let r = rows[i];
+    const at = slot[i]; let r = g.rows[at];
     if (!r) {
-      r = new Float32Array(n); use(g, 'new'); g.walk++; search(g, cands[i].node, -1, span);
-      for (let j = 0; j < n; j++) r[j] = g.mark[cands[j].node] === g.stamp && g.closed[cands[j].node] === g.stamp ? g.dist[cands[j].node] : Math.max(span, 1.45 * Math.hypot(cands[j].x - cands[i].x, cands[j].y - cands[i].y));
-      rows[i] = r;
+      r = new Float32Array(g.spotAt.size); use(g, 'new'); g.walk++; g.free = true; search(g, cands[i].node, -1, span); g.free = false;
+      for (const [v, j] of g.spotAt) r[j] = g.closed[v] === g.stamp ? g.dist[v] : Math.max(span, 1.45 * Math.hypot(g.X[v] - cands[i].x, g.Y[v] - cands[i].y));
+      g.rows[at] = r;
     }
     return r;
   };
+  const slot = cands.map((c) => g.spotAt.get(c.node)!);
   /** -1 is the start; n and up are shaping points */
   const D = (a: number, b: number): number => {
     if (a === b) return 0;
     if (a < 0) return b < n ? d0[b] : 1.3 * Math.hypot(cands[b].x - st.x, cands[b].y - st.y);
     if (b < 0) return D(b, a);
     if (a >= n || b >= n) return 1.3 * Math.hypot(cands[a].x - cands[b].x, cands[a].y - cands[b].y);
-    return row(a)[b];
+    return row(a)[slot[b]];
   };
   const isStop = (c: number) => c < n, nodeOf = (c: number) => cands[c].node;
   const atNode = new Map<number, number>(); cands.forEach((c, i) => atNode.set(c.node, i));
@@ -537,20 +587,23 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
   /** How far a stop is reached by going in and back out the same way, metres one way. */
   const spur = (w: Walk, i: number) => { let m = 0; for (let k = 1; i - k >= 0 && i + k <= w.edges.length && w.edges[i - k] === w.edges[i + k - 1]; k++) m += g.len[w.edges[i - k]]; return m; };
   const spurs = (w: Walk) => { let k = 0; for (const s of w.stops) k += Math.min(1.5, spur(w, s.i) / 150); return k; };
-  const usual = USUAL[T] ?? T / 7.5, wanted = style === 'new' ? (T <= 20 ? 2 : T / 10) : Math.max(1, Math.ceil(usual * 0.6));
+  const usual = USUAL[T] ?? T / 7.5, wanted = style === 'new' ? Math.max(opts.least ?? 0, T <= 20 ? 2 : T / 10) : Math.max(2, Math.ceil(usual * 0.6));
   /** Metres at the best classic on the walk. */
   const classic = (m: Float64Array) => { let b = 0; g.marks.forEach((k, i) => { if (k.rank === 3 && m[i] > b) b = m[i]; }); return b; };
-  const CLASSIC_M = T <= 20 ? 200 : T <= 40 ? 250 : 350;
+  const CLASSIC_M = claim(T * PER_MIN * 0.88);
+  /** The longest stretch with nothing to look at, metres; the way home counts. */
+  const bare = (w: Walk) => { let run = 0, at = 0, most = 0, k = 0; for (let i = 0; i <= w.edges.length; i++) { if (k < w.stops.length && w.stops[k].i === i) { most = Math.max(most, run - at); at = run; while (k < w.stops.length && w.stops[k].i === i) k++; } if (i < w.edges.length) run += g.len[w.edges[i]]; } return Math.max(most, run - at); };
   const score = (w: Walk, heading: number) => {
     const t = minutes(w) / T; let area = 0;
     for (let i = 0; i < w.nodes.length; i++) { const a = w.nodes[i], b = w.nodes[(i + 1) % w.nodes.length]; area += (g.X[a] - st.x) * (g.Y[b] - st.y) - (g.X[b] - st.x) * (g.Y[a] - st.y); }
     const round = Math.min(1, (4 * Math.PI * Math.abs(area) / 2) / (w.meters * w.meters || 1));
     const L = w.meters || 1, m = measure(g, w), quiet = m.kind[0] / L, busy = m.kind[3] / L;
-    const fit = -3 * Math.max(0, 0.9 - t) - 40 * Math.max(0, t - 1.04) - 6 * Math.max(0, 0.78 - t) - 0.3 * spurs(w) - 0.4 * Math.max(0, wanted - w.stops.length) - 2 * Math.max(0, m.shared - 0.12);
+    const fit = -3 * Math.max(0, 0.9 - t) - 40 * Math.max(0, t - 1.04) - 12 * Math.max(0, 0.78 - t) - 0.3 * spurs(w) - 0.4 * Math.max(0, wanted - w.stops.length) - 3 * Math.max(0, m.shared - 0.12)
+      - 0.32 * m.knots - 2.2 * m.rough / L - 0.5 * Math.min(1.5, Math.max(0, bare(w) - 0.36 * T * PER_MIN) / 1000) + 0.9 * Math.min(0.3, m.most / L);
     const haul = Math.min(1.6, value(w) / par);
-    if (style === 'scenic') return fit + 0.35 * haul + 5 * m.nice / 9 + 1.1 * Math.min(1, classic(m.marks) / Math.min(1200, 0.35 * L)) + (classic(m.marks) >= CLASSIC_M && w.stops.length >= wanted ? 0.8 : 0) - 1.6 * w.again / L + 0.4 * round + 0.15 * Math.cos(heading - lead) - 0.8 * busy;
-    if (style === 'winding') return fit + 1.6 * Math.min(0.6, L / hull(g, w.nodes) - 1) + 0.4 * haul + 1.6 * quiet - 1.6 * busy + 0.8 * m.nice / 9 - 4 * w.again / L + 0.3 * Math.cos(heading - lead);
-    return fit + 1.25 * haul - 2.8 * w.again / L + 0.5 * round - 0.3 * busy + 0.32 * Math.cos(heading - lead);
+    if (style === 'scenic') return fit + 0.35 * haul + 5 * m.nice / 9 + 1.1 * Math.min(1, classic(m.marks) / (1.15 * claim(L))) + (classic(m.marks) >= CLASSIC_M && w.stops.length >= wanted ? 0.8 : 0) - 7 * w.again / L + 0.4 * round + 0.15 * Math.cos(heading - lead) - 0.8 * busy;
+    if (style === 'winding') return fit + 1.6 * Math.min(0.6, L / hull(g, w.nodes) - 1) + 0.4 * haul + 1.6 * quiet - 1.6 * busy + 0.8 * m.nice / 9 - 7 * w.again / L + 0.3 * Math.cos(heading - lead);
+    return fit - 0.8 * Math.max(0, (opts.least ?? 0) - w.stops.length) + 1.25 * haul - 7 * w.again / L + 0.5 * round - 0.9 * busy + 0.32 * Math.cos(heading - lead);
   };
 
   /** Spots passed on the way count as stops while there is time for them. */
@@ -651,34 +704,100 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
   };
 
   const point = (node: number, v: number) => { cands.push({ spot: null, node, x: g.X[node], y: g.Y[node], v }); return cands.length - 1; };
-  /** Walks in and out along a known place: in at its nearest corner, out as far along as the time allows. */
+  /**
+   * Walks that spend real time at a known place: pick two of its corners far apart, reach it at one and leave it at the other,
+   * so the walk goes along the place and home another way. The pair with the most metres there that the time allows, then smaller ones.
+   */
   const classics = (): Try[] => {
-    const out: Try[] = [], room = T * PER_MIN * 0.9 - 2 * st.gap - Math.ceil(usual * 0.6) * STOP_MIN * PER_MIN;
+    const out: Try[] = [], room = T * PER_MIN * 0.93 - 2 * st.gap - Math.ceil(usual * 0.6) * STOP_MIN * PER_MIN;
+    const EASE = 0.78; // `far` counts turns and traffic as metres
+    const plans: { a: number; b: number; mid: number; worth: number }[] = [];
     for (const k of g.marks) {
       if (k.rank < 2) continue;
       const on = new Set<number>(); for (const e of k.edges) { on.add(g.A[e]); on.add(g.B[e]); }
-      let a = -1; for (const v of on) if (a < 0 || far[v] < far[a]) a = v;
-      if (a < 0 || 2 * far[a] > room * 0.92) continue;
-      use(g, 'new'); g.walk++; search(g, a, -1, room);
-      const ends: [number, number][] = [];
-      for (const v of on) if (g.closed[v] === g.stamp && v !== a) ends.push([v, far[a] + g.dist[v] + far[v]]);
-      const outs = new Set<number>();
-      for (const part of [1, 0.88, 0.76, 0.64]) { let b = -1, top = 0; for (const [v, l] of ends) if (l <= room * part && l > top) { top = l; b = v; } outs.add(b); }
-      for (const b of outs) {
-        const tour = [point(a, 3)]; if (b >= 0) tour.push(point(b, 3));
-        const m = cands[tour[tour.length - 1]], h = Math.atan2((m.y + cands[tour[0]].y) / 2 - st.y, (m.x + cands[tour[0]].x) / 2 - st.x);
-        const t = build(h, 1, none, 1, tour); if (t) out.push(t);
+      const near = [...on].filter((v) => 2 * far[v] * EASE < room); if (near.length < 2) continue;
+      near.sort((p, q) => far[p] - far[q]);
+      const some = near.filter((_, i) => i % Math.ceil(near.length / 28) === 0), pairs: { a: number; b: number; on: number; all: number }[] = [];
+      for (const a of some) for (const b of some) {
+        if (a === b) continue;
+        const l = 1.1 * Math.hypot(g.X[a] - g.X[b], g.Y[a] - g.Y[b]), all = (far[a] + far[b]) * EASE + l;
+        if (all <= room) pairs.push({ a, b, on: l, all });
       }
+      for (const part of T > 60 ? [1, 0.8] : [1, 0.9, 0.8, 0.65]) {
+        // ties and near ties go by the seed, so "three more" is not the same boulevard corner to corner
+        let top: { a: number; b: number; on: number } | null = null, best = 0;
+        for (const p of pairs) if (p.all <= room * part) { const v = Math.min(p.on, 0.55 * room) * (0.85 + 0.15 * rand()); if (v > best) { best = v; top = p; } }
+        if (top && !plans.some((p) => p.a === top!.a && p.b === top!.b)) {
+          const mx = (g.X[top.a] + g.X[top.b]) / 2, my = (g.Y[top.a] + g.Y[top.b]) / 2; let mid = -1, md = 200 * 200;
+          for (const v of on) { const d = (g.X[v] - mx) ** 2 + (g.Y[v] - my) ** 2; if (d < md) { md = d; mid = v; } }
+          plans.push({ a: top.a, b: top.b, mid: top.on > 350 && mid !== top.a && mid !== top.b ? mid : -1, worth: Math.min(1, best / claim(T * PER_MIN)) * k.rank * (0.8 + 0.4 * rand()) });
+        }
+      }
+    }
+    plans.sort((p, q) => q.worth - p.worth);
+    for (const { a, b, mid } of plans.slice(0, T > 60 ? 7 : 12)) {
+      const tour = [a, mid, b].filter((v) => v >= 0).map((v) => point(v, 99)), h = Math.atan2((g.Y[a] + g.Y[b]) / 2 - st.y, (g.X[a] + g.X[b]) / 2 - st.x), t = build(h, 1, none, 1, tour);
+      if (t) out.push(t);
     }
     return out;
   };
+  /** Corners a few steps off a line of shaping points are worth the detour. */
+  const pickUp = (tour: number[], most: number, off: number, ends: boolean) => {
+    /** where corner i fits best: sets at, returns the metres it adds, less for a corner more worth seeing */
+    let at = -1;
+    const fit = (i: number): number => {
+      const { x, y, v } = cands[i]; let best = Infinity;
+      for (let p = ends ? 0 : 1; p < tour.length + (ends ? 1 : 0); p++) {
+        const u = p ? cands[tour[p - 1]] : st, b = p < tour.length ? cands[tour[p]] : st;
+        const d = Math.sqrt((u.x - x) ** 2 + (u.y - y) ** 2) + Math.sqrt((x - b.x) ** 2 + (y - b.y) ** 2) - Math.sqrt((u.x - b.x) ** 2 + (u.y - b.y) ** 2);
+        if (d < best) { best = d; at = p; }
+      }
+      return best / (0.7 + 0.2 * v);
+    };
+    const list: { i: number; d: number }[] = [];
+    for (let i = 0; i < n; i++) { const d = fit(i); if (d < off) list.push({ i, d }); }
+    list.sort((a, b) => a.d - b.d);
+    let left = most;
+    for (const { i } of list) { if (left <= 0) return; if (fit(i) < off) { tour.splice(at, 0, i); left--; } }
+  };
+  /** A plain ring through the start, then the corners near its line: the clean loop that a tour of scattered corners often is not. */
+  const rings = (H: number): Try[] => {
+    const out: Try[] = [];
+    for (let i = 0; i < H; i++) {
+      const heading = lead + (i / H) * 2 * Math.PI, long = [1, 0.7, 1.4][i % 3];
+      let L = (T * PER_MIN * 0.96 - usual * 0.8 * STOP_MIN * PER_MIN - 2 * st.gap) / 1.25, best: Try | null = null;
+      for (let round = 0; round < 3; round++) {
+        const r = L / (2 * Math.PI), c = Math.cos(heading), s = Math.sin(heading), tour: number[] = [];
+        for (const a of T > 20 ? [1.25, 2.4, 3.9, 5.05] : [1.6, 3.14, 4.7]) {
+          const u = r * long * (1 - Math.cos(a)), v = (r / long) * Math.sin(a) * (i % 2 ? 1 : -1), x = st.x + u * c - v * s, y = st.y + u * s + v * c;
+          let node = -1, bd = (0.5 * r) ** 2;
+          for (const v of open) { const dx = g.X[v] - x, dy = g.Y[v] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; node = v; } }
+          if (node >= 0 && !tour.some((c) => cands[c].node === node)) tour.push(point(node, 0));
+        }
+        if (tour.length < 2) break;
+        pickUp(tour, usual, T <= 20 ? 160 : 200, true);
+        use(g, style);
+        const w = realise(g, st, tour, nodeOf, isStop); if (!w) break;
+        sweep(w);
+        const v = score(w, heading), t = minutes(w) / T;
+        if (!best || v > best.s) best = { w, s: v, heading };
+        if (t > 0.88 && t < 1.04) break;
+        L *= Math.max(0.6, Math.min(1.4, 0.96 / t));
+      }
+      if (best) out.push(best);
+    }
+    return out;
+  };
+  /** Through streets in reach: not a dead end, not a corner on a road nobody would choose. */
+  const open: number[] = [];
+  for (let v = 0; v < g.N; v++) if (far[v] < Infinity && g.H[v + 1] - g.H[v] > 2) { let ok = true; for (let i = g.H[v]; i < g.H[v + 1]; i++) if (g.rough[g.adj[i]] || g.pen[g.adj[i]] === 7) ok = false; if (ok) open.push(v); }
   /** Up one street and down the next: rows of a grid turned to the streets here, one block out from the way home. */
   const serpentine = (): Try[] => {
     const out: Try[] = [], a = Math.atan2(py(g, st.e, st.seg + 1) - py(g, st.e, st.seg), px(g, st.e, st.seg + 1) - px(g, st.e, st.seg));
     const calm: number[] = [];
     for (let v = 0; v < g.N; v++) if (far[v] < Infinity) { let ok = 0; for (let i = g.H[v]; i < g.H[v + 1]; i++) if (g.pen[g.adj[i]] < 2) ok++; if (ok > 1) calm.push(v); }
     const quietNode = (x: number, y: number) => { let node = -1, bd = 130 * 130; for (const v of calm) { const dx = g.X[v] - x, dy = g.Y[v] - y, d = dx * dx + dy * dy; if (d < bd) { bd = d; node = v; } } return node; };
-    for (const axis of [a, a + Math.PI / 2]) for (const f of [1, -1]) for (const side of [1, -1]) for (const R of T <= 20 ? [2, 3] : T <= 40 ? [3, 4] : T <= 60 ? [4, 6] : [6, 8]) {
+    for (const axis of [a, a + Math.PI / 2]) for (const f of [1, -1]) for (const side of [1, -1]) for (const R of T <= 20 ? [2, 3] : T <= 40 ? [3, 4] : T <= 60 ? [4, 6] : [f * side > 0 ? 6 : 8]) {
       const ux = f * Math.cos(axis), uy = f * Math.sin(axis), vx = -uy * side, vy = ux * side, h = 125, w0 = 95;
       let L = (T * PER_MIN * 0.97 - usual * 0.7 * STOP_MIN * PER_MIN - 2 * st.gap) / 1.12, best: Try | null = null;
       for (let round = 0; round < 3; round++) {
@@ -689,12 +808,7 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
         if (R % 2) add(W, (R - 1) * h);
         if (R > 2) add(0, (R - 1) * h);
         if (tour.length < 3) break;
-        // corners a few steps off the line are worth the detour
-        for (let i = 0, left = usual; i < n && left > 0; i++) {
-          let bp = -1, bd = 90;
-          for (let p = 1; p < tour.length; p++) { const u = cands[tour[p - 1]], b = cands[tour[p]], c = cands[i], d = Math.hypot(u.x - c.x, u.y - c.y) + Math.hypot(c.x - b.x, c.y - b.y) - Math.hypot(u.x - b.x, u.y - b.y); if (d < bd) { bd = d; bp = p; } }
-          if (bp > 0) { tour.splice(bp, 0, i); left--; }
-        }
+        pickUp(tour, usual, 110, false);
         use(g, style);
         const w = realise(g, st, tour, nodeOf, isStop); if (!w) break;
         sweep(w);
@@ -709,7 +823,7 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
   };
 
   const noise = Float32Array.from({ length: n }, () => rand());
-  const tries: Try[] = [], none = new Set<number>(), H = style === 'winding' ? 4 : T > 60 ? 8 : style === 'new' ? 24 : 12, sizes = [1, 0.8, 1.15, 0.9, 0.65];
+  const tries: Try[] = [], none = new Set<number>(), H = style === 'winding' ? 4 : T > 60 ? 6 : style === 'new' ? 20 : 10, sizes = [1, 0.8, 1.15, 0.9, 0.65];
   for (let i = 0; i < H; i++) { const t = build(lead + (i / H) * 2 * Math.PI, sizes[i % 5], none, i % 2 ? 1 : -1); if (t) tries.push(t); }
   if (T <= 20 && n > 1) {
     // so short that the shape matters less than having two places to look: try the nearest pairs outright
@@ -718,11 +832,12 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
     two.sort((a, b) => a.s - b.s);
     for (const { t } of two.slice(0, 12)) { const x = (cands[t[0]].x + cands[t[1]].x) / 2 - st.x, y = (cands[t[0]].y + cands[t[1]].y) / 2 - st.y, r = build(Math.atan2(y, x), 1, none, 1, t); if (r) tries.push(r); }
   }
+  tries.push(...rings(T > 60 ? 6 : 16));
   if (style === 'scenic') {
     tries.push(...classics());
-    const keeps = () => tries.filter((t) => classic(measure(g, t.w).marks) >= CLASSIC_M && t.w.stops.length >= wanted && minutes(t.w) <= T * 1.05 && minutes(t.w) >= T * 0.75 && t.w.again < 0.25 * t.w.meters);
+    const keeps = () => tries.filter((t) => classic(measure(g, t.w).marks) >= CLASSIC_M && t.w.stops.length >= wanted - 1 && minutes(t.w) <= T * 1.05 && minutes(t.w) >= T * 0.75 && t.w.again < 0.2 * t.w.meters);
     let good = keeps();
-    for (let i = 0; i < 4 && !good.length; i++) { for (let c = 0; c < n; c++) noise[c] = rand(); tries.push(...classics()); good = keeps(); } // one seed's taste can miss it
+    for (let i = 0; i < (T > 60 ? 1 : 4) && !good.length; i++) { for (let c = 0; c < n; c++) noise[c] = rand(); tries.push(...classics()); good = keeps(); } // one seed's taste can miss it
     if (good.length) { tries.length = 0; tries.push(...good); }
   }
   if (style === 'winding') tries.push(...serpentine());
@@ -742,5 +857,5 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: LoopOpts): 
     }
     if (cur.s > best.s) best = cur;
   }
-  return { route: finish(g, st, best.w, (c) => cands[c].spot as Spot, true, style), walk: best.w, shared: measure(g, best.w).shared };
+  return { route: finish(g, st, best.w, (c) => cands[c].spot as Spot, true, style), walk: best.w, st, shared: measure(g, best.w).shared };
 }

@@ -156,8 +156,8 @@ export interface Store {
    *  false = one of the two changed; read again. */
   saveStormWalk(uid: string, checks: StoredCheck[], rev: string | null, claimSha: string | null): Promise<boolean>;
   stormPhotoTaken(sha: string): Promise<boolean>;
-  /** Add n to the day's total and to one IP's count in meta/storm_{day}; returns the new counts. One write, no read. */
-  bumpStormDay(day: string, ip: string, n: number): Promise<{ total: number; ip: number }>;
+  /** Add n to the day's total and to one IP's and one account's count (both hashed) in meta/storm_{day}; returns the new counts. One write, no read. */
+  bumpStormDay(day: string, ip: string, person: string, n: number): Promise<{ total: number; ip: number; person: number }>;
 }
 
 /** Portal auth state (Playwright storageState JSON) persisted in meta/portalAuth. */
