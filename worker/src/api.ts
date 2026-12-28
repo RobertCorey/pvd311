@@ -36,7 +36,7 @@ import { answerCityAsk, askState, asksOf, cityText, mailInfo, sentAnswers } from
 import { createMailer } from './email.js';
 import { handleStreet, handleStreetCase, handleStreetCity, handleStreetMap } from './street.js';
 import { handleWeek } from './week.js';
-import { checkDrain, myStorm, stormCrew, stormReported } from './storm.js';
+import { checkCorner, myStorm, stormCrew, stormReported } from './storm.js';
 import type { Mailer } from './contracts.js';
 
 const DEFAULT_ORIGINS = ['https://fixmypvd.org', 'https://www.fixmypvd.org', 'https://fixmypvd.com', 'https://pvdsnow.org', 'https://www.pvdsnow.org', 'https://pvd-snow-report.web.app', 'https://pvd-snow-report.firebaseapp.com'];
@@ -82,7 +82,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'PATCH' && reportId && !reportId[2]) resp = await editReport(reportId[1], request, deps.store, auth!);
     else if (request.method === 'POST' && reportId?.[2] === '/cancel') resp = await cancelReport(reportId[1], deps.store, auth!);
     else if (request.method === 'POST' && reportId?.[2] === '/answer') resp = await answerCity(reportId[1], request, env, deps, auth!);
-    else if (request.method === 'POST' && url.pathname === '/api/storm/check') resp = await checkDrain(request, env, deps.store, auth!, clientIp(request));
+    else if (request.method === 'POST' && url.pathname === '/api/storm/check') resp = await checkCorner(request, env, deps.store, auth!, clientIp(request));
     else if (request.method === 'GET' && url.pathname === '/api/storm/me') resp = await myStorm(deps.store, auth!);
     else if (request.method === 'GET' && url.pathname === '/api/storm/crew') resp = await stormCrew(deps.store);
     else if (isCreate) resp = await createReport(request, env, deps, auth!);
