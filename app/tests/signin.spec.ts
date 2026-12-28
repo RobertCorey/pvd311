@@ -43,6 +43,14 @@ async function toGate(page: Page) {
 }
 const google = (page: Page) => page.getByRole('button', { name: 'Continue with Google' });
 const email = (page: Page) => page.getByRole('textbox', { name: 'Email address' });
+/** Both measured in the same frame: the card may still be scrolling into view. */
+async function boxes(page: Page) {
+  await expect(google(page)).toBeVisible();
+  return page.evaluate(() => {
+    const at = (el: Element) => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; };
+    return { g: at(document.querySelector('.gsi-btn button')!), e: at(document.querySelector('#gate-email, #account-email')!) };
+  });
+}
 async function askCode(page: Page) {
   await email(page).fill('wes@example.com');
   await page.getByRole('button', { name: 'Email me a code' }).click();
@@ -69,7 +77,7 @@ for (const path of ['report', 'account'] as const) {
     await world(page);
     await page.setViewportSize({ width: 320, height: 640 });
     if (path === 'report') await toGate(page); else await page.goto('/account?returnTo=%2Fabout');
-    const g = (await google(page).boundingBox())!, e = (await email(page).boundingBox())!;
+    const { g, e } = await boxes(page);
     expect(g.y + g.height).toBeLessThan(e.y);
     expect(g.x).toBeGreaterThanOrEqual(0);
     expect(g.x + g.width).toBeLessThanOrEqual(e.x + e.width + 1);
@@ -186,7 +194,7 @@ test('storm game: Google first on its sign-in card, and the walk is kept', async
   let sent: unknown = null;
   await page.route(`${API}/api/storm/checkin`, (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { checks: [] } }); });
   await page.goto('/storm');
-  const g = (await google(page).boundingBox())!, e = (await email(page).boundingBox())!;
+  const { g, e } = await boxes(page);
   expect(g.y + g.height).toBeLessThan(e.y);
   await google(page).click();
   await expect(page.locator('.gate')).toHaveCount(0);
