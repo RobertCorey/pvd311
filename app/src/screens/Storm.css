@@ -1,0 +1,35 @@
+/* /storm, "The After-Storm Walk" (Storm.tsx): a harbor-ink poster head, then plain rows on paper. Light mode only. */
+
+/* The head is the same two inks on harbor instead of paper: --ink is swapped so the Skyline prints in paper colour. */
+.storm-hero { --ink: #F7F1E6; background: #16213A; color: var(--ink); border-radius: var(--radius-lg); padding: 22px 18px 0; overflow: hidden; }
+.storm-hero h1 { margin: 0; font-size: clamp(2.2rem, 11vw, 3.2rem); font-weight: 800; line-height: 0.98; letter-spacing: -0.035em; text-wrap: balance; }
+.storm-dates { margin: 12px 0 0; font-family: var(--font-display); font-weight: 700; color: var(--ember); }
+.storm-lede { margin: 10px 0 0; max-width: 44ch; line-height: 1.45; text-wrap: pretty; }
+.storm-note { margin: 12px 0 0; min-height: 1.45em; max-width: 44ch; font-weight: 600; line-height: 1.45; font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.storm-skyline { display: block; width: 100%; height: auto; margin-top: 14px; }
+.storm > .btn { margin-top: 16px; text-decoration: none; }
+
+/* The walker's own count. */
+.storm-mine { margin: 18px 0 0; line-height: 1.45; }
+.storm-mine-n { font-family: var(--font-display); font-weight: 800; font-size: 2.2rem; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; margin-right: 2px; }
+.storm-mine-wait { display: block; color: var(--muted); font-size: 0.92rem; }
+.storm-how, .storm-any { margin: 0; line-height: 1.45; max-width: 60ch; }
+.storm-any { margin-top: 12px; }
+
+.storm-wires { margin: 24px 0 0; }
+.storm-wires p { margin: 0; }
+.storm-wires a { color: var(--link); font-weight: 600; white-space: nowrap; display: inline-block; padding-block: 4px; }
+
+.storm-h { font-size: 1.25rem; margin: 26px 0 8px; }
+.storm-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--line); }
+.storm-list li { border-bottom: 2px solid var(--line); }
+.storm-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 2px; color: var(--ink); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+a.storm-row:hover .storm-name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+a.storm-row:active { background: var(--ember-soft); }
+.storm-icon { display: grid; place-items: center; }
+.storm-text { display: grid; gap: 3px; min-width: 0; }
+.storm-name { font-family: var(--font-display); font-weight: 800; font-size: 1.1rem; letter-spacing: -0.01em; line-height: 1.2; }
+.storm-tip { font-size: 0.92rem; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
+.storm-go { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; line-height: 1; color: var(--muted); }
+
+.storm-good { margin: 0; padding-left: 1.15rem; display: grid; gap: 8px; line-height: 1.45; max-width: 60ch; }

@@ -12,7 +12,7 @@ import AccountLink from './AccountLink';
 /** The tab title per route, "<page> · FixMyPVD" (the home page and the rest: plain "FixMyPVD"). week/index.html and
  *  street/index.html (vite.config.ts) carry the same titles for link previews. */
 const TITLES: Record<string, string> = {
-  '/street': 'nav.street', '/week': 'week.title', '/my': 'header.myReports', '/account': 'header.accountIn',
+  '/street': 'nav.street', '/week': 'week.title', '/storm': 'storm.title', '/my': 'header.myReports', '/account': 'header.accountIn',
   '/account/updates': 'account.tab.updates', '/about': 'nav.about', '/privacy': 'nav.privacy',
 };
 

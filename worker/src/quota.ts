@@ -4,12 +4,14 @@
  *
  *   Per mailbox (paceIdentity): 5/day + 15/week; 60 s minimum gap. Days reset 00:00 America/New_York, weeks Monday 00:00 ET.
  *   Per IP (loose backstop for shared networks): 30/day, no weekly limit, no gap.
+ *   During the After-Storm Walk (shared/storm.ts dates): 25/day + 60/week, and 60/day per IP. Same 60 s gap.
  *
  * Records live in Firestore meta `pace_<key>` (same ids as the old 3-min/5-per-UTC-day pacing, whose shape
  * `{ last, day, count }` is read tolerantly — see normalize()). Every accepted POST /api/report counts, including
  * reports later rejected; a reporter's own cancel before filing refunds the day + week it was counted in.
  */
 import type { Store } from './contracts.js';
+import { stormPhase } from '../../shared/storm.js';
 
 export const QUOTA = {
   day: 5,
@@ -17,6 +19,10 @@ export const QUOTA = {
   gapMs: 60_000,
   ipDay: 30,
 } as const;
+/** The walk's limits, for everyone, so one person can report 20 problems on one long walk. Its last day is a Sunday, so
+ *  the week and the walk end together and nobody is left over the normal limit. */
+export const STORM_QUOTA = { day: 25, week: 60, ipDay: 60 } as const;
+const limits = (now: number) => (stormPhase(now) === 'on' ? STORM_QUOTA : QUOTA);
 
 const TZ = 'America/New_York';
 
@@ -98,7 +104,7 @@ function normalize(raw: QuotaRec | LegacyRec | null, now: number): QuotaRec {
 
 /** Why this identity can't send right now (week before day before gap: the longest wait is the useful one), or null. */
 function blockedBy(rec: QuotaRec, now: number): { reason: QuotaReason; until: number } | null {
-  const lim = QUOTA;
+  const lim = limits(now);
   if (rec.weekCount >= lim.week) return { reason: 'week', until: etMidnight(addDays(rec.week, 7)) };
   if (rec.dayCount >= lim.day) return { reason: 'day', until: etMidnight(addDays(rec.day, 1)) };
   if (rec.last && now - rec.last < QUOTA.gapMs) return { reason: 'gap', until: rec.last + QUOTA.gapMs };
@@ -106,7 +112,7 @@ function blockedBy(rec: QuotaRec, now: number): { reason: QuotaReason; until: nu
 }
 
 function view(rec: QuotaRec, now: number): QuotaView {
-  const lim = QUOTA;
+  const lim = limits(now);
   const b = blockedBy(rec, now);
   return {
     dayUsed: rec.dayCount, dayLimit: lim.day, weekUsed: rec.weekCount, weekLimit: lim.week,
@@ -141,7 +147,7 @@ export async function checkQuota(store: Store, o: { uid: string; email: string |
 
   const b = blockedBy(idRec, now);
   if (b) return { ok: false, reason: b.reason, retryAfterSec: retry(b.until), quota: view(idRec, now) };
-  if (ipRec && ipRec.dayCount >= QUOTA.ipDay) return { ok: false, reason: 'ip', retryAfterSec: retry(etMidnight(addDays(ipRec.day, 1))), quota: view(idRec, now) };
+  if (ipRec && ipRec.dayCount >= limits(now).ipDay) return { ok: false, reason: 'ip', retryAfterSec: retry(etMidnight(addDays(ipRec.day, 1))), quota: view(idRec, now) };
 
   const idNext: QuotaRec = { ...idRec, last: now, dayCount: idRec.dayCount + 1, weekCount: idRec.weekCount + 1 };
   await store.setMeta(metaId(idKey), idNext);

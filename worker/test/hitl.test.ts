@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // The ramp's hold rule (hitl.ts needsHumanApproval, 2026-10-30): a new clean account's report waits for a person only
 // when it looks off. The model is swapped for a mock so each case controls what moderation says (or that it throws).
 const moderate = vi.fn();
-vi.mock('../src/moderation', () => ({ moderate: (...a: unknown[]) => moderate(...a) }));
+vi.mock('../src/moderation', async (orig) => ({ ...(await orig<typeof import('../src/moderation')>()), moderate: (...a: unknown[]) => moderate(...a) }));
 
+import { photoReadable } from '../src/moderation';
 import { needsHumanApproval } from '../src/hitl';
 import type { Env, ReportDoc, Store, UserDoc } from '../src/contracts';
 
@@ -15,12 +16,14 @@ const report = (o: Partial<ReportDoc> = {}): ReportDoc => ({
 } as ReportDoc);
 const owned = (status: string, o: Partial<ReportDoc> = {}) => report({ id: `rep-${status}-${Math.random()}`, status: status as ReportDoc['status'], ...o });
 
-function memStore(mine: ReportDoc[] = [], user: Partial<UserDoc> | null = null, opts: { lookupFails?: boolean } = {}) {
+const JPEG = { bytes: new Uint8Array([0xff, 0xd8, 0xff]), contentType: 'image/jpeg' };
+function memStore(mine: ReportDoc[] = [], user: Partial<UserDoc> | null = null, opts: { lookupFails?: boolean; photo?: { bytes: Uint8Array; contentType: string } | null } = {}) {
   const patches: Record<string, unknown>[] = [];
   const store = {
     patchReport: vi.fn(async (_id: string, f: Record<string, unknown>) => { patches.push(f); }),
     getUser: async () => (opts.lookupFails ? Promise.reject(new Error('firestore down')) : user),
     findReportsByOwner: async () => mine,
+    getPhoto: async () => (opts.photo === undefined ? JPEG : opts.photo),
   };
   return { store: store as unknown as Store, patches };
 }
@@ -93,10 +96,13 @@ describe('needsHumanApproval — ramp, new account', () => {
 });
 
 describe('needsHumanApproval — ramp, the rejected-history brake and trust', () => {
-  it('an account with any rejected or auto-rejected report gets every report reviewed, clean ones too', async () => {
+  it('an account with any report a person rejected gets every report reviewed, clean ones too', async () => {
     expect(await needsHumanApproval(memStore([owned('rejected')]).store, env(), report())).toBe(true);
-    expect(await needsHumanApproval(memStore([owned('auto-rejected')]).store, env(), report())).toBe(true);
     expect(await needsHumanApproval(memStore([owned('submitted'), owned('submitted'), owned('rejected')]).store, env(), report())).toBe(true);
+  });
+
+  it('an automatic rejection (a duplicate, a spot outside the city) is not held against the account', async () => {
+    expect(await needsHumanApproval(memStore([owned('auto-rejected')]).store, env(), report())).toBe(false);
   });
 
   it('a report the reporter cancelled is not a rejection', async () => {
@@ -125,5 +131,24 @@ describe('needsHumanApproval — other modes unchanged', () => {
     expect(await needsHumanApproval(memStore().store, env('auto'), report({ category: 'unsure', description: 'x', photo: null }))).toBe(false);
     moderate.mockResolvedValue({ ...clean, flags: ['emergency'] });
     expect(await needsHumanApproval(memStore().store, env('auto'), report())).toBe(true);
+  });
+});
+
+describe('needsHumanApproval — the photo', () => {
+  it('the model sees the photo, even when there is no text', async () => {
+    expect(await needsHumanApproval(memStore().store, env(), report({ description: null }))).toBe(false);
+    expect(moderate.mock.calls[0][1]).toMatchObject({ hasPhoto: true, photo: JPEG });
+  });
+
+  it('holds a photo flag, a photo that is missing from storage, and one the model cannot read', async () => {
+    moderate.mockResolvedValue({ ...clean, flags: ['photo'] });
+    expect(await needsHumanApproval(memStore([], { trusted: true }).store, env(), report())).toBe(true);
+    moderate.mockResolvedValue(clean);
+    const gone = memStore([], null, { photo: null });
+    expect(await needsHumanApproval(gone.store, env(), report())).toBe(true);
+    expect(gone.patches[0]).toMatchObject({ intakeFlags: ['photo'] });
+    const heic = { bytes: new Uint8Array(3), contentType: 'image/heic' };
+    expect(photoReadable(heic)).toBe(false);
+    expect(await needsHumanApproval(memStore([], null, { photo: heic }).store, env(), report())).toBe(true);
   });
 });

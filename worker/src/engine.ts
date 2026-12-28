@@ -43,6 +43,8 @@ const PVD_BOUNDS = { minLat: 41.772, maxLat: 41.871, minLng: -71.473, maxLng: -7
 
 // Tunables (Node config parity).
 const MAX_PER_HOUR = 15;
+/** Filed in the last 24 h before every further report waits for a person: a flood can't run on by itself all night. */
+export const MAX_AUTO_PER_DAY = 40;
 const MIN_GAP_MS = 45_000;
 const STUCK_MINUTES = 20;
 const MAX_RETRIES = 2;
@@ -108,9 +110,8 @@ export async function runTick(env: Env, _ctx?: ExecutionContext): Promise<void> 
     }
 
     // Rate limits.
-    const oneHourAgo = now - 60 * 60_000;
-    const stamps = (state.submissionTimestamps ?? []).filter((t) => t > oneHourAgo);
-    if (stamps.length >= MAX_PER_HOUR) { console.log('[tick] hourly cap reached'); await markOk(store, 'tick', 'hourly cap'); return; }
+    const stamps = (state.submissionTimestamps ?? []).filter((t) => t > now - 24 * 60 * 60_000);
+    if (stamps.filter((t) => t > now - 60 * 60_000).length >= MAX_PER_HOUR) { console.log('[tick] hourly cap reached'); await markOk(store, 'tick', 'hourly cap'); return; }
     if (state.lastSubmissionTime && now - state.lastSubmissionTime < MIN_GAP_MS) { console.log('[tick] min gap not elapsed'); await markOk(store, 'tick', 'min gap'); return; }
 
     // Oldest pending whose retryAfter has passed.
@@ -130,7 +131,7 @@ export async function runTick(env: Env, _ctx?: ExecutionContext): Promise<void> 
     }
 
     // HITL gate.
-    if (await needsHumanApproval(store, env, report)) {
+    if (await needsHumanApproval(store, env, report) || (!report.approvedAt && stamps.length >= MAX_AUTO_PER_DAY)) {
       await requestReview(store, mailer, env, report, hitlBaseUrl(env));
       await logEvent(store, { level: 'info', kind: 'hitl.requested', msg: `Sent for review (${report.category} @ ${report.address})${report.intakeFlags?.length ? ` flags: ${report.intakeFlags.join(',')}` : ''}`, reportId: report.id });
       await markOk(store, 'tick', 'review requested');
@@ -205,10 +206,9 @@ async function submitOne(
     if (result.leftBlank?.length) await logEvent(store, { level: 'warn', kind: 'submit.left_blank', msg: `Filed with city question(s) left blank (no answer from the reporter): ${result.leftBlank.join(', ')}`, reportId: report.id, data: { leftBlank: result.leftBlank } });
     if (!result.caseId) await logEvent(store, { level: 'warn', kind: 'submit.unconfirmed', msg: 'Portal accepted the submission but no case number was read; watcher will reconcile', reportId: report.id });
     await store.setMeta('engine', {
-      submissionTimestamps: [...stamps, Date.now()].slice(-50),
+      submissionTimestamps: [...stamps, Date.now()].slice(-400),
       lastSubmissionTime: Date.now(),
-      consecutiveFailures: 0,
-      paused: false,
+      consecutiveFailures: 0, // `paused` is left alone: a pause pressed while this one was filing must stick
     });
     console.log(`[tick] submitted ${report.id}${result.caseId ? ` as ${result.caseId}` : ''}`);
     await markOk(store, 'submit', result.caseId ? `filed as ${result.caseId}` : 'filed (no case id captured)');
@@ -246,7 +246,7 @@ async function submitOne(
 
     const consecutiveFailures = (state.consecutiveFailures ?? 0) + 1;
     const paused = consecutiveFailures >= BREAKER_THRESHOLD;
-    await store.setMeta('engine', { consecutiveFailures, paused });
+    await store.setMeta('engine', { consecutiveFailures, ...(paused ? { paused } : {}) });
 
     if (/^NEEDS_(REVIEW|MAPPING)/.test(message)) {
       await mailer.alert(`Needs a human — report ${report.id}`, `<pre>${escHtml(message)}</pre>`, { reportId: report.id });

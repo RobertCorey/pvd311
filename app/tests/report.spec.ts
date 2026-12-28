@@ -665,7 +665,7 @@ test('Send is aria-disabled (not natively disabled) and does not submit while bl
 });
 
 test('offline queued screen tells you to sign in online to send it', async ({ page, context }) => {
-  await mockApi(page);
+  await mockApi(page, { signedIn: false });
   await page.goto('/');
   await pickType(page, 'trash', 'missed_trash');
   await page.fill('#address', '25 Dorrance St');

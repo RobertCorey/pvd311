@@ -14,7 +14,7 @@ vi.mock('../src/auth', async (orig) => ({
 }));
 
 import { handleApi } from '../src/api';
-import { checkQuota, etDate, etMidnight, etWeekStart, quotaFor, refundQuota, QUOTA, _test } from '../src/quota';
+import { checkQuota, etDate, etMidnight, etWeekStart, quotaFor, refundQuota, QUOTA, STORM_QUOTA, _test } from '../src/quota';
 import type { Store, ReportDoc, UserDoc } from '../src/contracts';
 
 function memStore() {
@@ -262,5 +262,36 @@ describe('no raised tier in the admin API', () => {
     expect((s.users.get('uid_bob') as any).quotaRaised).toBeUndefined();
     expect(s.events.some((e) => e.kind === 'admin.quota')).toBe(false);
     expect((await (await call(s, 'admin', '/api/admin/users/uid_bob')).json() as any).quotaRaised).toBeUndefined();
+  });
+});
+
+describe('editing a waiting report', () => {
+  it('drops the AI check and any approval, so the new words are read before filing', async () => {
+    const s = memStore();
+    at('2026-10-14T14:00:00Z');
+    const { id } = await (await post(s, 'bob')).json() as any;
+    await s.store.patchReport(id, { status: 'pending', moderatedAt: '2026-10-14T14:01:00Z', approvedAt: '2026-10-14T14:02:00Z' });
+    expect((await call(s, 'bob', `/api/reports/${id}`, 'PATCH', { description: 'something else' })).status).toBe(200);
+    expect(s.reports.get(id)).toMatchObject({ description: 'something else', moderatedAt: null, approvedAt: null });
+  });
+});
+
+describe('the After-Storm Walk (shared/storm.ts)', () => {
+  const ALICE = { uid: 'uid_alice', email: 'alice@example.com', ip: null };
+  const day = async (from: string, tries: number) => {
+    const s = memStore();
+    let ok = 0;
+    for (let i = 0; i < tries; i++) if ((await checkQuota(s.store, { ...ALICE, now: Date.parse(from) + i * 61_000 })).ok) ok++;
+    return ok;
+  };
+  it('one long walk fits 20 reports, up to 25 a day; the day before and the day after are the usual 5', async () => {
+    expect(await day('2026-12-29T09:00:00-05:00', 30)).toBe(STORM_QUOTA.day);
+    expect(await day('2026-12-28T09:00:00-05:00', 30)).toBe(QUOTA.day);
+    expect(await day('2027-01-04T09:00:00-05:00', 30)).toBe(QUOTA.day);
+  });
+  it('the 60-second gap stays', async () => {
+    const s = memStore(), now = Date.parse('2026-12-30T12:00:00-05:00');
+    await checkQuota(s.store, { ...ALICE, now });
+    expect(await checkQuota(s.store, { ...ALICE, now: now + 30_000 })).toMatchObject({ ok: false, reason: 'gap', retryAfterSec: 30 });
   });
 });

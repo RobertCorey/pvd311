@@ -13,7 +13,7 @@
 import type { Env, Mailer, ReportDoc, Store } from './contracts.js';
 import { CATEGORIES } from '../../shared/categories.js';
 import { actionUrl } from './email.js';
-import { moderate } from './moderation.js';
+import { moderate, photoReadable, type ModerationPhoto } from './moderation.js';
 import { logEvent } from './health.js';
 import { accountStanding } from './me.js';
 
@@ -46,10 +46,18 @@ function looksOff(report: ReportDoc): boolean {
 
 /** Run moderation server-side if it hasn't run yet; merge with client flags; persist. Fails SAFE: a model error (after one retry) → treat as flagged. */
 async function ensureModerated(store: Store, env: Env, report: ReportDoc): Promise<string[]> {
-  const client = report.intakeFlags ?? [];
-  if (report.moderatedAt) return client;
+  if (report.moderatedAt) return report.intakeFlags ?? [];
+  const client: string[] = [...(report.intakeFlags ?? [])];
   let merged: string[];
-  const input = { category: report.category, description: report.description ?? '', address: report.address, extra: report.extra ?? {}, hasPhoto: !!report.photo };
+  // The photo is read here, not at intake: until 2026-12-28 nothing looked at it, so an unrelated picture with no text
+  // went straight to the city. One that can't be loaded or read goes to a person rather than unseen to the city.
+  let photo: ModerationPhoto | null = null;
+  if (report.photo) {
+    const p = await store.getPhoto(report.id).catch(() => null);
+    if (p && photoReadable(p)) photo = p;
+    else client.push('photo');
+  }
+  const input = { category: report.category, description: report.description ?? '', address: report.address, extra: report.extra ?? {}, hasPhoto: !!report.photo, photo };
   try {
     // One immediate retry before the fail-safe (2026-10-30): the only server "flag" in the first 15 days was this
     // fallback after a one-off Anthropic 403, which parked a clean report. The SDK already retries 429/5xx/network.

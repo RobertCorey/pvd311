@@ -229,7 +229,8 @@ export async function editReport(id: string, request: Request, store: Store, aut
   const body = (await request.json().catch(() => null)) as { description?: unknown } | null;
   if (!body || typeof body.description !== 'string') return json({ error: 'invalid_body', field: 'description' }, 400);
   const description = body.description.trim().slice(0, 2000);
-  await store.patchReport(id, { description: description || null, editedAt: new Date().toISOString() });
+  // New words are new to everyone: drop the AI check and any approval, so nothing unread reaches the city (2026-12-28).
+  await store.patchReport(id, { description: description || null, editedAt: new Date().toISOString(), moderatedAt: null, approvedAt: null });
   return json({ ok: true, description: description || null });
 }
 
@@ -249,14 +250,15 @@ export async function cancelReport(id: string, store: Store, auth: AuthUser): Pr
 }
 
 /** Per-account standing for the HITL ramp (hitl.ts): 'trusted' = an admin `trusted` flag, or a clean history (≥ n filed,
- *  0 rejected by a human/auto gate); 'rejected' = any such rejection (the brake: every report reviewed); 'new' = clean but
- *  fewer than n filed (reviewed only when it looks off, since 2026-10-30). A report the reporter cancelled is NOT a rejection. */
+ *  0 rejected by a person); 'rejected' = any such rejection (the brake: every report reviewed); 'new' = clean but fewer
+ *  than n filed (reviewed only when it looks off, since 2026-10-30). A report the reporter cancelled is NOT a rejection,
+ *  and neither is an automatic one (2026-12-28): a duplicate or a spot just over the city line is an honest mistake. */
 export async function accountStanding(store: Store, uid: string, n: number): Promise<'trusted' | 'new' | 'rejected'> {
   const u = await store.getUser(uid);
   if (u?.trusted) return 'trusted';
   const mine = await store.findReportsByOwner(uid, 200);
   const sent = mine.filter((r) => r.status === 'submitted').length;
-  const rejected = mine.filter((r) => (r.status === 'rejected' || r.status === 'auto-rejected') && !r.cancelledByReporter).length;
+  const rejected = mine.filter((r) => r.status === 'rejected' && !r.cancelledByReporter).length;
   if (rejected > 0) return 'rejected';
   return sent >= n ? 'trusted' : 'new';
 }

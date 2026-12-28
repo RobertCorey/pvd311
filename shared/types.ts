@@ -101,7 +101,7 @@ export interface Report {
 
   /** AI intake (M6): the reporter-approved description is `description`; the original is kept if it changed; flags feed review gates */
   descriptionOriginal?: string | null;
-  intakeFlags?: ('spam' | 'abuse' | 'personal_info' | 'not_311' | 'emergency')[] | null;
+  intakeFlags?: ('spam' | 'abuse' | 'personal_info' | 'not_311' | 'emergency' | 'photo')[] | null;
 
   /** Per-category answers from the PWA (e.g. { size: 'Medium (~28in)' }) */
   extra?: Record<string, string> | null;
@@ -148,6 +148,8 @@ export interface Report {
   approvedAt?: string | null;
   /** ISO when the Worker ran its own moderation pass (server-side; independent of client intake) */
   moderatedAt?: string | null;
+  /** The reporter last changed the description (me.ts editReport); an approval email sent before this shows old words. */
+  editedAt?: string | null;
   /** true when the portal accepted the submission but we could not read the PVD case number yet (watcher reconciles by GUID) */
   caseIdPending?: boolean | null;
 
