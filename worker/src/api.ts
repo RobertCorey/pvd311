@@ -1,7 +1,8 @@
 /**
  * Public app API — the ONLY thing the client talks to. No Firebase SDK in the client.
  *   POST /api/report      multipart → creates the report (account REQUIRED: Firebase ID token — the sign-in is the human check; reporter quota per mailbox + IP, quota.ts)
- *   POST /api/auth/link   JSON → Worker-minted sign-in link by email (authmail.ts)
+ *   POST /api/auth/link   JSON → Worker-minted sign-in link and code by email (authmail.ts)
+ *   POST /api/auth/code   JSON → that code, for a one-time code the client signs in with
  *   POST /api/intake      JSON → moderation flags + optional wording cleanup (AI; never blocks submit)
  *   GET  /api/reports/:id → tracking projection (no PII)
  *   GET  /api/nearby      → dedupe signal (ours + city, last 14 days)
@@ -26,7 +27,7 @@ import { cityItemId, parseCityDate, type CityFeed } from './cityfeed.js';
 import { userFromRequest, type AuthUser } from './auth.js';
 import { handleMe, editReport, cancelReport, ensureUser, type Viewer } from './me.js';
 import { handlePushKey } from './push.js';
-import { sendSignInLink } from './authmail.js';
+import { sendSignInLink, signInWithCode } from './authmail.js';
 import { moderate } from './moderation.js';
 import { adminReadTokenOk, handleAdmin, isAdmin } from './adminapi.js';
 import { logEvent, markOk } from './health.js';
@@ -90,6 +91,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'POST' && url.pathname === '/api/storm/notify') resp = await stormNotify(request, env, deps.store, clientIp(request));
     else if (isCreate) resp = await createReport(request, env, deps, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/auth/link') resp = await sendSignInLink(request, env, deps.store);
+    else if (request.method === 'POST' && url.pathname === '/api/auth/code') resp = await signInWithCode(request, env, deps.store);
     else if (request.method === 'POST' && url.pathname === '/api/intake') resp = await intake(request, env, deps);
     else if (request.method === 'GET' && /^\/api\/reports\/[A-Za-z0-9_-]{10,64}$/.test(url.pathname)) resp = await getReport(url.pathname.split('/').pop()!, deps, auth);
     else if (request.method === 'GET' && url.pathname === '/api/nearby') resp = await nearby(url, deps);

@@ -314,6 +314,8 @@ describe('Firestore requests (firestore.ts)', () => {
     expect(await store.bumpStormDay('2026-12-29', 'habc', 'hann', 1)).toEqual({ total: 5, ip: 2, person: 1 });
     expect(sent.writes).toHaveLength(1);
     expect(sent.writes[0].updateMask).toEqual({ fieldPaths: [] }); // without it the commit would empty the document
+    expect(await store.bumpMeta('authcode_x', ['tries', 'd20261229'])).toEqual([5, 2, 1]);
+    expect(sent.writes).toMatchObject([{ updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'tries', increment: { integerValue: '1' } }, { fieldPath: 'd20261229', increment: { integerValue: '1' } }] }]);
     await store.bumpStormCrew('2026-12-29', 'hann', 0);
     expect(sent.writes).toMatchObject([{ updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'days.d20261229.hann', increment: { integerValue: '0' } }] }]);
     expect(await store.saveStormWalk('ann', [], 'rev1', 'sha1')).toBe(true);

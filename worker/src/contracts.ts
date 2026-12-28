@@ -90,6 +90,8 @@ export interface Store {
   findByPortalCaseIdCandidate(caseId: string): Promise<ReportDoc | null>; // relay: a report still mid-submit (portalCaseIdCandidate / portalDraft.caseId), before portalCaseId is written
   getMeta<T>(docId: string): Promise<T | null>;                  // collection 'meta'
   setMeta(docId: string, data: Record<string, unknown>): Promise<void>; // merge
+  /** Add 1 to each top-level number of a meta doc in one atomic write (created when missing); the new values, in order. */
+  bumpMeta(docId: string, fields: string[]): Promise<number[]>;
   /** Addresses waiting for the storm event's one opening email (stormopen.ts). collection 'stormNotify' */
   putStormNotify(id: string, who: StormNotify): Promise<void>;
   listStormNotify(limit: number): Promise<(StormNotify & { id: string })[]>;

@@ -1,0 +1,5 @@
+.sic { display: grid; gap: 8px; margin: 14px 0; text-align: left; }
+.sic .label { margin: 0; }
+.sic-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.sic-row .input { min-width: 0; min-height: 56px; font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; letter-spacing: 0.16em; font-variant-numeric: tabular-nums; }
+.sic-row .btn { margin: 0; min-height: 56px; }

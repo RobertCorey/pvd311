@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n';
 import { shortLabel } from '../lib/categories';
-import { GOOGLE_CLIENT_ID, authErrorKey, pendingEmail, sendSignInLink } from '../lib/auth';
+import { GOOGLE_CLIENT_ID, authErrorKey, codeSentTo, forgetCode, pendingEmail, sendSignInLink } from '../lib/auth';
 import { track } from '../lib/analytics';
 import GoogleSignInButton from './GoogleSignInButton';
+import SignInCode from './SignInCode';
 import CategoryIcon from './CategoryIcon';
 import './SignInGate.css';
 
@@ -23,7 +24,7 @@ export interface SignInGateProps {
   returnTo: string;
   /** Dismiss the gate (keeps the draft, shows the submit bar again). Omitted → no back button. */
   onBack?: () => void;
-  /** Called once a Google sign-in completes in place (email links complete on /account and navigate to returnTo). */
+  /** Called once a sign-in completes in place, by code or Google (email links complete on /account and navigate to returnTo). */
   onSignedIn?: () => void;
   /** On /storm the gate keeps a walk's points, not a report: other words, and it doesn't pull the page to itself. */
   storm?: boolean;
@@ -34,7 +35,8 @@ type Phase = 'idle' | 'busy' | 'sent' | 'error';
 export default function SignInGate({ category, returnTo, onBack, onSignedIn, storm }: SignInGateProps) {
   const t = useT();
   const [email, setEmail] = useState(pendingEmail() ?? '');
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<Phase>(() => (codeSentTo() ? 'sent' : 'idle'));
+  const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -49,7 +51,7 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn, sto
     e?.preventDefault?.();
     if (!email.trim() || phase === 'busy') return;
     setPhase('busy'); setError(null);
-    try { await sendSignInLink(email, returnTo); setPhase('sent'); track('sign_in_link_sent'); } catch (err) { fail(err); }
+    try { await sendSignInLink(email, returnTo); setAsked(true); setPhase('sent'); track('sign_in_link_sent'); } catch (err) { fail(err); }
   }
 
   return (
@@ -69,8 +71,9 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn, sto
             </span>
             <h2 id="gate-title">{t('gate.sent.title')}</h2>
             <p className="gate-sub">{t('gate.sent.body', { email: email.trim() })}</p>
+            <SignInCode email={email} focus={asked} onSignedIn={onSignedIn} />
             <p className="hint">{t(storm ? 'storm.gate.sent.hint' : 'gate.sent.hint')}</p>
-            <button type="button" className="btn btn-ghost" onClick={() => setPhase('idle')}>{t('gate.sent.again')}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => { forgetCode(); setPhase('idle'); }}>{t('gate.sent.again')}</button>
           </div>
         ) : (
           <>
