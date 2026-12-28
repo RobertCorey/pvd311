@@ -18,10 +18,12 @@ import { mergeStormWalk } from './storm.js';
 import { claimPushEndpoint, upsertPushSub } from './push.js';
 import { mailOpenAsk } from './cityask.js';
 import { logEvent } from './health.js';
+import { stormPhotosOpen } from '../../shared/storm.js';
 
 /** New guests per network and day. A home, a café or a carrier's shared address has a few; clearing the browser for a
- *  fresh quota runs out here (and at the network's own report limit, quota.ts). Past it the app asks to sign in. */
-export const GUESTS_PER_NETWORK = { n: 20, windowMs: 24 * 60 * 60_000 };
+ *  fresh quota runs out here (and at the network's own report limit, quota.ts). Past it the app asks to sign in. *  During the storm event more, because its players are on mobile data, where a carrier can put many of them behind one
+ *  IPv4 address. */
+export const GUESTS_PER_NETWORK = 20, STORM_GUESTS_PER_NETWORK = 100;
 const MAX_REPORTS = 200;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -37,7 +39,7 @@ export async function guestRefusal(store: Store, u: AuthUser, ip: string, fresh 
   const doc = await store.getUser(u.uid);
   if (doc?.claimedBy) { known.delete(u.uid); return json({ error: 'auth_required', reason: 'claimed' }, 401); }
   if (!doc) {
-    if (!(await allow(store, `guest_${await sha(network(ip))}`, GUESTS_PER_NETWORK))) return json({ error: 'guest_limit' }, 429);
+    if (!(await allow(store, `guest_${await sha(network(ip))}`, { n: stormPhotosOpen(Date.now()) ? STORM_GUESTS_PER_NETWORK : GUESTS_PER_NETWORK, windowMs: 24 * 60 * 60_000 }))) return json({ error: 'guest_limit' }, 429);
     await ensureUser(store, u);
   }
   if (known.size > 5000) known.clear();

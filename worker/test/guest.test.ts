@@ -12,7 +12,7 @@ vi.mock('../src/auth', async (orig) => ({
 
 import { handleApi } from '../src/api';
 import type { ReportDoc, Store, UserDoc } from '../src/contracts';
-import { GUESTS_PER_NETWORK, _test } from '../src/guest';
+import { GUESTS_PER_NETWORK, STORM_GUESTS_PER_NETWORK, _test } from '../src/guest';
 import { accountStanding } from '../src/me';
 import { network } from '../src/quota';
 
@@ -69,13 +69,14 @@ describe('a guest', () => {
     expect((await report(s, 'nobody')).body.error).toBe('auth_required');
   });
 
-  it('new guests run out per network, an IPv6 phone changing address included; the ones already in go on', async () => {
+  it.each([['during the event', NOON, STORM_GUESTS_PER_NETWORK], ['otherwise', '2027-02-01T17:00:00Z', GUESTS_PER_NETWORK]])('new guests run out per network %s, an IPv6 phone changing address included; the ones already in go on', async (_when, at, max) => {
+    vi.setSystemTime(new Date(at));
     const s = mem();
-    for (let i = 1; i <= GUESTS_PER_NETWORK.n; i++) expect((await call(s, `g${i}`, '/api/me', undefined, `2600:1:2:3::${i}`)).status).toBe(200);
-    expect(await call(s, 'g98', '/api/me', undefined, '2600:1:2:3:ffff::9')).toMatchObject({ status: 429, body: { error: 'guest_limit' } });
-    expect((await report(s, 'g98', 'x', '2600:1:2:3::5')).status).toBe(429);
-    expect(s.users.has('guest_g98')).toBe(false);
-    expect((await call(s, 'g98', '/api/me', undefined, '2600:1:2:4::1')).status).toBe(200);
+    for (let i = 1; i <= max; i++) expect((await call(s, `g${i}`, '/api/me', undefined, `2600:1:2:3::${i}`)).status).toBe(200);
+    expect(await call(s, 'g998', '/api/me', undefined, '2600:1:2:3:ffff::9')).toMatchObject({ status: 429, body: { error: 'guest_limit' } });
+    expect((await report(s, 'g998', 'x', '2600:1:2:3::5')).status).toBe(429);
+    expect(s.users.has('guest_g998')).toBe(false);
+    expect((await call(s, 'g998', '/api/me', undefined, '2600:1:2:4::1')).status).toBe(200);
     _test.forget();
     expect((await call(s, 'g1', '/api/me', undefined, '2600:1:2:3::1')).status).toBe(200);
   });
