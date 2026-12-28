@@ -9,7 +9,7 @@
  */
 import { TERMINAL_PORTAL_STATUS } from './contracts.js';
 import type { Report, ReportStatus } from '../../shared/types.js';
-import type { Store, AuthStore, Env, ReportDoc, PortalDraft, UserDoc } from './contracts.js';
+import type { Store, AuthStore, Env, ReportDoc, PortalDraft, StoredCheck, UserDoc } from './contracts.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailRecord } from './emaillog.js';
 
@@ -212,6 +212,9 @@ function docBase(env: Env): string {
   return `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
 }
 
+/** Full resource name, as :commit wants it. */
+const docName = (env: Env, path: string) => `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/${path}`;
+
 async function authedFetch(env: Env, url: string, init: RequestInit): Promise<Response> {
   const token = await getAccessToken(env);
   const headers = new Headers(init.headers);
@@ -265,6 +268,17 @@ async function patchDoc(env: Env, path: string, fields: Record<string, unknown>)
     body: JSON.stringify({ fields: body }),
   });
   if (!resp.ok) throw new Error(`firestore PATCH ${path}: ${resp.status} ${await resp.text()}`);
+}
+
+/** Atomic multi-document write. null = a precondition failed or another writer got there first (re-read and try again). */
+async function commit(env: Env, writes: unknown[]): Promise<{ transformResults?: FsValue[] }[] | null> {
+  const resp = await authedFetch(env, `${docBase(env)}:commit`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ writes }),
+  });
+  if (resp.ok) return ((await resp.json()) as { writeResults?: { transformResults?: FsValue[] }[] }).writeResults ?? [];
+  const text = await resp.text();
+  if (/"(FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED)"/.test(text)) return null;
+  throw new Error(`firestore commit: ${resp.status} ${text}`);
 }
 
 interface StructuredQuery {
@@ -826,6 +840,36 @@ export function createStore(env: Env): Store {
 
     async setPushOwner(id, uid): Promise<void> {
       await patchDoc(env, `pushEndpoints/${id}`, { uid, updatedAt: new Date().toISOString() });
+    },
+
+    // ── The After-Storm Walk (storm.ts) ──
+    async getStormWalk(uid) {
+      const doc = await getDoc(env, `stormWalks/${uid}`);
+      return { checks: doc ? ((decodeFields(doc.fields ?? {}).checks as StoredCheck[] | undefined) ?? []) : [], rev: doc?.updateTime ?? null };
+    },
+
+    async saveStormWalk(uid, checks, rev, claimSha): Promise<boolean> {
+      const now = new Date().toISOString();
+      return (await commit(env, [
+        { update: { name: docName(env, `stormWalks/${uid}`), fields: encodeFields({ checks, updatedAt: now }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
+        ...(claimSha ? [{ update: { name: docName(env, `stormPhotos/${claimSha}`), fields: encodeFields({ at: now }) }, currentDocument: { exists: false } }] : []),
+      ])) !== null;
+    },
+
+    async stormPhotoTaken(sha): Promise<boolean> {
+      return (await getDoc(env, `stormPhotos/${sha}`)) !== null;
+    },
+
+    async bumpStormDay(day, ip, n) {
+      const increment = { integerValue: String(n) };
+      for (let i = 0; i < 3; i++) {
+        const r = await commit(env, [{
+          update: { name: docName(env, `meta/storm_${day}`), fields: {} }, updateMask: { fieldPaths: [] },
+          updateTransforms: [{ fieldPath: 'total', increment }, { fieldPath: `ips.${ip}`, increment }],
+        }]);
+        if (r) { const [total, mine] = (r[0]?.transformResults ?? []).map((v) => Number(decodeValue(v))); return { total, ip: mine }; }
+      }
+      throw new Error('firestore commit: storm day counter contended');
     },
 
     async findReportsByOwner(uid, limit): Promise<ReportDoc[]> {

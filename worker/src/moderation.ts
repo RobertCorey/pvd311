@@ -35,7 +35,7 @@ const PHOTO_MAX_BYTES = 3_500_000; // under the API's per-image limit once base6
 /** Can the model read this photo? One it can't goes to a person (hitl.ts). */
 export const photoReadable = (p: ModerationPhoto): boolean => (PHOTO_TYPES as readonly string[]).includes(p.contentType) && p.bytes.length <= PHOTO_MAX_BYTES;
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(bin);

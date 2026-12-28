@@ -180,6 +180,32 @@ Web push alongside email, never instead of it (worker/src/push.ts; pure WebCrypt
   - the Monday street digest (`runStreetDigest`): one push **per saved address with activity** — `{ title: "This week near <label>", body: "<new> new · <closed> closed", url: that section's /street?lat=&lng=&q= link, tag: "street:<address id>" }` (tagged per address so two addresses do not overwrite each other); mail still needs a verified email, the push only the subscription; only addresses whose `digest` is on (PUT /api/me/addresses, below);
 - Log: kind `push.sent` (level info) per run that reached a subscribed account — `data: { source: report_status | city_ask | city_follow | week_digest | street_digest, users, sent }`; the digests' own `week.digest` / `street.digest` events and `meta/weekDigest` / `meta/streetDigest` records carry `pushed` too. Mails keep their kinds.
 
+## POST /api/storm/check · GET /api/storm/me — the After-Storm Walk's photo checks (added 2026-12-28)
+A walker's photo of a storm drain they say is clear (worker/src/storm.ts; dates `shared/storm.ts`, points `shared/stormPoints.ts`). Account required (401 `unauthenticated`). The AI looks at the photo and it is thrown away: never stored, logged or sent to the city, and no report is created. A drain with a problem goes through `POST /api/report` as usual.
+
+**`POST /api/storm/check`** — `multipart/form-data`:
+| field | rules |
+|---|---|
+| `photo` | JPEG, ≤ 400 KB. 1024 px on the long side is plenty and costs about half of 1280 px wide |
+| `corner` | the spot's id, ≤ 24 chars (optional) |
+| `lat`, `lng` | both or neither; inside the city line. Kept to 4 decimals (about 10 m) |
+| `dhash` | 64-bit dHash, 16 hex digits (optional): recognizes the same photo re-encoded |
+
+At least one of `corner` and `lat`+`lng`. Send both when known: a corner without coordinates can't be matched to a report there.
+
+200 → `{ verdict, problem, points, reason, check }`
+- `verdict`: `clear` | `problem` | `not_a_drain` | `unclear_photo` | `refused`. `problem`: a few English words on what is wrong, only with verdict `problem`, else null.
+- `points`: what this photo just added: 10 for a new clear drain, else 0. The total is `stormScore({ checks, reports })` over `GET /api/storm/me` and `GET /api/me/reports`, never a sum of `points`.
+- `reason`: null, or why it added nothing: `same_photo` (this account already sent it; also a retry after a lost answer), `same_place` (that place is already clear today: same `corner`, or within 40 m unless both name a corner), `photo_used` (someone else scored with this very file; verdict `refused`). For the first two the AI isn't asked, nothing new is kept, and `verdict` and `check` are the earlier check's.
+- `check`: `{ corner, lat, lng, day, verdict, at }`, the item as `GET /api/storm/me` lists it; `at` is unique per account, so merge by it. `day` = the New York day the photo reached the server.
+
+Errors: 403 `storm_closed`; 400 `multipart_required`, `photo_required`, `invalid_photo` (not a JPEG, too big, or unreadable), `invalid_corner`, `lat_lng_pair`, `invalid_coords`, `outside_providence`, `place_required`, `invalid_dhash`; 429 `rate_limited` with `reason: 'day'|'ip'`; 503 `busy` (the day's ceiling, until midnight; or 5 s when this account's photos collide); 503 `ai_unavailable` (nothing kept: send the same photo again). 429 and 503 carry `retryAfterSec` and a `retry-after` header. Limits: docs/quota.md.
+
+**`GET /api/storm/me`** → `{ checks: [{ corner, lat, lng, day, verdict, at }] }`, oldest first. Open after the event too.
+
+**Stored**: `stormWalks/{uid}` (`checks[]`: the above + `sha`, `dhash`), `stormPhotos/{sha256}` (`{ at }`, no account in it), `meta/storm_{day}` (counts, IPs hashed). There is no account-deletion or export code: a deletion asked for by email must now also remove `stormWalks/{uid}`.
+**Firestore**: 1 read + 3 writes for a clear drain, 1 + 2 for any other verdict, 1 + 0 for a repeat or a spent personal limit. Two photos of one account saved at the same moment add a read or two. `GET /api/storm/me`: 1 read.
+
 ## PUT /api/me/addresses · DELETE /api/me/addresses/:id
 PUT JSON `{ id?, label?, address (3–300), lat?, lng?, digest? }` (lat/lng both or neither) → `{ addresses }`, each with `digest: boolean` (≤10, 400 `too_many` past that; an `id` already saved = edit that address **in place**, keeping its position; otherwise a new address, first in the list). DELETE → `{ addresses }`.
 **The Monday street digest is per address** (2026-10-28): `digest: true` puts that address in the Monday "This week near …" email (kind `street_digest`; worker/src/street.ts `runStreetDigest`, from runDaily on Mondays): one mail per account listing the cases created or closed in the last whole Monday–Sunday week (New York; the one that ended yesterday) within 300 m of each address that is on, each section's "See everything near here" opening `/street?lat&lng&q&from=<Monday>&to=<Sunday>` (an address that is on but has no coordinates is geocoded then; one that is off never is); no activity, no mail. A **new address starts off** (`digest` absent → false — saving a place to report from no longer subscribes it); an edit keeps the address's flag unless the body sets one; anything but `true` is off. Migration: the effective flag is `address.digest ?? (prefs.streetDigest === true)` (street.ts `addressDigest`) — an account from before had one account-wide switch, which covered every address it had. Every PUT and DELETE writes the list with each address's flag explicit (its effective value at that moment, so the old switch is pinned onto the addresses it covered and never leaks onto later ones) plus `prefs.streetDigest` = "at least one address is on" — no longer a setting (PATCH ignores it) but the index `runStreetDigest` reads (`listStreetDigestUsers`, Firestore equality, ≤ 500). Footer: "You asked for this weekly email on FixMyPVD. Change or stop these emails under Account → Updates." (→ `<APP_BASE_URL>/account/updates`).

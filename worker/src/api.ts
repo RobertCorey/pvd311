@@ -15,6 +15,7 @@
  *   /api/me/*, PATCH /api/reports/:id, POST /api/reports/:id/cancel → me.ts (Firebase ID token required; see auth.ts)
  *   POST /api/reports/:id/answer → the owner's answer to the city's request for more information (cityask.ts)
  *   /api/admin/*          → adminapi.ts (ID token + ADMIN_EMAILS allowlist, Google provider; or GET with x-admin-token = ADMIN_READ_TOKEN)
+ *   POST /api/storm/check, GET /api/storm/me → the After-Storm Walk's photo checks (storm.ts; ID token required)
  *   POST /api/ui          → first-party usage event (ui.ts; no auth, always 204)
  */
 import { CATEGORIES } from '../../shared/categories.js';
@@ -34,6 +35,7 @@ import { answerCityAsk, askState, asksOf, cityText, mailInfo, sentAnswers } from
 import { createMailer } from './email.js';
 import { handleStreet, handleStreetCase, handleStreetCity, handleStreetMap } from './street.js';
 import { handleWeek } from './week.js';
+import { checkDrain, myStorm } from './storm.js';
 import type { Mailer } from './contracts.js';
 
 const DEFAULT_ORIGINS = ['https://fixmypvd.org', 'https://www.fixmypvd.org', 'https://fixmypvd.com', 'https://pvdsnow.org', 'https://www.pvdsnow.org', 'https://pvd-snow-report.web.app', 'https://pvd-snow-report.firebaseapp.com'];
@@ -69,7 +71,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     let resp: Response;
     const reportId = /^\/api\/reports\/([A-Za-z0-9_-]{10,64})(\/cancel|\/answer)?$/.exec(url.pathname);
     const isCreate = request.method === 'POST' && url.pathname === '/api/report';
-    const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
+    const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || url.pathname.startsWith('/api/storm/') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
     const auth = needsAuth || isCreate || request.headers.has('authorization') ? await userFromRequest(env, request) : null;
     if (request.method === 'POST' && url.pathname === '/api/ui') resp = await recordUi(request, env, (o) => originOk(env, o));
     else if (isCreate && !auth) resp = json({ error: 'auth_required' }, 401);
@@ -79,6 +81,8 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'PATCH' && reportId && !reportId[2]) resp = await editReport(reportId[1], request, deps.store, auth!);
     else if (request.method === 'POST' && reportId?.[2] === '/cancel') resp = await cancelReport(reportId[1], deps.store, auth!);
     else if (request.method === 'POST' && reportId?.[2] === '/answer') resp = await answerCity(reportId[1], request, env, deps, auth!);
+    else if (request.method === 'POST' && url.pathname === '/api/storm/check') resp = await checkDrain(request, env, deps.store, auth!, clientIp(request));
+    else if (request.method === 'GET' && url.pathname === '/api/storm/me') resp = await myStorm(deps.store, auth!);
     else if (isCreate) resp = await createReport(request, env, deps, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/auth/link') resp = await sendSignInLink(request, env, deps.store);
     else if (request.method === 'POST' && url.pathname === '/api/intake') resp = await intake(request, env, deps);

@@ -13,6 +13,7 @@ One tier for everyone (no admin-raised limits — Rob, 2026-10-16: "we'll deal w
 | Min gap between reports | **60 s** |
 
 - **The After-Storm Walk (Dec 29, 2026 7 AM – Jan 3, 2027, `shared/storm.ts`).** Everyone gets 25 a day and 60 a week, and an IP 60 a day, so one person can report 20 problems from one long walk (Rob, 2026-12-28). Still one tier; the 60 s gap stays. The dates switch it on and off; it ends with the week, so nobody is left over the usual limit.
+- **Its photo checks** (`POST /api/storm/check`, worker/src/storm.ts) have their own limits and use none of the above, because nothing reaches the city: 60 a day per account, 150 a day per IP, and 600 a day for everyone, which bounds the AI bill (about 1.8¢ a check on `claude-opus-5-6`, so ≈ $11 a day at most). No gap: a walk's photos come all at once. Only photos the AI looked at count; one it couldn't look at because it was down is given back.
 - **Identity.** Keep the existing `paceIdentity` (mailbox: lowercase, `+tag` stripped, gmail dots collapsed) so alias accounts share one quota.
 - **IP backstop.** Keep a per-IP check, but loose: 30/day, no weekly limit, no gap. Shared networks (libraries, offices, cell carrier NAT) must not block real people.
 - **What counts.** Every accepted `POST /api/report`, including reports later rejected (in review or by moderation). That's Rob's call: rejection must not be a way around the quota.
