@@ -25,6 +25,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORIES } from '../../shared/categories.js';
 import type { CityAsk, CityAskAnswer, CityMailKind } from '../../shared/types.js';
 import { TERMINAL_PORTAL_STATUS, type Env, type Mailer, type ReportDoc, type Store } from './contracts.js';
+import { aiJson, readAiJson } from './ai.js';
 import { moderate } from './moderation.js';
 import { logEvent } from './health.js';
 import { logPushes, pushOwner, type PushPayload } from './push.js';
@@ -76,11 +77,7 @@ export function classifyCityMail(subject: string, text: string): { kind: CityMai
 const AI_SYSTEM = `You read one email that Providence's 311 office sent about a resident's service request.
 Decide whether the city is asking the resident to send information or answer a question before it can act on the request (asksResident = true).
 Acknowledgements, status updates, referrals to another department, closure notices, survey or feedback requests, and generic "call 311 if you have questions" lines are NOT asks (false).`;
-const AI_TOOL: Anthropic.Tool = {
-  name: 'classify',
-  description: 'Record whether the email asks the resident for something.',
-  input_schema: { type: 'object', additionalProperties: false, required: ['asksResident'], properties: { asksResident: { type: 'boolean' } } },
-};
+const AI_SCHEMA = { type: 'object', additionalProperties: false, required: ['asksResident'], properties: { asksResident: { type: 'boolean' } } };
 
 /** AI read of a non-template staff email: does it ask the resident for something? null when unavailable (no key, error). */
 export async function aiAsksResident(env: Pick<Env, 'ANTHROPIC_API_KEY'>, subject: string, text: string): Promise<boolean | null> {
@@ -88,12 +85,11 @@ export async function aiAsksResident(env: Pick<Env, 'ANTHROPIC_API_KEY'>, subjec
   try {
     // Bounded: this runs inside the inbound-email handler.
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, timeout: 15_000, maxRetries: 1 });
-    const r = await client.messages.create({
-      model: 'claude-opus-5', max_tokens: 1024, output_config: { effort: 'low' }, system: AI_SYSTEM, tools: [AI_TOOL], tool_choice: { type: 'tool', name: 'classify' },
+    const r = await client.beta.messages.create({
+      ...aiJson(AI_SCHEMA), system: AI_SYSTEM,
       messages: [{ role: 'user', content: JSON.stringify({ subject: subject.slice(0, 300), body: text.slice(0, 4_000) }) }],
     });
-    const block = r.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
-    const v = (block?.input as { asksResident?: unknown } | undefined)?.asksResident;
+    const v = readAiJson(r).asksResident;
     return typeof v === 'boolean' ? v : null;
   } catch (e) {
     console.error('[cityask] AI classify failed:', e instanceof Error ? e.message : e);

@@ -1,11 +1,12 @@
 /**
- * AI moderation of a report's free text and, before filing, its photo (Anthropic, tool-forced structured output).
+ * AI moderation of a report's free text and, before filing, its photo (Anthropic, structured output).
  * Used twice: by POST /api/intake for in-flow UX (flags + wording polish + reporter note), and by the
  * engine before auto-approval so a client that skipped intake can't bypass review (hitl.ts).
  */
 import Anthropic from '@anthropic-ai/sdk';
 import { CATEGORIES } from '../../shared/categories.js';
 import type { Env, Store } from './contracts.js';
+import { aiJson, readAiJson } from './ai.js';
 import { markOk, markError } from './health.js';
 
 export type IntakeFlag = 'spam' | 'abuse' | 'personal_info' | 'not_311' | 'emergency' | 'photo';
@@ -13,15 +14,12 @@ export interface ModerationResult { flags: IntakeFlag[]; polishedDescription: st
 export interface ModerationInput { category: string | null; description: string; address: string; extra: Record<string, string>; hasPhoto: boolean; photo?: ModerationPhoto | null }
 export interface ModerationPhoto { bytes: Uint8Array; contentType: string }
 
-const TOOL: Anthropic.Tool = {
-  name: 'review_report', description: 'Moderate and optionally tidy a resident 311 report.', strict: true,
-  input_schema: {
-    type: 'object', additionalProperties: false, required: ['flags', 'polishedDescription', 'note'],
-    properties: {
-      flags: { type: 'array', items: { type: 'string', enum: ['spam', 'abuse', 'personal_info', 'not_311', 'emergency', 'photo'] } },
-      polishedDescription: { type: ['string', 'null'], description: 'Cleaner wording with the SAME facts (≤600 chars), or null if already fine' },
-      note: { type: ['string', 'null'], description: 'One short reporter-facing sentence if a flag needs explaining, else null' },
-    },
+const SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['flags', 'polishedDescription', 'note'],
+  properties: {
+    flags: { type: 'array', items: { type: 'string', enum: ['spam', 'abuse', 'personal_info', 'not_311', 'emergency', 'photo'] } },
+    polishedDescription: { type: ['string', 'null'], description: 'Cleaner wording with the SAME facts (≤600 chars), or null if already fine' },
+    note: { type: ['string', 'null'], description: 'One short reporter-facing sentence if a flag needs explaining, else null' },
   },
 };
 const SYSTEM = `You review a resident's Providence, RI 311 service request before it is filed with the city.
@@ -48,10 +46,11 @@ export async function moderate(env: Env, input: ModerationInput, store?: Store):
   const description = input.description.slice(0, 2000);
   if (!env.ANTHROPIC_API_KEY || (description.trim().length < 3 && !input.photo)) return { flags: [], polishedDescription: null, note: null, model: null };
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-  let r: Anthropic.Message;
+  let r: Anthropic.Beta.BetaMessage;
+  let out: Record<string, unknown>;
   try {
-    r = await client.messages.create({
-    model: 'claude-opus-5', max_tokens: 4096, output_config: { effort: 'low' }, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: 'review_report' },
+    r = await client.beta.messages.create({
+    ...aiJson(SCHEMA), system: SYSTEM,
     messages: [{ role: 'user', content: [
       ...(input.photo ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: input.photo.contentType as PhotoType, data: toBase64(input.photo.bytes) } }] : []),
       { type: 'text' as const, text: JSON.stringify({
@@ -60,9 +59,8 @@ export async function moderate(env: Env, input: ModerationInput, store?: Store):
       }) },
     ] }],
     });
+    out = readAiJson(r);
   } catch (e) { if (store) await markError(store, 'ai', e); throw e; }
-  const block = r.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
-  const out = (block?.input ?? {}) as { flags?: unknown; polishedDescription?: unknown; note?: unknown };
   const flags = (Array.isArray(out.flags) ? out.flags : []).map(String).filter((f) => VALID.has(f)) as IntakeFlag[];
   if (store) await markOk(store, 'ai', flags.length ? `flags: ${flags.join(',')}` : 'clean');
   return {
