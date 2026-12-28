@@ -4,6 +4,7 @@
  * Data: public/storm/city.json (OpenStreetMap through Overture). Nothing here knows about React, points or the network.
  */
 import type { NeighborhoodTable } from '../lib/neighborhoods';
+import type { Street } from './streets';
 
 export interface CityJson { o: [number, number]; q: number; bounds: [number, number, number, number]; major: number[][]; minor: number[][]; path: number[][]; rail: number[][]; highway: number[][]; water: number[][]; river: number[][]; park: number[][] }
 export interface Find { id: string; lat: number; lng: number; kind: 'clear' | 'problem' | 'sent'; /** Radius of open sky in metres, when not the usual. */ r?: number }
@@ -43,6 +44,10 @@ export class StormMap {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly paths: Record<'minor' | 'major' | 'path' | 'rail' | 'highway' | 'water' | 'river' | 'park' | 'land', Path2D>;
   private readonly hoodPaths: { name: string; path: Path2D; cx: number; cy: number }[] = [];
+  /** Named streets for close up, in metres like everything else, with the box around each. */
+  private names: { name: string; pts: [number, number][]; box: [number, number, number, number] }[] = [];
+  /** They moved the map themselves: it stays where they put it. */
+  moved = false;
   private readonly kx: number;
   private readonly ky: number;
   private readonly west: number;
@@ -142,6 +147,14 @@ export class StormMap {
   /** The storm rolls back over a find that is no longer in the scene. */
   close(f: Find) { if (!this.still) this.closing = { f, t0: performance.now() }; this.stale = true; this.kick(); }
 
+  setStreets(list: readonly Street[]) {
+    this.names = list.map(({ name, line }) => {
+      const pts = line.map(([lat, lng]) => this.xy(lat, lng)), x = pts.map((p) => p[0]), y = pts.map((p) => p[1]);
+      return { name, pts, box: [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] };
+    });
+    this.stale = true; this.kick();
+  }
+
   flyCity(ms = 900) { this.go(this.fitCity(), ms); }
   flyTo(lat: number, lng: number, s = 0.3, ms = 900) { const [x, y] = this.xy(lat, lng); this.go({ x, y, s }, ms); }
   flyFit(points: readonly (readonly [number, number])[], ms = 900, pad = 26) {
@@ -152,18 +165,18 @@ export class StormMap {
     this.go({ x: (a + c) / 2, y: (b + d) / 2, s: Math.min(0.6, w / Math.max(c - a, 120), h / Math.max(d - b, 120)) }, ms);
   }
   private go(to: { x: number; y: number; s: number }, ms: number) {
-    to = this.limit(to);
+    to = this.limit(to); this.moved = false;
     if (this.still || ms <= 0) { this.cam = to; this.fly = null; } else this.fly = { from: { ...this.cam }, to, t0: performance.now(), ms };
     this.stale = true; this.kick();
   }
-  pan(dx: number, dy: number) { this.fly = null; this.cam = this.limit({ ...this.cam, x: this.cam.x - dx / this.cam.s, y: this.cam.y - dy / this.cam.s }); this.stale = true; this.kick(); }
+  pan(dx: number, dy: number) { this.fly = null; this.moved = true; this.cam = this.limit({ ...this.cam, x: this.cam.x - dx / this.cam.s, y: this.cam.y - dy / this.cam.s }); this.stale = true; this.kick(); }
   zoom(f: number, px = this.mid[0], py = this.mid[1]) {
-    this.fly = null;
+    this.fly = null; this.moved = true;
     const [mx, my] = this.mid, s = clamp(this.cam.s * f, 0.02, 1.4), k = 1 / this.cam.s - 1 / s;
     this.cam = this.limit({ x: this.cam.x + (px - mx) * k, y: this.cam.y + (py - my) * k, s });
     this.stale = true; this.kick();
   }
-  zoomBy(f: number) { this.go({ ...this.cam, s: this.cam.s * f }, 260); }
+  zoomBy(f: number) { this.go({ ...this.cam, s: this.cam.s * f }, 260); this.moved = true; }
 
   private readonly kick = () => { if (!this.raf && !this.dead) this.raf = requestAnimationFrame(this.frame); };
 
@@ -228,6 +241,40 @@ export class StormMap {
       used.push([x - tw, y - th, x + tw, y + th]);
       g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = p.land; g.globalAlpha = 0.85; g.strokeText(h.name, x, y);
       g.fillStyle = p.text; g.globalAlpha = storm ? 0.8 : 1; g.fillText(h.name, x, y); g.globalAlpha = 1;
+    }
+    if (s > 0.28 && !this.fly) this.streetNames(g, p, used);
+  }
+
+  /** Street names along their streets, where the street runs straight for as long as its name; none on top of another. */
+  private streetNames(g: CanvasRenderingContext2D, p: Print, used: [number, number, number, number][]) {
+    const { s } = this.cam, [ox, oy] = this.screen(0, 0), i = this.inset, free = used.slice();
+    g.font = '700 12px Inter, system-ui, sans-serif'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = p.land; g.fillStyle = p.text;
+    for (const { name, pts, box } of this.names) {
+      if (box[2] * s + ox < 0 || box[0] * s + ox > this.w || box[3] * s + oy < i.top || box[1] * s + oy > this.h) continue;
+      const need = (g.measureText(name).width + 14) / s;
+      let run = 0, last = -Infinity; // metres along the street: here, and at the last name on it
+      for (let k = 1; k < pts.length; k++) {
+        const [x0, y0] = pts[k - 1];
+        run += Math.hypot(pts[k][0] - x0, pts[k][1] - y0);
+        if (run - last < 260 / s) continue;
+        // From this point on, does it stay straight long enough?
+        let j = k, len = 0;
+        while (j < pts.length && len < need) { len += Math.hypot(pts[j][0] - x0, pts[j][1] - y0) - len; j++; }
+        const [x1, y1] = pts[j - 1], d = Math.hypot(x1 - x0, y1 - y0);
+        if (d < need) continue;
+        const ux = (x1 - x0) / d, uy = (y1 - y0) / d;
+        if (pts.slice(k, j - 1).some(([a, b]) => Math.abs((a - x0) * uy - (b - y0) * ux) * s > 4)) continue;
+        // In the middle of what can be seen of it.
+        const cx = (x0 + ux * need / 2) * s + ox, cy = (y0 + uy * need / 2) * s + oy, half = need * s / 2;
+        if (cx - Math.abs(ux) * half < 2 || cx + Math.abs(ux) * half > this.w - 2 || cy - Math.abs(uy) * half < i.top || cy + Math.abs(uy) * half > this.h - 2) continue;
+        const parts: [number, number, number, number][] = [];
+        for (let q = -half + 8; q < half; q += 14) parts.push([cx + ux * q - 9, cy + uy * q - 9, cx + ux * q + 9, cy + uy * q + 9]);
+        if (parts.some(([a, b, c, e]) => free.some(([a2, b2, c2, e2]) => a < c2 && c > a2 && b < e2 && e > b2))) continue;
+        free.push(...parts); last = run;
+        let angle = Math.atan2(uy, ux);
+        if (angle > Math.PI / 2 || angle <= -Math.PI / 2) angle += Math.PI;
+        g.save(); g.translate(cx, cy); g.rotate(angle); g.strokeText(name, 0, 0); g.fillText(name, 0, 0); g.restore();
+      }
     }
   }
 

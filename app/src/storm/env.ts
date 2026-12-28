@@ -1,10 +1,11 @@
 /** Everything the storm game asks of the world outside its page, in one place, so a preview can answer instead. */
-import { apiFetch, parseError, withTimeout } from '../api/client';
+import { apiFetch, getNearby, parseError, withTimeout } from '../api/client';
 import { myReports } from '../api/me';
-import type { ReportSubmission } from '../api/types';
+import type { NearbyItem, ReportSubmission } from '../api/types';
 import { authHeaders } from '../lib/auth';
-import { draftStore } from '../lib/draft';
+import { draftStore, sentDrafts } from '../lib/draft';
 import { reverseGeocode } from '../lib/geo';
+import { outbox } from '../lib/outbox';
 import { STORM_START } from '@shared/storm';
 import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints';
 import type { Print } from './roll';
@@ -79,21 +80,33 @@ const watch = (on: (at: Fix) => void, no: (denied: boolean) => void): (() => voi
   }, (e) => no(e.code === e.PERMISSION_DENIED), { enableHighAccuracy: true, timeout: 20_000, maximumAge: 5000 });
   return () => { clearTimeout(vague); navigator.geolocation.clearWatch(id); };
 };
+/** The address the city gets for a problem: the corner, or the nearest house number. In English, for the city. */
+async function address(p: Print): Promise<string> {
+  const t = withTimeout(4000);
+  const found = p.near ? await reverseGeocode(p.lat, p.lng, t.signal).catch(() => null) : null;
+  t.done();
+  return found ?? (p.near && p.place ? `Near ${p.place}` : p.place);
+}
+/** What the city's list and ours already have of this kind, close by. */
+const nearby = async (p: Print): Promise<NearbyItem[]> => (await getNearby(p.lat, p.lng, p.what, 40)).items;
+/** Send a problem as it stands on the card they just approved: into this phone's outbox, which sends it once they are
+ *  signed in and online. The print's id is the report's idempotency key. */
+async function send(p: Print, photo: Blob, address: string): Promise<void> {
+  await outbox.add({ category: p.what!, description: '', address, lat: p.lat, lng: p.lng, extra: null, photo: new File([photo], 'photo.jpg', { type: 'image/jpeg' }) }, p.id);
+  sentDrafts.add(p.id);
+}
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
  *  report's idempotency key: the same problem opened twice is filed once. The address is in English, for the city. */
 async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | null): Promise<boolean> {
   // Refused before: exactly what they had written then, not the storm map's first version.
   if (kept) return draftStore.save({ category: kept.category, address: kept.address, lat: kept.lat ?? null, lng: kept.lng ?? null, extra: kept.extra ?? {}, description: kept.description, descriptionOriginal: kept.descriptionOriginal ?? null, photo, clientId: p.id, reason: 'autosave' });
-  const t = withTimeout(4000);
-  const found = p.near ? await reverseGeocode(p.lat, p.lng, t.signal).catch(() => null) : null;
-  t.done();
-  return draftStore.save({ category: p.what ?? 'storm_drain', address: found ?? (p.near && p.place ? `Near ${p.place}` : p.place), lat: p.lat, lng: p.lng, extra: {}, description: '', descriptionOriginal: null, photo, clientId: p.id, reason: 'autosave' });
+  return draftStore.save({ category: p.what ?? 'storm_drain', address: await address(p), lat: p.lat, lng: p.lng, extra: {}, description: '', descriptionOriginal: null, photo, clientId: p.id, reason: 'autosave' });
 }
 
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  check, checks, crew, notify, before, locate, watch, toForm,
+  check, checks, crew, notify, before, locate, watch, toForm, address, nearby, send,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
   preview: null as null | { label: string; photo: () => Promise<File> },

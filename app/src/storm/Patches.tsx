@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
-import { PATCHES, earned, open, soFar, type Patch, type Tally } from './patches';
+import { PATCHES, earned, open, soFar, type Patch, type Tally } from './patchList';
 
 const I = '#1C1838', P = '#FFF9EA', O = '#FF5B1F', T = '#25B3A0', M = '#F3B61F', K = '#FF7F9C', S = '#A9DDD6', L = '#8C7BD0', W = '#8A5A3C', H = '#E8336D';
 const boot = (x: number, c: string) => <g key={x} transform={`translate(${x} 0)`}><path d="M0 24h12v18q8 1 8 8v3H0z" fill={c} /><path d="M0 48q4-4 8-1t12 1v6H0z" fill={W} /></g>;

@@ -26,8 +26,8 @@ export interface SignInGateProps {
   onBack?: () => void;
   /** Called once a sign-in completes in place, by code or Google (email links complete on /account and navigate to returnTo). */
   onSignedIn?: () => void;
-  /** On /storm the gate keeps a walk's points, not a report: other words, and it doesn't pull the page to itself. */
-  storm?: boolean;
+  /** On /storm the gate keeps a walk's points ('send': the report they just sent): other words, and it doesn't pull the page to itself. */
+  storm?: boolean | 'send';
 }
 
 type Phase = 'idle' | 'busy' | 'sent' | 'error';
@@ -77,8 +77,8 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn, sto
           </div>
         ) : (
           <>
-            <h2 id="gate-title">{t(storm ? 'storm.gate.title' : 'gate.title')}</h2>
-            <p className="gate-sub">{t(storm ? 'storm.gate.why' : 'gate.why')}</p>
+            <h2 id="gate-title">{t(storm === 'send' ? 'storm.gate.send.title' : storm ? 'storm.gate.title' : 'gate.title')}</h2>
+            <p className="gate-sub">{t(storm === 'send' ? 'storm.gate.send.why' : storm ? 'storm.gate.why' : 'gate.why')}</p>
 
             <div className="gate-form" role="group" aria-labelledby="gate-title">
               <label className="label" htmlFor="gate-email">{t('gate.email.label')}</label>

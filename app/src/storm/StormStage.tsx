@@ -9,6 +9,8 @@ interface Props {
   scene: Partial<Scene>;
   /** A tap on the map (not a drag). */
   onTap?: (at: { lat: number; lng: number }) => void;
+  /** Shows the button that brings the map back to where they are. */
+  onMe?: () => void;
   onReady?: () => void;
   onFail: () => void;
   children?: ReactNode;
@@ -16,7 +18,7 @@ interface Props {
 
 /** The storm map's canvas with its gestures: drag, pinch, wheel, double tap, + and −. It is a picture of what the page
  *  below says in words and lists, so it is hidden from screen readers. */
-export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onTap, onReady, onFail, children }, ref) {
+export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onTap, onMe, onReady, onFail, children }, ref) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const map = useRef<StormMap | null>(null);
@@ -76,6 +78,7 @@ export default forwardRef<StageHandle, Props>(function StormStage({ city, scene,
       <canvas ref={canvas} aria-hidden="true" />
       {children}
       <div className="storm-zoom">
+        {onMe && <button type="button" onClick={onMe} aria-label={t('storm.map.me')}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg></button>}
         <button type="button" onClick={() => map.current?.zoomBy(1.7)} aria-label={t('storm.map.in')}>+</button>
         <button type="button" onClick={() => map.current?.zoomBy(1 / 1.7)} aria-label={t('storm.map.out')}>−</button>
       </div>
