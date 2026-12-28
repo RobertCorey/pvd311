@@ -186,6 +186,9 @@
   .storm-bar { flex-wrap: wrap; }
 }
 .storm-news { padding: 16px; border-radius: var(--radius-lg); background: var(--ember); color: var(--ink); display: grid; gap: 8px; }
+.storm-news.is-short { padding: 10px 16px; }
+.storm-news.is-short h2 { font-size: 1.15rem; }
+.storm-game.is-next .storm-stage { height: clamp(200px, 30dvh, 380px); }
 .storm-news > * { margin: 0; color: inherit; }
 .storm-stop { padding: 8px 12px; border-radius: var(--radius); background: var(--ink-soft); }
 .storm-links { display: flex; justify-content: center; gap: 28px; }
