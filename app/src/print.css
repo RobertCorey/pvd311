@@ -1,0 +1,106 @@
+/* The screenprint skin (docs/design-direction.md): hand-cut ink outlines, flat color printed off-register, paper speckle.
+   Loaded after index.css; every rule is under :root so it also wins over the screens' own lazy-loaded files.
+   Frames (--f-*) are 9-slice SVGs from print-frames.css: the ink line keeps its weight at any size. */
+
+:root body::before { background-image: var(--speck); background-size: 220px 220px; opacity: 1; mix-blend-mode: normal; }
+
+/* ── Lettering: cut headings; labels, buttons and body stay in the plain faces so they read at a glance ── */
+:root :is(h1, .home-hero h1, .track-h1, .wordmark, .week-head h1) { font-family: var(--font-cut); font-weight: 800; letter-spacing: -0.015em; }
+:root main:not(.adm) :is(h2, .track-status-headline) { font-family: var(--font-cut); letter-spacing: -0.01em; }
+
+/* ── Frames ── */
+:root :is(.card, .type-row, .facet-card, .cat-tile, .ticket, .btn, .chip, .quick-chip, .tabbar-inner, .street-pill, .street-preview, .home-week, .street-week-link, .street-row-btn, .week-row, .gate-card, .case-tile, .street-top-item, .street-type-pop, .street-msg) {
+  border-style: solid; border-color: transparent; border-radius: 0; box-shadow: none; background: none;
+  border-image: var(--frame, var(--f-paper)) 14 fill / 14px / 3px stretch;
+}
+:root :is(.type-list li, .my-list li):nth-child(even) > * { --frame: var(--f-paper2); }
+:root .btn-primary { --frame: var(--f-orange); }
+:root .btn-secondary { --frame: var(--f-paper); }
+:root .btn-ghost { --frame: var(--f-none); }
+:root .btn[aria-disabled='true'] { --frame: var(--f-off); }
+/* Pressing pushes the color plate into register: outline and ink line up. */
+:root .btn-primary:active { --frame: var(--f-orange-flat); transform: translate(1px, 2px); }
+:root :is(.type-row, .facet-card, .quick-chip):active { --frame: var(--f-orange); background: none; }
+:root .chosen .chip { --frame: var(--f-mustard); background: none; border-color: transparent; }
+:root .quick-chip--last { --frame: var(--f-mustard); background: none; }
+:root .type-row--unsure { --frame: var(--f-none); }
+:root :is(.input, .textarea, .select, .type-search-input) {
+  border-style: solid; border-color: transparent; border-radius: 0; background-color: transparent; box-shadow: none;
+  border-image: var(--f-field) 14 fill / 14px / 3px stretch;
+}
+:root :is(.input, .textarea, .select, .type-search-input):focus { box-shadow: none; outline: 3px solid var(--ember); outline-offset: 2px; }
+:root .microtag { border: 2px solid transparent; border-radius: 0; border-image: var(--f-none) 14 fill / 11px / 3px stretch; }
+
+/* ── Home: the sky sits behind the header and title, the gull stands on the search box; nothing moves down ── */
+:root .app { position: relative; }
+:root .app:has(.home-hero--front)::before {
+  content: ''; position: absolute; z-index: -1; top: 0; left: 50%; width: 100vw; height: 154px; transform: translateX(-50%);
+  background: var(--rule) bottom -1px center / 400px 10px repeat-x, url('/art/sky.svg') top center / 600px 150px repeat-x, var(--sky);
+}
+:root .home-hero--front { position: relative; }
+:root .home-gull { position: absolute; right: 2px; bottom: -21px; width: 66px; height: 44px; z-index: 1; pointer-events: none; }
+:root .home-hero--front h1 { font-size: 1.82rem; }
+
+/* Problem tiles: a printed picture over a paper label, like the cast cards in the film */
+:root .cat-tile { padding: 0; justify-content: flex-start; gap: 0; min-height: 0; overflow: visible; }
+:root .cat-tile .cat-pic { width: calc(100% - 4px); height: auto; aspect-ratio: 5 / 2; margin: 2px 2px 0; object-fit: cover; flex: none; border-bottom: 2.5px solid var(--ink); }
+:root .cat-tile .cat-text { padding: 8px 12px 10px; gap: 2px; }
+:root .cat-tile .cat-sub { color: var(--muted); }
+:root .cat-tile { position: relative; }
+/* the frame is redrawn over the picture so the ink outline is never covered */
+:root .cat-tile:not(.cat-tile--wide)::after { content: ''; position: absolute; inset: -2px; border: 2px solid transparent; border-image: var(--f-none) 14 / 14px / 3px stretch; pointer-events: none; }
+:root .cat-tile:active { --frame: var(--f-orange); background: none; }
+:root .cat-tile--wide { min-height: 76px; padding: 8px 14px; gap: 12px; align-items: center; }
+:root .cat-tile--wide .cat-pic { width: 52px; height: 52px; margin: 0; border: 0; }
+:root .cat-tile--wide .cat-text { padding: 0; }
+
+/* ── Tab bar ── */
+:root .tab[aria-current='page']:not(.tab-cam) { background: none; }
+:root .tab[aria-current='page']:not(.tab-cam) > span { background: linear-gradient(var(--mustard), var(--mustard)) 0 85% / 100% 45% no-repeat; padding: 0 4px; }
+:root .tab-cam .tab-cam-btn { width: 58px; height: 58px; margin-top: -30px; border: 0; background: var(--d-orange) center / 100% 100% no-repeat; box-shadow: none; }
+:root .tab svg { stroke-width: 2.3; }
+
+/* ── Report form: paper and ink only; the orange is kept for Take photo and Send ── */
+:root .submit-bar { border-top: 0; }
+:root .submit-bar::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 10px; background: var(--rule) center / 400px 10px repeat-x; }
+:root :is(.photo-preview img, .track-photo) { border-radius: 0; border: 4px solid transparent; border-image: var(--f-none) 14 / 14px / 3px stretch; }
+:root .photo-preview::before, :root .photo-preview::after, :root .track-photo-frame::before, :root .track-photo-frame::after { border-radius: 0; border-width: 5px; }
+
+/* ── Sent ── */
+:root .track-crew { display: block; width: 100%; height: auto; margin: 0 0 14px; border: 4px solid transparent; border-image: var(--f-none) 14 / 14px / 3px stretch; }
+
+/* ── Ticket + rail ── */
+:root .rail-dot { border: 0; width: 30px; height: 30px; background: var(--d-paper) center / 100% 100% no-repeat; }
+:root .rail-step::before { height: 4px; }
+:root .rail-step--done .rail-dot { background: var(--d-ink) center / 100% 100% no-repeat; }
+:root .rail-step--active .rail-dot { background: var(--d-orange) center / 100% 100% no-repeat; }
+:root .track-case { border-radius: 0; }
+:root .track-hood { border-radius: 0; background: var(--sky); }
+:root .track-tl-row.is-current .track-tl-dot { box-shadow: none; outline: 2.5px solid var(--ink); }
+:root .track-map { border-radius: 0; }
+
+/* ── Status stamps: color plus words ── */
+:root :is(.my-status, .street-row .my-status, .case-pill .my-status) { border-radius: 0; border: 2px solid var(--ink); color: var(--ink); background: var(--surface); transform: rotate(-2deg); }
+:root :is(.my-status--sent, .street-row .my-status--sent) { background: var(--sky); }
+:root :is(.my-status--received, .street-row .my-status--received) { background: #FFE08A; }
+
+/* Menus keep their own background (the chevron), so their frame is the outline only. */
+:root :is(.select, .street-select, .street-date) { border: 2px solid transparent; border-radius: 0; box-shadow: none; background-color: var(--surface); background-clip: padding-box; border-image: var(--f-none) 14 / 14px / 3px stretch; }
+:root .mini-map .mapview, :root .case-map { border-radius: 0; }
+:root .mapview .leaflet-bar { border-radius: 0; }
+
+/* ── Map ── */
+:root .street-sheet { border-radius: 0; border: 0; background: var(--rule) top -2px center / 400px 10px repeat-x, linear-gradient(transparent 4px, var(--surface) 4px); box-shadow: none; }
+:root .street-seg { border-radius: 0; box-shadow: none; }
+:root .street-seg::after { border: 2px solid transparent; border-radius: 0; border-image: var(--f-none) 14 / 14px / 3px stretch; }
+:root .street-seg > * { border-radius: 0; }
+:root .street-icon { border-radius: 0; background: none; }
+:root .leaflet-container { background: #F4EAD3; }
+
+/* ── Footer ── */
+:root .footer-skyline { opacity: 1; width: calc(100% + 32px); max-width: none; margin: 14px -16px 10px; }
+:root .empty img.illo { width: 100%; max-width: 330px; height: auto; border: 4px solid transparent; border-image: var(--f-none) 14 / 14px / 3px stretch; }
+
+/* The narrowest phones: the header wraps to two rows, and the title has no room for the gull. */
+@media (max-width: 359px) { :root .home-gull { display: none; } }
+@media (max-width: 21em) { :root .app:has(.home-hero--front)::before { height: 206px; } }

@@ -5,6 +5,7 @@ import './MapView.css';
 import { clusterGrid, SPIDER_MAX, spiderOffsets, stackKey, type Bounds, type Cluster, type ClusterPoint } from '../lib/streetMap';
 import { caseMarker, casePinKey, clusterHtml, clusterMarker, clusterSize, homeMarker, LEG_CLASS, SPOT_CLASS, SPOT_R, type MarkerParts } from '../lib/mapMarkers';
 import { CITY_MARGIN_DEG, PVD_BOUNDS } from '../lib/geo';
+import type { Flavor } from '@protomaps/basemaps';
 import type { LeafletLayerOptions, SourceOptions } from 'protomaps-leaflet';
 
 /** A located city case to draw. Pass the whole filtered set: MapView keeps the ones inside `getBounds().pad(0.25)`.
@@ -77,6 +78,19 @@ const DEFAULT_ZOOM = 13;
  *  a cached URL). The renderer is a separate chunk loaded only when a map mounts. If the manifest or the archive is
  *  missing (a dev checkout without the script run, a bad deploy), the map falls back to OpenStreetMap's raster tiles.
  *  CARTO's free raster basemaps are NOT usable: they serve an "API KEY REQUIRED" watermark tile (seen live 2026-09-29). */
+/** The light flavor reprinted: paper land, sky-teal water, olive parks, white roads with a warm edge, ink street names. */
+function printFlavor(f: Flavor): Flavor {
+  const o = { ...f } as unknown as Record<string, unknown>;
+  for (const k of Object.keys(o)) {
+    if (typeof o[k] !== 'string') continue;
+    if (/^(park|wood|scrub|zoo)/.test(k)) o[k] = '#C5D48A';
+    else if (/casing/.test(k)) o[k] = '#D3C39C';
+    else if (/^(minor|link|major|highway|other|bridges|tunnel)/.test(k)) o[k] = '#FFFAEE';
+    else if (/label_halo|_halo$/.test(k)) o[k] = '#FFFAEE';
+    else if (/label/.test(k)) o[k] = '#4A4463';
+  }
+  return { ...(o as unknown as Flavor), background: '#F4EAD3', earth: '#F4EAD3', water: '#8FD3CB', buildings: '#E6D8B6', hospital: '#F7D3D6', school: '#F3E0AE', industrial: '#EADFC6', pedestrian: '#EFE3C6', railway: '#8A7FA8', highway: '#F9CF63', major: '#FFFFFF', ocean_label: '#0B665C', pier: '#E6D8B6' };
+}
 const BASEMAP_MANIFEST = '/map/basemap.json';
 const BASEMAP_MAX_DATA_ZOOM = 15;   // the extract's deepest zoom; vector tiles overzoom to MAX_ZOOM
 const MAX_ZOOM = 19;
@@ -127,7 +141,8 @@ async function addBasemap(map: L.Map, alive: () => boolean): Promise<'vector' | 
     // The SPA rewrite answers a missing archive with index.html (200), so check the PMTiles magic, not the status.
     const head = await fetch(url, { headers: { Range: 'bytes=0-6' } });
     if (!head.ok || !(await head.text()).startsWith('PMTiles')) throw new Error('not a PMTiles archive');
-    const [{ leafletLayer }, { PMTiles }] = await Promise.all([import('protomaps-leaflet'), import('pmtiles')]);
+    const [{ leafletLayer, paintRules, labelRules }, { PMTiles }, { namedFlavor }] = await Promise.all([import('protomaps-leaflet'), import('pmtiles'), import('@protomaps/basemaps')]);
+    const ink = printFlavor(namedFlavor('light'));
     if (!alive()) return 'vector';
     // One archive for both passes. A layer given the URL makes its own, which fetches the header and root directory
     // again — and pmtiles 3.2 keeps a failed header fetch for good, so one miss at the full pass's start (a weak signal,
@@ -143,7 +158,7 @@ async function addBasemap(map: L.Map, alive: () => boolean): Promise<'vector' | 
     });
     // levelDiff is read by the layer's sources (SourceOptions), not declared on LeafletLayerOptions.
     const vector = (pass: Partial<typeof BASEMAP_COARSE>) => {
-      const o: LeafletLayerOptions & SourceOptions = { url: archive, flavor: 'light', lang: 'en', maxDataZoom: BASEMAP_MAX_DATA_ZOOM, maxZoom: MAX_ZOOM, attribution: VECTOR_ATTRIBUTION, ...pass };
+      const o: LeafletLayerOptions & SourceOptions = { url: archive, paintRules: paintRules(ink), labelRules: labelRules(ink, 'en'), backgroundColor: ink.background, lang: 'en', maxDataZoom: BASEMAP_MAX_DATA_ZOOM, maxZoom: MAX_ZOOM, attribution: VECTOR_ATTRIBUTION, ...pass };
       return leafletLayer(o) as unknown as L.GridLayer;
     };
     const coarse = vector(BASEMAP_COARSE).addTo(map);

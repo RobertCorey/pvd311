@@ -21,3 +21,9 @@
   font-family: 'Bricolage Fallback'; src: local('Arial Bold'), local('Helvetica-Bold'), local('Arial');
   font-weight: 800; size-adjust: 104%; ascent-override: 92%; descent-override: 24%; line-gap-override: 0%;
 }
+
+/* Headings: Bricolage 800 with every outline re-cut as if with a knife (OFL 1.1, renamed). */
+@font-face {
+  font-family: 'PVD Cut'; font-style: normal; font-weight: 800; font-display: swap;
+  src: url('/fonts/pvd-cut-800-latin.woff2') format('woff2');
+}

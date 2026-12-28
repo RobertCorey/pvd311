@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { GROUP_ICON, groupOf } from '../lib/categories';
 
 /**
@@ -372,6 +372,12 @@ const ICONS: Record<string, ReactNode> = {
 /** True when `k` has its own glyph (the launch set + group tiles). Other types draw their GROUP's icon. */
 export const hasIcon = (k: string) => k in ICONS;
 
+/** The plate color per group (the same one its picture is printed on). */
+const PLATE_INK: Record<string, string> = {
+  trash: 'var(--mustard)', streets: '#FF5B1F', traffic: 'var(--pink)', trees: '#A3B545', property: 'var(--lilac)', lights: 'var(--mustard)',
+  nuisance: 'var(--teal)', water: '#5FC4E0', animals: 'var(--pink)', other: 'var(--mustard)',
+};
+
 export default function CategoryIcon({ k, size = 22 }: { k: string; size?: number }) {
   return (
     <svg
@@ -380,10 +386,11 @@ export default function CategoryIcon({ k, size = 22 }: { k: string; size?: numbe
       viewBox="0 0 32 32"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
+      strokeWidth={2.3}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      style={{ '--ember': PLATE_INK[groupOf(k) ?? 'other'] ?? 'var(--mustard)' } as CSSProperties}
     >
       {ICONS[k] ?? ICONS[GROUP_ICON[groupOf(k) ?? 'other']] ?? ICONS.other}
     </svg>

@@ -399,9 +399,7 @@ function ConfirmHeader({ trackUrl }: { trackUrl: string }) {
 
   return (
     <div className="track-confirm">
-      <div className="track-check" aria-hidden="true">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
-      </div>
+      <img className="track-crew" src="/art/crew.webp" alt="" width={780} height={403} />
       <h1 className="track-h1">{t('track.confirm.title')}</h1>
       <p className="muted track-confirm-sub">{t('track.confirm.sub')}</p>
 
