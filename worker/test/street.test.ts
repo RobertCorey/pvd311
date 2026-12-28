@@ -148,7 +148,9 @@ describe('weekly digest', () => {
     // Meanwhile the resident turned Work off in Account → Updates and added a third street.
     fresh.set('u1', { ...before, addresses: [{ ...before.addresses[0] }, { ...before.addresses[1], digest: false }, { id: 'a3', label: 'Gym', address: '1 Main St', digest: false }] });
     const d = deps([before], [row('p1')]);
-    await runStreetDigest(env, d.store, d.mailer, { now: MONDAY });
+    // Without this the run geocodes against the live ArcGIS service.
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ candidates: [{ location: { x: HOME.lng, y: HOME.lat }, score: 100 }] })));
+    try { await runStreetDigest(env, d.store, d.mailer, { now: MONDAY }); } finally { vi.unstubAllGlobals(); }
     const written = (d.patched[0] as { addresses: Record<string, unknown>[] }).addresses;
     expect(written.map((a) => [a.id, a.digest])).toEqual([['a1', true], ['a2', false], ['a3', false]]);
     expect(written[0].lat).not.toBeNull();

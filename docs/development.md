@@ -1,6 +1,6 @@
 # FixMyPVD — developer notes
 
-Moved out of the README (2026-10-16), which now holds the project's philosophy. Product spec: [`product-spec.md`](product-spec.md). Plan and status: [`PLAN.md`](../PLAN.md), [`.claude/STATE.md`](../.claude/STATE.md). Portal research: [`scripts/`](../scripts/).
+Moved out of the README (2026-10-16), which now holds the project's philosophy. Product spec: [`product-spec.md`](product-spec.md). Early plan, partly out of date: [`PLAN.md`](../PLAN.md). Portal research: [`scripts/`](../scripts/).
 
 Relaunched August 2026 from the winter-only PVD Snow project (same repo, see git history before `c81a893`).
 
@@ -49,7 +49,7 @@ npm run preview:app              # build + Firebase Hosting preview channel (vie
 npm run deploy                   # manual app deploy (build + Firebase Hosting). Normal path: push to main → .github/workflows/deploy-app.yml
 
 # Worker
-cd worker && npx wrangler dev    # alice owns worker/; see wrangler.toml + src/
+cd worker && npx wrangler dev    # see wrangler.toml + src/
 
 ```
 
@@ -59,4 +59,4 @@ Real end-to-end submits need a signed-in account — do them from a real browser
 
 - Good tenant of the city portal: minimal drafts (they are permanent), conservative rate caps, no junk, no pre-crawling.
 - The city never receives unreviewed AI text at launch.
-- Small commits; `.claude/STATE.md` updated every session.
+- Small commits.
