@@ -21,7 +21,7 @@ const ART: Record<string, [string, ReactNode]> = {
   regular: [O, <><path d="M27 22h27l-4 41H31z" fill={P} /><path d="M29 36h23l-2 22H32z" fill={W} /><path d="M24 17h33v7H24z" fill={T} /><path d="M42 17l6-10" fill="none" /></>],
   perfect: [H, <path d="M40 13l8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3z" fill={M} />],
   captain: [M, <><path d="M22 24h36v40H22z" fill={T} /><path d="M18 17h44v8H18z" fill={P} /><path d="M22 38h36M22 51h36" /><path d="M28 28h7v7h-7zM45 28h7v7h-7zM28 41h7v7h-7zM45 41h7v7h-7zM28 54h7v7h-7z" fill={M} strokeWidth="2" /><path d="M45 54h7v10h-7z" fill={O} strokeWidth="2" /></>],
-  crew25: [S, <><path d="M18 45q4-18 24-14l6 3q-2-14 9-13 7 1 7 8l6 2-7 4q-1 18-20 19-16 0-25-9z" fill={P} /><path d="M27 42q9-7 20 0-8 8-20 0z" fill={L} strokeWidth="2" /><circle cx="57" cy="28" r="1.4" /><path d="M39 54v9M46 54v9" stroke={O} /></>],
+  crew25: [S, <><path d="M36 46L15 43q-6-7 2-12 0-9 9-9 4-8 11-4 8-4 11 4 9 1 8 10 7 5 1 11z" fill={P} /><path d="M36 46L23 41q0-7 5-9 4-6 9-2 6-4 9 3 5 3 4 9z" fill={M} strokeWidth="2" /><path d="M20 34l8 6M29 24l4 12M44 24l-4 12M53 33l-8 6" strokeWidth="2" fill="none" /><path d="M23 50q0-12 14-12 8 0 9-9 1-8 7-7 6 1 5 8l-2 14q-2 14-17 14-15 0-16-8z" fill={W} /><path d="M58 27l7 2-7 3z" fill={M} strokeWidth="2" /><path d="M56 32q4 4 1 9-4-1-3-7z" fill={O} strokeWidth="2" /><circle cx="53" cy="27" r="1.4" /><path d="M36 58v7M44 58v7" stroke={O} /></>],
   crew100: [O, <><path d="M20 40q-6-14 9-16 4-12 17-9 11 1 11 11 9 3 4 14z" fill={L} /><path d="M42 34L29 53h10l-5 15 18-22H42l6-12z" fill={M} /></>],
   crew250: [T, <><path d="M16 60V38h11V26h8V13h10v13h8v12h11v22z" fill={L} /><path d="M35 60V47h10v13" fill={M} /><path d="M37 21h6M32 33h16M21 45h5M54 45h5" stroke={M} /></>],
 };

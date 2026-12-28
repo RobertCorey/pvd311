@@ -246,7 +246,7 @@
 .storm-poster .storm-tag { font-family: inherit; font-weight: 600; font-size: 1.02rem; line-height: 1.35; text-wrap: balance; }
 
 /* The opening picture: its sky runs on behind the title. */
-.storm-crew { display: block; width: 100%; height: clamp(200px, 35dvh, 320px); margin-top: 2px; object-fit: cover; object-position: 52% 100%; }
+.storm-crew { display: block; width: 100%; height: auto; margin-top: 2px; object-fit: cover; }
 @media (min-width: 900px) { .storm-crew { height: auto; margin-top: -5%; } }
 @media (max-height: 680px) and (max-width: 899px) { .storm-crew { height: 19dvh; object-position: 52% 62%; } }
 
