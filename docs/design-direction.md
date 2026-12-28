@@ -11,7 +11,7 @@ Rob liked the storm event's art and asked for it across the app. All public scre
 - **Palette:** ink `#1C1838`, paper `#F4EAD3`, surface `#FFFAEE`, orange `#FF5B1F` (still the only action color, always with ink text), plus picture and tile colors teal `#25B3A0`, mustard `#F3B61F`, pink `#FF7F9C`, hot pink `#E8336D`, sky `#A9DDD6`, lilac `#8C7BD0`. Those six are never used for text or status.
 - **Frames:** a component takes its frame from `--frame`; the fill is painted by `border-image`, so `background-color` is transparent. A selected or disabled state must set `--frame`, not `background`, or its text can vanish.
 - **Headings** use "PVD Cut" (`app/public/fonts/pvd-cut-800-latin.woff2`), Bricolage Grotesque 800 with roughened outlines, under the same OFL license and renamed as that license asks.
-- **/admin** keeps plain boxes. It takes the colors only.
+- **/admin** keeps plain boxes. It takes the colors only. **/storm** prints its own frames (`app/src/storm/StormPrint.css`), so the skin leaves it alone.
 - **The bird is a male turkey, never a seagull** (Rob, 2026-12-28: a gull is more coastal Rhode Island).
 
 ## The idea in one line

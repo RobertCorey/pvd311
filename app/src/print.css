@@ -5,11 +5,11 @@
 :root body::before { background-image: var(--speck); background-size: 220px 220px; opacity: 1; mix-blend-mode: normal; }
 
 /* ── Lettering: cut headings; labels, buttons and body stay in the plain faces so they read at a glance ── */
-:root :is(h1, .home-hero h1, .track-h1, .wordmark, .week-head h1) { font-family: var(--font-cut); font-weight: 800; letter-spacing: -0.015em; }
-:root main :is(h2, .track-status-headline):where(:not(.admin *)) { font-family: var(--font-cut); letter-spacing: -0.01em; }
+:root :is(h1, .home-hero h1, .track-h1, .wordmark, .week-head h1):where(:not(.storm *)) { font-family: var(--font-cut); font-weight: 800; letter-spacing: -0.015em; }
+:root main :is(h2, .track-status-headline):where(:not(:is(.admin, .storm) *)) { font-family: var(--font-cut); letter-spacing: -0.01em; }
 
-/* ── Frames (not in /admin: it is a dense work screen and keeps the plain boxes) ── */
-:root :is(.card, .type-row, .facet-card, .cat-tile, .ticket, .btn, .chip, .quick-chip, .tabbar-inner, .street-pill, .street-preview, .home-week, .street-week-link, .street-row-btn, .week-row, .gate-card, .case-tile, .street-top-item, .street-type-pop, .street-msg):where(:not(.admin *)) {
+/* ── Frames (not in /admin, a dense work screen that keeps plain boxes, nor /storm, which prints its own in StormPrint.css) ── */
+:root :is(.card, .type-row, .facet-card, .cat-tile, .ticket, .btn, .chip, .quick-chip, .tabbar-inner, .street-pill, .street-preview, .home-week, .street-week-link, .street-row-btn, .week-row, .gate-card, .case-tile, .street-top-item, .street-type-pop, .street-msg):where(:not(:is(.admin, .storm) *)) {
   border-style: solid; border-color: transparent; border-radius: 0; box-shadow: none; background: none;
   border-image: var(--frame, var(--f-paper)) 14 fill / 14px / 3px stretch;
 }
@@ -24,7 +24,7 @@
 :root .chosen .chip { --frame: var(--f-mustard); background: none; border-color: transparent; }
 :root .quick-chip--last { --frame: var(--f-mustard); background: none; }
 :root .type-row--unsure { --frame: var(--f-none); }
-:root :is(.input, .textarea, .select, .type-search-input):where(:not(.admin *)) {
+:root :is(.input, .textarea, .select, .type-search-input):where(:not(:is(.admin, .storm) *)) {
   border-style: solid; border-color: transparent; border-radius: 0; background-color: transparent; box-shadow: none;
   border-image: var(--f-field) 14 fill / 14px / 3px stretch;
 }
@@ -38,8 +38,9 @@
   content: ''; position: absolute; z-index: -1; top: 0; left: 50%; width: 100vw; height: 154px; transform: translateX(-50%);
   background: var(--rule) bottom -1px center / 400px 10px repeat-x, url('/art/sky.svg') top center / 600px 150px repeat-x, var(--sky);
 }
+:root .app:has(.home-hero--front):has(.storm-banner)::before { height: 241px; }
 :root .home-hero--front { position: relative; }
-:root .home-hero--front h1 { font-size: 1.82rem; }
+:root .home-hero--front h1 { font-size: clamp(1.6rem, 7.3vw, 1.82rem); }
 
 /* Problem tiles: a printed picture over a paper label, like the cast cards in the film */
 :root .cat-tile { padding: 0; justify-content: flex-start; gap: 0; min-height: 0; overflow: visible; }
@@ -103,5 +104,6 @@
 
 /* The narrowest phones: the header wraps to two rows. */
 @media (max-width: 21em) { :root .app:has(.home-hero--front)::before { height: 206px; } }
+@media (max-width: 389px) { :root .home-bird { width: 62px; height: 47px; } } /* clear of the Spanish title at 360 */
 /* No room beside the title. */
 @media (max-width: 359px) { :root .home-bird { display: none; } }
