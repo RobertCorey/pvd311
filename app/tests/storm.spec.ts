@@ -115,6 +115,7 @@ test('a walk, signed out: one tap checks in at a corner, the ground between is d
   await tapIn(page, 0);
   await expect(page.locator('.storm-pts')).toHaveText('5 pts');
   await expect(page.locator('.storm-cheer')).toContainText('+5');
+  await expect(page.locator('.storm-cheer .storm-blown strong')).not.toBeEmpty(); // nothing broken, but something blew in
   await expect(page.locator('.storm-hud').getByRole('img', { name: 'Overtime: 1 of 3' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0); // once a day each
   await expect(page.locator('.storm-going strong')).toHaveText('Cole Ave & Faunce Dr'); // the next one is up
@@ -141,6 +142,7 @@ test('a walk, signed out: one tap checks in at a corner, the ground between is d
   await expect(page.locator('.storm-patches li', { hasText: 'Bad Sign' })).toContainText('Found. Waiting on the city.');
   await expect(page.locator('#gate-title')).toHaveText('Keep your points with FixMyPVD');
   await expect(page.locator('.storm-app')).toContainText("Potholes don't");
+  await expect(page.locator('.storm-shelf .storm-h')).toContainText('3 of 16');
 });
 
 test('one place is a full shift with its own patch; the next patches come with more, and nothing stops at them', async ({ page }) => {

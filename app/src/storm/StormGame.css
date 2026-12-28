@@ -323,3 +323,13 @@
 .storm-app > * { grid-column: 1 / -1; margin: 0; }
 .storm-app > img { grid-column: 1; grid-row: 1 / 3; border-radius: 14px; }
 .storm-app > img ~ h2, .storm-app > img ~ h2 + p { grid-column: 2; }
+.storm-blown { display: flex; align-items: center; gap: 10px; margin-top: 6px; text-align: left; }
+.storm-blown p { margin: 0; line-height: 1.25; }
+.storm-blown strong { display: block; font: 800 1.25rem/1.1 var(--font-display); }
+.storm-blown svg { flex: none; animation: storm-blow 0.9s var(--ease-out) both; }
+@keyframes storm-blow { from { transform: translate(-70vw, -40px) rotate(-540deg); } 75% { transform: translate(6px, 0) rotate(14deg); } }
+.storm-shelf ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.storm-shelf .is-out { place-content: center; min-height: 64px; border: 3px dashed var(--ink); border-radius: 12px; opacity: 0.45; }
+.storm-shelf .is-out b { font-size: 1.8rem; }
+@media (prefers-reduced-motion: reduce) { .storm-blown svg { animation: none; } }
+.storm-app a:not(.btn) { color: var(--ink); }
