@@ -205,6 +205,12 @@ export default {
       const store = createStore(env);
       try {
         if (action === 'approve') {
+          const rep = await store.fetchReport(id);
+          // The email shows the words as they were when it was sent; a later edit has to be read in /admin.
+          if (rep?.editedAt && rep.review?.requestedAt && rep.editedAt > rep.review.requestedAt) {
+            return htmlPage('Changed since this email', 'The reporter edited this report after the email was sent. Open it in /admin to read and approve it.', 409);
+          }
+          if (rep && rep.status !== 'awaiting_review' && rep.status !== 'pending') return htmlPage('Nothing to approve', `This report is already ${rep.status}.`, 409);
           await approve(store, id, 'email');
           return htmlPage('Approved', 'Approved — will submit on the next tick.');
         }
