@@ -101,6 +101,8 @@ export interface Report {
 
   /** AI intake (M6): the reporter-approved description is `description`; the original is kept if it changed; flags feed review gates */
   descriptionOriginal?: string | null;
+  /** The AI check said this is not a real report (hitl.ts); null when it didn't, or when it couldn't look. */
+  aiJunk?: 'spam' | 'abuse' | 'photo' | null;
   intakeFlags?: ('spam' | 'abuse' | 'personal_info' | 'not_311' | 'emergency' | 'photo')[] | null;
 
   /** Per-category answers from the PWA (e.g. { size: 'Medium (~28in)' }) */

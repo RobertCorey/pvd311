@@ -26,11 +26,11 @@ export interface Print {
   /** Problem only: the report category. */
   what?: string;
   dhash: string | null;
-  /** new: a check-in the server doesn't have yet · ok: it does · no: didn't count (`why`) · todo: a problem still to report · done: its report form was opened and sent. */
+  /** new: a check-in the server doesn't have yet · ok: it does · no: didn't count (`why`) · todo: a problem, on its way once it is in lib/draft's sentDrafts, otherwise still to send. */
   state: 'new' | 'ok' | 'no' | 'todo' | 'done';
   why?: string;
   /** Problem only: the last news about its report shown to the walker, so each is celebrated once. */
-  told?: 'way' | 'city';
+  told?: 'way' | 'city' | 'off';
   /** Goes up when a step is undone, so the undone copy in storage or in another tab doesn't win. */
   rev?: number;
 }

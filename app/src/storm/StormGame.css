@@ -64,9 +64,8 @@
 .storm-print { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; align-items: center; animation: storm-in 0.4s var(--ease-out); }
 .storm-photo { justify-self: center; position: relative; padding: 8px 8px 30px; background: #FFF9EA; border: 2px solid var(--ink); box-shadow: 0 4px 0 rgba(28, 24, 56, 0.2); rotate: -1.2deg; transition: transform 0.6s var(--ease-out) 0.3s, opacity 0.5s 0.4s; }
 .storm-photo img { display: block; width: clamp(104px, 34vw, 190px); height: clamp(112px, 20dvh, 220px); object-fit: cover; animation: storm-dev 1.3s ease-out; }
-.storm-print.is-done .storm-photo { transform: translateY(-46dvh) scale(0.2); opacity: 0; }
 .storm-ask { grid-column: 1 / -1; }
-.storm-ask, .storm-at { display: grid; gap: 8px; min-width: 0; }
+.storm-ask, .storm-at { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .storm-ask > *, .storm-at > * { margin: 0; }
 .storm-at .storm-x { justify-self: start; }
 .storm-need { display: grid; gap: 10px; padding: 16px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--surface); }
@@ -76,8 +75,6 @@
 .storm-going strong { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; line-height: 1.12; }
 .storm-print { position: relative; }
 /* What this place just earned, rising out of the photo toward its hole in the storm. */
-.storm-plus { position: absolute; left: 70px; top: 40px; z-index: 2; font: 800 2.6rem/1 var(--font-display); color: var(--ember); -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; pointer-events: none; animation: storm-plus 0.95s var(--ease-out) both; }
-@keyframes storm-plus { 0% { opacity: 0; transform: scale(0.5); } 25% { opacity: 1; transform: scale(1.15); } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-90px); } }
 .storm-place { font-family: var(--font-display); font-weight: 800; font-size: 1.12rem; line-height: 1.15; overflow-wrap: anywhere; }
 /* The native picker, worn as a link. */
 .storm-game :is(h2, .label):focus, .storm-game:focus { outline: none; }
@@ -86,7 +83,7 @@
 .storm-free { text-align: center; }
 .storm-game .storm-wires p { min-width: 0; }
 .storm-game .storm-wires a { display: flex; width: fit-content; min-height: 44px; align-items: center; white-space: normal; }
-.storm-what { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.storm-what { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .storm-what button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; line-height: 1.15; text-align: left; cursor: pointer; }
 .storm-what svg { flex: none; }
 @keyframes storm-in { from { opacity: 0; transform: translateY(26px); } }
@@ -102,6 +99,7 @@
 .storm-todo { padding: 14px; border: 2px solid var(--ember); border-radius: var(--radius-lg); background: var(--surface); }
 .storm-todo ul, .storm-new ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
 .storm-todo li { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
+.storm-todo li.is-off { display: block; }
 .storm-todo img { object-fit: cover; border: 2px solid var(--ink); border-radius: 8px; }
 .storm-todo span { font-size: 0.9rem; line-height: 1.35; }
 .storm-todo b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1.02rem; }

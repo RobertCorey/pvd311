@@ -48,7 +48,7 @@ function looksOff(report: ReportDoc): boolean {
 async function ensureModerated(store: Store, env: Env, report: ReportDoc): Promise<string[]> {
   if (report.moderatedAt) return report.intakeFlags ?? [];
   const client: string[] = [...(report.intakeFlags ?? [])];
-  let merged: string[];
+  let merged: string[], junk: ReportDoc['aiJunk'] = null;
   // The photo is read here, not at intake: until 2026-12-28 nothing looked at it, so an unrelated picture with no text
   // went straight to the city. One that can't be loaded or read goes to a person rather than unseen to the city.
   let photo: ModerationPhoto | null = null;
@@ -66,11 +66,12 @@ async function ensureModerated(store: Store, env: Env, report: ReportDoc): Promi
       return moderate(env, input, store);
     });
     merged = [...new Set([...client, ...m.flags])];
+    junk = (['photo', 'spam', 'abuse'] as const).find((f) => m.flags.includes(f)) ?? null; // its own word, never the fail-safe below
   } catch (e) {
     console.error('[hitl] moderation failed; forcing review:', e);
     merged = [...new Set([...client, 'spam'])]; // conservative: unknown → reviewed, not auto-filed
   }
-  await store.patchReport(report.id, { intakeFlags: merged.length ? (merged as ReportDoc['intakeFlags']) : null, moderatedAt: new Date().toISOString() }).catch(() => {});
+  await store.patchReport(report.id, { intakeFlags: merged.length ? (merged as ReportDoc['intakeFlags']) : null, aiJunk: junk, moderatedAt: new Date().toISOString() }).catch(() => {});
   report.intakeFlags = merged.length ? (merged as ReportDoc['intakeFlags']) : null;
   return merged;
 }

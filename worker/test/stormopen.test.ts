@@ -9,16 +9,18 @@ const env = { RESEND_API_KEY: 'k', APP_BASE_URL: 'https://fixmypvd.org', ADMIN_E
 const OPEN = Date.parse(STORM_START), HOUR = 3_600_000;
 
 function mem() {
-  const list = new Map<string, StormNotify>(), meta = new Map<string, Record<string, unknown>>();
+  const list = new Map<string, StormNotify>(), saved: (StormNotify & { sentAt?: string })[] = [], meta = new Map<string, Record<string, unknown>>();
   const store = {
     getMeta: async (id: string) => meta.get(id) ?? null,
     setMeta: async (id: string, d: Record<string, unknown>) => { meta.set(id, { ...meta.get(id), ...d }); },
     putStormNotify: async (id: string, w: StormNotify) => { list.set(id, w); },
     listStormNotify: async (n: number) => [...list].slice(0, n).map(([id, w]) => ({ ...w, id })),
+    getStormNotify: async (id: string) => list.get(id) ?? null,
+    keepStormNotify: async (_id: string, w: StormNotify) => { saved.push(w); },
     dropStormNotify: async (id: string) => { list.delete(id); },
     addEvent: async () => {},
   } as unknown as Store;
-  return { store, list };
+  return { store, list, saved };
 }
 const mail = vi.fn();
 const sentTo = () => mail.mock.calls.map((c) => (JSON.parse(c[1].body) as { to: string[] }).to[0]);
@@ -51,13 +53,21 @@ describe('told when the storm event opens', () => {
     expect((await ask(store, { email: 'late@example.com' }, '203.0.113.8')).body).toEqual({ ok: true, open: true });
     expect(list.size).toBe(12);
   });
-  it('sends each address one email at 7 AM and forgets it', async () => {
-    const { store, list } = mem();
+  it('sends each address one email at 7 AM, and forgets the ones who were told it would', async () => {
+    const { store, list, saved } = mem();
     await ask(store, { email: 'a@example.com' }); await ask(store, { email: 'b@example.com', lang: 'es' });
     await sendStormOpen(env, store, OPEN); await sendStormOpen(env, store, OPEN + 60_000);
     expect(sentTo().sort()).toEqual(['a@example.com', 'b@example.com']);
     expect(new Set(mail.mock.calls.map((c) => c[1].headers['idempotency-key'])).size).toBe(2);
-    expect(list.size).toBe(0);
+    expect(list.size).toBe(0); expect(saved).toEqual([]);
+  });
+  it('keeps the address of someone who signed up on the newer page, but never of someone promised otherwise', async () => {
+    const { store, list, saved } = mem();
+    await ask(store, { email: 'new@example.com', keep: true }); await ask(store, { email: 'new@example.com', keep: true });
+    await ask(store, { email: 'old@example.com' }); await ask(store, { email: 'old@example.com', keep: true });
+    await sendStormOpen(env, store, OPEN);
+    expect(sentTo().sort()).toEqual(['new@example.com', 'old@example.com']); expect(list.size).toBe(0);
+    expect(saved).toEqual([expect.objectContaining({ email: 'new@example.com', sentAt: expect.any(String) })]);
   });
   it('tries again after a failure, drops an address that can never work, gives up at night', async () => {
     const { store, list } = mem();

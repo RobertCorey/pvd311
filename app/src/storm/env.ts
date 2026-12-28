@@ -10,7 +10,7 @@ import { STORM_START } from '@shared/storm';
 import type { StormCheck, StormReport } from '@shared/stormPoints';
 import type { Print } from './roll';
 
-export type StormReportItem = StormReport & { id: string; category: string; clientId?: string | null };
+export type StormReportItem = StormReport & { id: string; category: string; address?: string; clientId?: string | null };
 
 /** Tell the server about check-ins, as many as are waiting; the answer is the account's whole list. */
 async function checkIn(ps: readonly Print[]): Promise<StormCheck[]> {
@@ -40,11 +40,11 @@ async function crew(): Promise<CrewCount> {
     return (await r.json()) as CrewCount;
   } finally { t.done(); }
 }
-/** One email when the event opens (POST /api/storm/notify). */
+/** One email when the event opens (POST /api/storm/notify). `keep`: this page no longer says the address gets deleted. */
 async function notify(email: string, lang: string): Promise<void> {
   const t = withTimeout(15_000);
   try {
-    const r = await apiFetch('/api/storm/notify', { method: 'POST', body: JSON.stringify({ email, lang }), signal: t.signal, headers: { 'content-type': 'application/json' } });
+    const r = await apiFetch('/api/storm/notify', { method: 'POST', body: JSON.stringify({ email, lang, keep: true }), signal: t.signal, headers: { 'content-type': 'application/json' } });
     if (!r.ok) throw await parseError(r);
   } finally { t.done(); }
 }
@@ -88,8 +88,8 @@ async function address(p: Print): Promise<string> {
 const nearby = async (p: Print): Promise<NearbyItem[]> => (await getNearby(p.lat, p.lng, p.what, 40)).items;
 /** Send a problem as it stands on the card they just approved: into this phone's outbox, which sends it once they are
  *  signed in and online. The print's id is the report's idempotency key. */
-async function send(p: Print, photo: Blob, address: string): Promise<void> {
-  await outbox.add({ category: p.what!, description: '', address, lat: p.lat, lng: p.lng, extra: null, photo: new File([photo], 'photo.jpg', { type: 'image/jpeg' }) }, p.id);
+async function send(p: Print, photo: Blob, address: string, words = ''): Promise<void> {
+  await outbox.add({ category: p.what!, description: words, address, lat: p.lat, lng: p.lng, extra: null, photo: new File([photo], 'photo.jpg', { type: 'image/jpeg' }) }, p.id);
   sentDrafts.add(p.id);
 }
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the

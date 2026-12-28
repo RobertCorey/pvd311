@@ -66,7 +66,8 @@ export interface UserDoc {
   push?: PushSub[];                        // web push subscriptions (POST/DELETE /api/me/push; pushAll drops the ones the push service says are gone)
   trusted?: boolean;                       // admin override for the per-account trust ramp
 }
-export interface StormNotify { email: string; lang: 'en' | 'es'; at: string }
+/** `keep`: they signed up after the page stopped saying the address gets deleted (2026-12-28). Without it, it is. */
+export interface StormNotify { email: string; lang: 'en' | 'es'; at: string; keep?: boolean }
 
 export type PortalDraft = NonNullable<Report['portalDraft']>;
 
@@ -93,7 +94,10 @@ export interface Store {
   /** Addresses waiting for the storm event's one opening email (stormopen.ts). collection 'stormNotify' */
   putStormNotify(id: string, who: StormNotify): Promise<void>;
   listStormNotify(limit: number): Promise<(StormNotify & { id: string })[]>;
+  getStormNotify(id: string): Promise<StormNotify | null>;
   dropStormNotify(id: string): Promise<void>;
+  /** The addresses we may keep, once their email is out (`sentAt`) or it is too late to send. collection 'stormKept': apart, so the minute cron never reads them again. */
+  keepStormNotify(id: string, who: StormNotify & { sentAt?: string }): Promise<void>;
   findReportsByLat(min: number, max: number, limit: number): Promise<ReportDoc[]>; // any status and age, between two latitudes (GET /api/nearby)
   /** Photos live in Firestore (photos/{id}) while the project is on Spark — no server-side bucket writes without billing. */
   putPhoto(id: string, bytes: Uint8Array, contentType: string): Promise<void>;
