@@ -332,7 +332,8 @@ test('signed in: a check-in goes up by itself; offline ones wait and go together
   await page.clock.fastForward(61_000);
   await expect.poll(async () => (await saved(page)).map((p) => p.state)).toEqual(['ok', 'ok', 'ok']);
   await page.getByRole('button', { name: "I'm done" }).click();
-  await expect(page.locator('.storm-score')).toContainText('35 points');
+  await expect(page.locator('.storm-score')).toContainText('15 points');
+  await expect(page.locator('.gate')).toHaveCount(0);
 });
 
 test('a problem opened in the form and not sent waits on the list, for no points, and can be taken off and put back', async ({ page }) => {
