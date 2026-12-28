@@ -872,6 +872,23 @@ export function createStore(env: Env): Store {
       throw new Error('firestore commit: storm day counter contended');
     },
 
+    async bumpStormCrew(day, person, n) {
+      await commit(env, [{
+        update: { name: docName(env, 'meta/stormCrew'), fields: {} }, updateMask: { fieldPaths: [] },
+        updateTransforms: [{ fieldPath: `days.d${day.replaceAll('-', '')}.${person}`, increment: { integerValue: String(n) } }],
+      }]);
+    },
+
+    async countSubmittedSince(iso) {
+      return runCount(env, {
+        from: [{ collectionId: 'reports' }],
+        where: andFilter(
+          fieldFilter('status', 'EQUAL', { stringValue: 'submitted' }),
+          fieldFilter('statusUpdatedAt', 'GREATER_THAN_OR_EQUAL', { timestampValue: iso }),
+        ),
+      });
+    },
+
     async findReportsByOwner(uid, limit): Promise<ReportDoc[]> {
       // Single equality filter → no composite index; sorted here.
       const docs = await runQuery(env, {
