@@ -22,7 +22,9 @@ import Notify from './Notify';
 import type { CityJson, Corner, Find } from './map';
 import Patches, { PatchArt, usePatchText } from './Patches';
 import { PATCHES, earned, nextCrew, nextPatch, soFar, type Patch, type Tally } from './patchList';
+import { junkOf, type Junk } from './junk';
 import Quiet from './Quiet';
+import Shelf, { JunkArt } from './Shelf';
 import SendCard from './SendCard';
 import { streets } from './streets';
 import { useAwake } from './useAwake';
@@ -51,8 +53,8 @@ type Spot = Corner & { hood: string; w: number };
 /** The chosen walk as kept on the phone. Never sent anywhere. */
 interface Walk { route: Route; start: LatLng; day: string }
 interface Saved { walk: Walk | null; /** When the walk was chosen: with two tabs open, the later one stands. */ at?: number; prints: Print[]; /** How much of the neighborhood's stamp was already shown. */ shown?: { hood: string; n: number }; /** Patches already shown. */ patches?: string[] }
-/** `words`: a sentence, not a score. `find`: a problem they found, with its photo. */
-interface Cheer { big: string; small: string; won?: boolean; words?: boolean; find?: { thumb: string; plus: boolean } }
+/** `words`: a sentence, not a score. `find`: a problem they found, with its photo. `junk`: what turned up at a check-in. */
+interface Cheer { big: string; small: string; won?: boolean; words?: boolean; find?: { thumb: string; plus: boolean }; junk?: Junk }
 type View = 'home' | 'walk' | 'pick' | 'shot';
 
 /** Close enough to a corner to check in at it. */
@@ -233,7 +235,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const todays = useMemo(() => prints.reduce<Print[]>((o, p) => (p.day !== today || p.state === 'no' || o.some((x) => metres(x, p) < 45) ? o : [...o, p]), []).length, [prints, today]);
   /** What the last tap or photo did, over the map for a moment. */
   const [cheer, setCheer] = useState<Cheer | null>(null);
-  useEffect(() => { if (!cheer) return; const id = setTimeout(() => setCheer(null), cheer.won ? 4200 : 2600); return () => clearTimeout(id); }, [cheer]);
+  useEffect(() => { if (!cheer) return; const id = setTimeout(() => setCheer(null), cheer.won ? 4200 : cheer.junk ? 3600 : 2600); return () => clearTimeout(id); }, [cheer]);
   const newsTitle = (n: number, city: boolean) => (city && !adding ? t('storm.news.late') : n === 1 ? t(city ? 'storm.news.city' : 'storm.news.way') : t(city ? 'storm.news.cityMany' : 'storm.news.wayMany', { n: num(n) }));
   // News of a report since last time: it left this phone, or the city has it. Said once each, with the map going there.
   const [news, setNews] = useState<{ ps: Print[]; city: boolean } | null>(null);
@@ -363,16 +365,18 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       setCheer({ big: t(`storm.find.${what}`), small: up ? `${t('storm.cheer.rank')}: ${t(up.id)}` : placeName({ place: p.place, near: p.near }), won: true, find: { thumb: p.thumb, plus: more > 0 } }); setSending({ p });
     }, 950);
   };
+  /** Everything picked up so far: the server's check-ins first, then this phone's. */
+  const ins = [...checks, ...prints.filter((p) => p.kind === 'checkin' && p.state !== 'no')], junk = junkOf(ins);
   /** One tap at a corner: no photo, nothing to answer. */
   const checkIn = (s: Spot) => {
     const p: Print = { id: crypto.randomUUID(), thumb: '', day: today, t: env.now(), lat: s.lat, lng: s.lng, corner: s.id, place: s.n, hood: s.hood, kind: 'checkin', dhash: null, state: 'new' };
     track('storm_find', { category: 'checkin', meta: 'spot' });
-    const more = adds(p), up = rankUp(more);
+    const more = adds(p), up = rankUp(more), got = junkOf([...ins, p])[junk.length];
     setSaved((x) => ({ ...x, prints: [...x.prints, p] }));
     setTarget(null); setMsg(null);
     stage.current?.map?.burst(p.id);
     buzz(18);
-    setCheer(up ? { big: t(up.id), small: t('storm.cheer.rank'), won: true } : { big: `+${num(more)}`, small: s.n });
+    setCheer({ big: `+${num(more)}`, small: up ? `${t('storm.cheer.rank')}: ${t(up.id)}` : s.n, won: !!up, junk: got });
   };
   const [gone, setGone] = useState<Print | null>(null); // the to-do just removed: one step back
   const report = async (p: Print) => {
@@ -643,7 +647,8 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
         {tap && playable && !finds.length && !cheer && !arrived && <p className="storm-taphint">{t('storm.roam.tap')}</p>}
         {cheer && view === 'walk' && (cheer.find
           ? <div className="storm-found" role="status"><i aria-hidden="true" /><div className="storm-found-photo"><img src={cheer.find.thumb} alt="" />{cheer.find.plus && <b>+10</b>}</div><strong>{cheer.big}</strong><span>{cheer.small}</span></div>
-          : <div className={`storm-cheer${cheer.won ? ' is-won' : ''}${cheer.words ? ' is-words' : ''}`} role="status"><b>{cheer.big}</b><span>{cheer.small}</span></div>)}
+          : <div className={`storm-cheer${cheer.won ? ' is-won' : ''}${cheer.words ? ' is-words' : ''}`} role="status"><b>{cheer.big}</b><span>{cheer.small}</span>
+              {cheer.junk && <div className="storm-blown"><JunkArt id={cheer.junk} size={92} /><p><strong>{t(`storm.junk.${cheer.junk}`)}</strong>{t(`storm.junk.${cheer.junk}.say`)}</p></div>}</div>)}
       </StormStage>
 
       {film && <Film src={env.base + FILM.src} poster={env.base + FILM.poster} onDone={() => setFilm(false)} />}
@@ -785,6 +790,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
 
         {view === 'home' && (
           <>
+            {junk.length > 0 && <Shelf have={junk} />}
             <Patches tally={got} over={phase === 'after'} />
             {home && <Quiet><Suspense fallback={null}><PostcardView home={home} places={places} sent={cityHas} /></Suspense></Quiet>}
             {(home || days.size > 0) && <Quiet><Suspense fallback={null}><Passport home={from === null ? home : null /* already on this screen, printing */} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>}
