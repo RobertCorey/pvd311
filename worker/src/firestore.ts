@@ -585,6 +585,13 @@ export function createStore(env: Env): Store {
     async putStormNotify(id, who): Promise<void> {
       await patchDoc(env, `stormNotify/${id}`, { ...who });
     },
+    async getStormNotify(id) {
+      const doc = await getDoc(env, `stormNotify/${id}`);
+      return doc ? (decodeFields(doc.fields ?? {}) as unknown as StormNotify) : null;
+    },
+    async keepStormNotify(id, who): Promise<void> {
+      await patchDoc(env, `stormKept/${id}`, { ...who });
+    },
     async listStormNotify(limit) {
       const docs = await runQuery(env, { from: [{ collectionId: 'stormNotify' }], limit });
       return docs.map((d) => ({ ...(decodeFields(d.fields ?? {}) as unknown as StormNotify), id: d.name.split('/').pop() as string }));

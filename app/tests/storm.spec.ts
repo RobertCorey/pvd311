@@ -48,7 +48,7 @@ test('before it opens: locked, one email address to be told, and it opens by its
   await page.getByLabel('Email me when it opens').fill('sal@example.com');
   await page.keyboard.press('Enter');
   await expect(lock.getByRole('status')).toContainText('sal@example.com');
-  expect(asked).toEqual([{ email: 'sal@example.com', lang: 'en' }]);
+  expect(asked).toEqual([{ email: 'sal@example.com', lang: 'en', keep: true }]);
   await page.clock.fastForward('21:00');
   await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
   await expect(lock).toHaveCount(0);

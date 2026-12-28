@@ -43,13 +43,11 @@ export default function Notify() {
       ) : (
         <form onSubmit={(e) => { void send(e); }} noValidate>
           <label htmlFor="storm-email">{t('storm.notify.label')}</label>
-          <div><input id="storm-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!error} aria-describedby={error ? 'storm-email-e storm-email-d' : 'storm-email-d'} />
+          <div><input id="storm-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} aria-invalid={!!error} aria-describedby={error ? 'storm-email-e' : undefined} />
             <button type="submit" className="btn btn-primary" disabled={busy}>{t(busy ? 'storm.notify.busy' : 'storm.notify.go')}</button></div>
           {error && <p id="storm-email-e" className="storm-lock-e" role="alert">{t(error)}</p>}
-          <p id="storm-email-d" className="storm-small">{t('storm.notify.small')}</p>
         </form>
       )}
-      <p>{t('storm.lock.body')}</p>
     </section>
   );
 }

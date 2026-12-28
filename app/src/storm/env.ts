@@ -40,11 +40,11 @@ async function crew(): Promise<CrewCount> {
     return (await r.json()) as CrewCount;
   } finally { t.done(); }
 }
-/** One email when the event opens (POST /api/storm/notify). */
+/** One email when the event opens (POST /api/storm/notify). `keep`: this page no longer says the address gets deleted. */
 async function notify(email: string, lang: string): Promise<void> {
   const t = withTimeout(15_000);
   try {
-    const r = await apiFetch('/api/storm/notify', { method: 'POST', body: JSON.stringify({ email, lang }), signal: t.signal, headers: { 'content-type': 'application/json' } });
+    const r = await apiFetch('/api/storm/notify', { method: 'POST', body: JSON.stringify({ email, lang, keep: true }), signal: t.signal, headers: { 'content-type': 'application/json' } });
     if (!r.ok) throw await parseError(r);
   } finally { t.done(); }
 }
