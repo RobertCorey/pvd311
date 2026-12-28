@@ -18,7 +18,7 @@ const item = (n: number, status: string, createdAt = '2026-12-29T17:00:00Z', cat
 test('the home banner shows only during the walk and opens /storm; a kind opens the report form', async ({ page }) => {
   await open(page, '/', DURING);
   await page.locator('.storm-banner').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('The After-Storm Walk');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Providence Storm Cleanup Crew');
   await page.locator('.storm-part summary', { hasText: 'What to look for' }).click();
   await expect(page.locator('.storm-row')).toHaveCount(6);
   await page.locator('.storm-row[data-category="storm_drain"]').click();
@@ -31,11 +31,11 @@ test('no banner before or after; the page says when it starts and thanks people 
   await expect(page.locator('.cat-tile').first()).toBeVisible();
   await expect(page.locator('.storm-banner')).toHaveCount(0);
   await page.goto('/storm');
-  await expect(page.locator('.storm-note')).toContainText('Starts Tuesday at 7 AM');
+  await expect(page.locator('.storm-note').first()).toContainText('Starts Tuesday at 7 AM');
   await expect(page.locator('a.storm-row')).toHaveCount(0);
   await page.clock.setFixedTime(new Date('2027-01-04T08:00:00-05:00'));
   await page.goto('/storm');
-  await expect(page.locator('.storm-lede')).toContainText('The walk is over');
+  await expect(page.locator('.storm-lede')).toContainText('The crew is off the clock');
   await expect(page.locator('.storm-list')).toHaveCount(0);
 });
 
@@ -68,8 +68,9 @@ async function snap(page: Page, i: number, pic: Awaited<ReturnType<typeof pictur
 
 test('a walk, signed out: the phone says where, nobody is asked; clear drains and a broken sign add up', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await expect(box(page)).toBeVisible();
+  await expect(page.locator('.storm-crew')).toBeVisible(); // the crew's poster first, the map once they start
   await walk(page);
+  await expect(box(page)).toBeVisible();
   await expect(page.locator('.storm-going')).toContainText("You're here");
   const closest = await page.locator('.storm-going strong').innerText(), pics = await pictures(page, 3);
   await snap(page, 0, pics[0]);
@@ -96,17 +97,17 @@ test('a walk, signed out: the phone says where, nobody is asked; clear drains an
   await expect(page.locator('#gate-title')).toHaveText('Keep your points');
 });
 
-test('five places reach the goal of the day, and the walk ends on the scoreboard', async ({ page }) => {
+test('five places finish the shift of the day, and the walk ends on the scoreboard', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await expect(page.locator('.storm-mission')).toContainText("Today's goal: check 5 places");
+  await expect(page.locator('.storm-mission')).toContainText("Today's shift: check 5 places");
   await walk(page);
   for (const [i, pic] of (await pictures(page, 5)).entries()) { await snap(page, i, pic); await page.locator('.storm-clear').click(); await expect(camera(page)).toBeAttached(); }
-  await expect(page.locator('.storm-cheer')).toContainText('Goal reached!');
+  await expect(page.locator('.storm-cheer')).toContainText('Shift done!');
   await expect(page.locator('.storm-pts')).toHaveText('50 pts');
   await expect(camera(page)).toBeAttached(); // nothing stops at the goal
   await page.getByRole('button', { name: "I'm done" }).click();
-  await expect(page.locator('.storm-score')).toContainText('Goal reached!');
-  await expect(page.locator('.storm-score')).toContainText('Gutter Scout');
+  await expect(page.locator('.storm-score')).toContainText('Shift done!');
+  await expect(page.locator('.storm-score')).toContainText('Puddle Inspector');
   await expect(page.getByRole('button', { name: 'Keep walking' })).toBeVisible();
 });
 
