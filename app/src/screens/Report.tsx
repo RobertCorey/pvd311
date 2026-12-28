@@ -658,7 +658,7 @@ export default function Report() {
 
       {/* Photo */}
       <section className="section">
-        <h1 className="compose-title">{photoRequired ? t('report.photo.titleRequired') : t('report.photo.titleOptional')}</h1>
+        <h1 className="compose-title">{photo ? t('report.photo.titleDone') : photoRequired ? t('report.photo.titleRequired') : t('report.photo.titleOptional')}</h1>
         <p className="hint">{photoRequired ? t('report.photo.hintRequired') : t('report.photo.hintOptional')}</p>
         <input ref={cameraRef} id="photo" type="file" accept="image/*" capture="environment" style={{ display: 'none' }} onChange={(e) => onPhoto(e.target.files?.[0] ?? null)} />
         <input ref={libraryRef} id="photoLibrary" type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => onPhoto(e.target.files?.[0] ?? null)} />

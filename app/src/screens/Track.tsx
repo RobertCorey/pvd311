@@ -230,10 +230,10 @@ export default function Track() {
 
   return (
     <section className="track section">
-      {justSubmitted && view.status !== 'rejected' && <ConfirmHeader trackUrl={trackUrl} />}
       {justSubmitted && !cancelled && !notFiled && inStorm(view.createdAt) && (
         <Link to="/storm" className="card track-storm" onClick={() => track('storm_card')}>{t('storm.track')}<span aria-hidden="true">›</span></Link>
       )}
+      {justSubmitted && view.status !== 'rejected' && <ConfirmHeader trackUrl={trackUrl} />}
 
       <div className={`track-status ticket track-status--${tone}`} aria-live="polite">
         <div className="ticket-head">

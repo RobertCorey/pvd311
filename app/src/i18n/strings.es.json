@@ -1812,5 +1812,6 @@
   "storm.send.edit": "Cambiar o añadir algo",
   "storm.send.later": "Ahora no",
   "storm.gate.send.title": "Guardado. Entra y sale solo.",
-  "storm.gate.send.why": "La ciudad necesita una persona real detrás de cada reporte. Con una vez basta: los siguientes salen solos."
+  "storm.gate.send.why": "La ciudad necesita una persona real detrás de cada reporte. Con una vez basta: los siguientes salen solos.",
+  "report.photo.titleDone": "Tu foto"
 }

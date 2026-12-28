@@ -1746,5 +1746,6 @@
   "storm.send.edit": "Change or add something",
   "storm.send.later": "Not now",
   "storm.gate.send.title": "Saved. Now sign in and it goes.",
-  "storm.gate.send.why": "The city needs a real person behind every report. Once is enough: the next ones go out by themselves."
+  "storm.gate.send.why": "The city needs a real person behind every report. Once is enough: the next ones go out by themselves.",
+  "report.photo.titleDone": "Your photo"
 }
