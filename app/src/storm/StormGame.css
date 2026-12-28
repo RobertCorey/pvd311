@@ -18,6 +18,16 @@
 .storm-game.is-home .storm-poster { opacity: 1; }
 .storm-poster h1 { margin: 0; color: inherit; font-size: clamp(2rem, 10.4vw, 3rem); font-weight: 800; line-height: 0.92; letter-spacing: -0.04em; max-width: 7.5em; text-shadow: 0 0 14px #16213A, 0 0 5px #16213A; }
 .storm-poster p { margin: 8px 0 0; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: #F7F1E6; text-shadow: 0 0 8px #16213A, 0 0 3px #16213A; }
+/* "What cheer?", and two of the answers: speech bubbles over the map until the first find. */
+.storm-cheers b, .storm-cheer { position: relative; margin: 0; padding: 8px 14px; border-radius: 16px; background: #F7F1E6; color: var(--ink); font-family: var(--font-display); font-weight: 800; line-height: 1.15; }
+.storm-cheers { pointer-events: none; }
+.storm-cheers b { position: absolute; font-size: 1.05rem; }
+.storm-cheers b:first-child { left: 16px; bottom: 25%; background: var(--ember); font-size: 1.3rem; }
+.storm-cheers b:nth-child(2) { right: 18px; bottom: 42%; }
+.storm-cheers b:nth-child(3) { right: 34px; bottom: 11%; }
+.storm-cheers b::after, .storm-cheer::after { content: ''; position: absolute; left: 22px; top: calc(100% - 1px); border: solid transparent; border-width: 12px 14px 0 0; border-top-color: #F7F1E6; }
+.storm-cheers b:first-child::after, .storm-cheer::after { border-top-color: var(--ember); }
+.storm-game .storm-cheer { justify-self: start; margin-bottom: 8px; background: var(--ember); color: var(--ink); font-size: 1.1rem; letter-spacing: 0; text-transform: none; }
 /* The storm has lifted: ink on a pale map. */
 .storm-game.is-over .storm-poster { color: var(--ink); }
 .storm-game.is-over .storm-poster h1, .storm-game.is-over .storm-poster p { text-shadow: 0 0 8px #F7F1E6, 0 0 3px #F7F1E6, 0 0 14px #F7F1E6; }

@@ -18,7 +18,7 @@ const item = (n: number, status: string, createdAt = '2026-12-29T17:00:00Z', cat
 test('the home banner shows only during the walk and opens /storm; a kind opens the report form', async ({ page }) => {
   await open(page, '/', DURING);
   await page.locator('.storm-banner').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('The After-Storm Walk');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What Cheer, Providence?');
   await page.locator('.storm-part summary', { hasText: 'What to look for' }).click();
   await expect(page.locator('.storm-row')).toHaveCount(6);
   await page.locator('.storm-row[data-category="storm_drain"]').click();

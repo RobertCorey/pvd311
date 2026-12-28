@@ -562,6 +562,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
           <h1>{t('storm.title')}</h1>
           <p>{t('storm.dates')}</p>
         </header>
+        {view === 'home' && phase !== 'after' && !finds.length && (
+          <div className="storm-cheers" aria-hidden="true"><b>{t('storm.cheer.ask')}</b><b>{t('storm.cheer.bad')}</b><b>{t('storm.cheer.good')}</b></div>
+        )}
         {tap && <p className="storm-taphint">{t(view === 'pick' ? 'storm.pick.tap' : view === 'roam' ? 'storm.roam.tap' : 'storm.roll.tap')}</p>}
       </StormStage>
 
@@ -721,7 +724,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                     </>
                   ) : !asking ? (
                     <>
-                      <p className="label" tabIndex={-1}>{t('storm.roll.what')}</p>
+                      {place && !place.guessed
+                        ? <p className="label storm-cheer" tabIndex={-1}>{t('storm.cheer.corner', { place: place.name })}<span className="storm-vh"> {t('storm.roll.what')}</span></p>
+                        : <p className="label" tabIndex={-1}>{t('storm.roll.what')}</p>}
                       <p className="storm-msg" role="status">{msg ?? (again && !developing ? t(`storm.why.${again}`) : null)}</p>
                       <div className="storm-two">
                         <button type="button" className="btn storm-clear" aria-disabled={!place || (!!again && !developing)} disabled={developing} onClick={() => { if (place) commit('clear'); else setMsg(t('storm.roll.first')); }}>{t('storm.roll.clear')}<small aria-hidden="true">+10</small><span className="storm-vh">{t('storm.roll.ten')}</span></button>
