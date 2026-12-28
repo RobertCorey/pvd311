@@ -1,6 +1,6 @@
 /**
- * The walker's photos (/storm): what one photo taken in the game turns into. It is shrunk, and kept in IndexedDB only until
- * it is dealt with; the list of finished prints (no photo, a 96 px thumbnail) is in localStorage.
+ * What a walker did (/storm): corners checked in at, and problems photographed. A problem's photo is shrunk, and kept in
+ * IndexedDB only until it is dealt with; the list itself (no photo, a 96 px thumbnail) is in localStorage.
  */
 import { compressImage } from '../lib/geo';
 import { idbTx, type StoreSpec } from '../lib/idb';
@@ -8,9 +8,11 @@ import { SPOT_METERS, samePhoto } from '@shared/stormPoints';
 
 export interface Print {
   id: string;
+  /** Problem only; empty for a check-in. */
   thumb: string;
-  /** New York day the photo was taken. */
+  /** New York day it happened, and when. */
   day: string;
+  t?: number;
   lat: number;
   lng: number;
   corner: string | null;
@@ -18,21 +20,19 @@ export interface Print {
   place: string;
   near?: boolean;
   hood: string | null;
-  /** Where the phone was, when `lat`/`lng` is the corner: what the city needs if it turns out to be a problem. */
-  raw?: { lat: number; lng: number };
-  kind: 'clear' | 'problem';
+  kind: 'checkin' | 'problem';
+  /** Check-in only: the shortest walk from the one before (trail.ts), empty when there is none. Never sent. */
+  way?: [number, number][];
   /** Problem only: the report category. */
   what?: string;
   dhash: string | null;
-  /** new: photo not checked yet · ok: scored · no: didn't count (`why`) · todo: a problem still to report · done: its report form was opened and sent. */
+  /** new: a check-in the server doesn't have yet · ok: it does · no: didn't count (`why`) · todo: a problem still to report · done: its report form was opened and sent. */
   state: 'new' | 'ok' | 'no' | 'todo' | 'done';
   why?: string;
   /** Problem only: the last news about its report shown to the walker, so each is celebrated once. */
   told?: 'way' | 'city';
   /** Goes up when a step is undone, so the undone copy in storage or in another tab doesn't win. */
   rev?: number;
-  /** The server's own time for the check: how its list and ours are matched. */
-  at?: string;
 }
 export interface Shot { id: string; photo: Blob; thumb: string; gps: { lat: number; lng: number }; dhash: string | null }
 

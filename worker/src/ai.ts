@@ -1,5 +1,5 @@
 /**
- * The small AI checks (moderation.ts, cityask.ts, storm.ts): one request shape, one strict reader.
+ * The small AI checks (moderation.ts, cityask.ts): one request shape, one strict reader.
  * claude-opus-5-6 rejects a forced tool_choice (400), so the JSON comes from output_config.format instead.
  */
 import type Anthropic from '@anthropic-ai/sdk';
@@ -8,9 +8,9 @@ export const AI_MODEL = 'claude-opus-5-6';
 
 /** Everything but the prompt. Thinking is always on and counts toward max_tokens, so the limit leaves room for it.
  *  `fallbacks`: a safety refusal is answered by another model in the same call. */
-export const aiJson = (schema: Record<string, unknown>, model: string = AI_MODEL) => ({
-  model, max_tokens: 16_000,
-  ...(model.startsWith('claude-haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }), // Haiku has none
+export const aiJson = (schema: Record<string, unknown>) => ({
+  model: AI_MODEL, max_tokens: 16_000,
+  betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const,
   output_config: { effort: 'low', format: { type: 'json_schema', schema } },
 } satisfies Partial<Anthropic.Beta.MessageCreateParamsNonStreaming>);
 

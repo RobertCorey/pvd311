@@ -9,7 +9,8 @@
  */
 import { TERMINAL_PORTAL_STATUS } from './contracts.js';
 import type { Report, ReportStatus } from '../../shared/types.js';
-import type { Store, AuthStore, Env, ReportDoc, PortalDraft, StoredCheck, StormNotify, UserDoc } from './contracts.js';
+import type { StormCheck } from '../../shared/stormPoints.js';
+import type { Store, AuthStore, Env, ReportDoc, PortalDraft, StormNotify, UserDoc } from './contracts.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailRecord } from './emaillog.js';
 
@@ -869,31 +870,13 @@ export function createStore(env: Env): Store {
     // ── The After-Storm Walk (storm.ts) ──
     async getStormWalk(uid) {
       const doc = await getDoc(env, `stormWalks/${uid}`);
-      return { checks: doc ? ((decodeFields(doc.fields ?? {}).checks as StoredCheck[] | undefined) ?? []) : [], rev: doc?.updateTime ?? null };
+      return { checks: doc ? ((decodeFields(doc.fields ?? {}).checks as StormCheck[] | undefined) ?? []) : [], rev: doc?.updateTime ?? null };
     },
 
-    async saveStormWalk(uid, checks, rev, claimSha): Promise<boolean> {
-      const now = new Date().toISOString();
+    async saveStormWalk(uid, checks, rev): Promise<boolean> {
       return (await commit(env, [
-        { update: { name: docName(env, `stormWalks/${uid}`), fields: encodeFields({ checks, updatedAt: now }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
-        ...(claimSha ? [{ update: { name: docName(env, `stormPhotos/${claimSha}`), fields: encodeFields({ at: now }) }, currentDocument: { exists: false } }] : []),
+        { update: { name: docName(env, `stormWalks/${uid}`), fields: encodeFields({ checks, updatedAt: new Date().toISOString() }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
       ])) !== null;
-    },
-
-    async stormPhotoTaken(sha): Promise<boolean> {
-      return (await getDoc(env, `stormPhotos/${sha}`)) !== null;
-    },
-
-    async bumpStormDay(day, ip, person, n) {
-      const increment = { integerValue: String(n) };
-      for (let i = 0; i < 3; i++) {
-        const r = await commit(env, [{
-          update: { name: docName(env, `meta/storm_${day}`), fields: {} }, updateMask: { fieldPaths: [] },
-          updateTransforms: [{ fieldPath: 'total', increment }, { fieldPath: `ips.${ip}`, increment }, { fieldPath: `people.${person}`, increment }],
-        }]);
-        if (r) { const [total, byIp, byPerson] = (r[0]?.transformResults ?? []).map((v) => Number(decodeValue(v))); return { total, ip: byIp, person: byPerson }; }
-      }
-      throw new Error('firestore commit: storm day counter contended');
     },
 
     async bumpStormCrew(day, person, n) {

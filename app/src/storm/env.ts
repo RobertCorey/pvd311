@@ -7,22 +7,19 @@ import { draftStore, sentDrafts } from '../lib/draft';
 import { reverseGeocode } from '../lib/geo';
 import { outbox } from '../lib/outbox';
 import { STORM_START } from '@shared/storm';
-import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints';
+import type { StormCheck, StormReport } from '@shared/stormPoints';
 import type { Print } from './roll';
 
-export interface CheckResult { verdict: StormVerdict; /** What the photo check saw wrong: a report category, `wire` or `other`. */ kind: string | null; points: number; reason: 'same_photo' | 'same_place' | 'photo_used' | null; check: StormCheck }
 export type StormReportItem = StormReport & { id: string; category: string; clientId?: string | null };
 
-async function check(p: Print, photo: Blob): Promise<CheckResult> {
-  const fd = new FormData();
-  fd.set('photo', photo, 'photo.jpg'); fd.set('lat', String(p.lat)); fd.set('lng', String(p.lng)); fd.set('day', p.day);
-  if (p.corner) fd.set('corner', p.corner);
-  if (p.dhash) fd.set('dhash', p.dhash);
-  const t = withTimeout(45_000);
+/** Tell the server about check-ins, as many as are waiting; the answer is the account's whole list. */
+async function checkIn(ps: readonly Print[]): Promise<StormCheck[]> {
+  const t = withTimeout(20_000);
   try {
-    const r = await apiFetch('/api/storm/check', { method: 'POST', body: fd, signal: t.signal, headers: await authHeaders() });
+    const places = ps.slice(0, 200).map(({ corner, lat, lng, day }) => ({ corner, lat, lng, day }));
+    const r = await apiFetch('/api/storm/checkin', { method: 'POST', body: JSON.stringify({ places }), signal: t.signal, headers: { 'content-type': 'application/json', ...(await authHeaders()) } });
     if (!r.ok) throw await parseError(r);
-    return (await r.json()) as CheckResult;
+    return ((await r.json()) as { checks: StormCheck[] }).checks;
   } finally { t.done(); }
 }
 async function checks(): Promise<StormCheck[]> {
@@ -106,7 +103,7 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  check, checks, crew, notify, before, locate, watch, toForm, address, nearby, send,
+  checkIn, checks, crew, notify, before, locate, watch, toForm, address, nearby, send,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
   preview: null as null | { label: string; photo: () => Promise<File> },

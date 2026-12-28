@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { merge, repeats, type Print } from '../src/storm/roll';
 
 // src/storm/roll.ts: what the phone decides about photos by itself.
-const print = (id: string, o: Partial<Print> = {}): Print => ({ id, thumb: '', day: '2026-12-29', lat: 41.84, lng: -71.39, corner: null, place: '', hood: null, kind: 'clear', dhash: null, state: 'new', ...o });
+const print = (id: string, o: Partial<Print> = {}): Print => ({ id, thumb: '', day: '2026-12-29', lat: 41.84, lng: -71.39, corner: null, place: '', hood: null, kind: 'checkin', dhash: null, state: 'new', ...o });
 
 test('two tabs: every print once, the one further along, whichever tab has it', () => {
   const a = [print('1'), print('2', { state: 'ok' })], b = [print('1', { state: 'ok' }), print('2'), print('3')];
