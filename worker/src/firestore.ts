@@ -459,15 +459,14 @@ export function createStore(env: Env): Store {
       return docs.map(docToReport).sort((a, b) => (b.timestamp?.seconds ?? 0) - (a.timestamp?.seconds ?? 0));
     },
 
-    async findReportsSince(hoursAgo, limit): Promise<ReportDoc[]> {
-      const cutoff = new Date(Date.now() - hoursAgo * 3_600_000);
+    async findReportsByLat(min, max, limit): Promise<ReportDoc[]> {
       const docs = await runQuery(env, {
         from: [{ collectionId: 'reports' }],
-        where: fieldFilter('timestamp', 'GREATER_THAN_OR_EQUAL', { timestampValue: cutoff.toISOString() }),
-        orderBy: [{ field: { fieldPath: 'timestamp' }, direction: 'DESCENDING' }],
+        where: andFilter(fieldFilter('lat', 'GREATER_THAN_OR_EQUAL', { doubleValue: min }), fieldFilter('lat', 'LESS_THAN_OR_EQUAL', { doubleValue: max })),
+        orderBy: [{ field: { fieldPath: 'lat' }, direction: 'ASCENDING' }],
         limit,
       });
-      return docs.map(docToReport).filter((r) => r.status !== 'rejected' && r.status !== 'auto-rejected');
+      return docs.map(docToReport);
     },
 
     async listSubmittedWithCaseId(): Promise<ReportDoc[]> {
