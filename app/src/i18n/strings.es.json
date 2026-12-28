@@ -378,7 +378,7 @@
   "privacy.changes.p1": "Si cambiamos la forma en que manejamos tu información, actualizaremos esta página y la fecha de abajo.",
   "privacy.contact.h": "Contacto",
   "privacy.contact.p1": "¿Preguntas sobre privacidad, o una solicitud de eliminación? Escríbenos a",
-  "privacy.updated": "Última actualización: 28 de octubre de 2026",
+  "privacy.updated": "Última actualización: 28 de diciembre de 2026",
   "header.install": "Instalar",
   "report.location.mapLabel": "Mapa de la ubicación del reporte. Arrastra el pin para ajustarla.",
   "report.location.dragHint": "¿No es exacto? Edita la dirección de arriba o arrastra el pin al lugar preciso.",
@@ -1638,5 +1638,8 @@
   "storm.gate.title": "Guarda tus puntos",
   "storm.gate.why": "Inicia sesión y revisaremos tus fotos y guardaremos tu caminata en tu cuenta.",
   "storm.gate.email.next": "Sin contraseña. Te enviamos un enlace por correo. Tócalo en este teléfono y vuelves directo a tu mapa.",
-  "storm.gate.sent.hint": "Puede tardar un minuto; revisa también el spam. Mientras tanto, tus fotos quedan guardadas en este teléfono."
+  "storm.gate.sent.hint": "Puede tardar un minuto; revisa también el spam. Mientras tanto, tus fotos quedan guardadas en este teléfono.",
+  "storm.credit": "Datos del mapa © colaboradores de OpenStreetMap, Overture Maps Foundation. Elevación: 3DEP del Servicio Geológico de EE. UU., vía Terrain Tiles en AWS.",
+  "privacy.collect.storm.t": "Fotos de la caminata.",
+  "privacy.collect.storm.b": "Cuando marcas un desagüe como limpio, Claude, de Anthropic, mira tu foto y la descartamos: no la guardamos ni la enviamos a la ciudad. Guardamos el lugar (con unos 10 metros de precisión), el día, la respuesta y un código que reconoce la misma foto, hasta que nos pidas borrarlos."
 }

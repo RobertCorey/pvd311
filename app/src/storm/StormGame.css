@@ -3,9 +3,11 @@
 /* Busy with a walk or a roll: the rest of the page and the tab bar step aside, as they do for a report. */
 .storm:has(.storm-game.is-busy) .storm-guide, .app:has(.storm-game.is-busy) .tabbar, .app:has(.storm-game.is-busy) .app-footer { display: none; }
 .storm-game { margin: 0 -16px; scroll-margin-top: 0; }
-.storm-stage { position: relative; z-index: 3; height: clamp(230px, 50dvh, 480px); overflow: hidden; background: #0E1629; border-block: 2px solid var(--ink); transition: height 0.35s var(--ease-out); }
+.storm-stage { position: relative; z-index: 3; height: clamp(230px, 42dvh, 480px); overflow: hidden; background: #0E1629; border-block: 2px solid var(--ink); transition: height 0.35s var(--ease-out); }
 .storm-game.is-pick .storm-stage, .storm-game.is-roll .storm-stage { height: clamp(190px, 36dvh, 380px); }
-.storm-game.is-done .storm-stage { height: clamp(240px, 50dvh, 480px); }
+.storm-game.is-done .storm-stage { height: clamp(240px, 44dvh, 480px); }
+/* A short phone: the button has to clear the tab bar. */
+@media (max-height: 640px) and (max-width: 899px) { .storm-game .storm-stage { height: 38dvh; } .storm-game .storm-lede { font-size: 1rem; } }
 .storm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .storm-stage.is-picking canvas { cursor: crosshair; }
 /* Only while there is something to watch it do: pages of stamps under a fixed map would be a keyhole. */
@@ -16,6 +18,10 @@
 .storm-game.is-home .storm-poster { opacity: 1; }
 .storm-poster h1 { margin: 0; color: inherit; font-size: clamp(2rem, 10.4vw, 3rem); font-weight: 800; line-height: 0.92; letter-spacing: -0.04em; max-width: 7.5em; text-shadow: 0 0 14px #16213A, 0 0 5px #16213A; }
 .storm-poster p { margin: 8px 0 0; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: #FF8A57; text-shadow: 0 0 8px #16213A, 0 0 3px #16213A; }
+/* The storm has lifted: ink on a pale map. */
+.storm-game.is-over .storm-poster { color: var(--ink); }
+.storm-game.is-over .storm-poster h1, .storm-game.is-over .storm-poster p { text-shadow: 0 0 8px #F7F1E6, 0 0 3px #F7F1E6, 0 0 14px #F7F1E6; }
+.storm-game.is-over .storm-poster p { color: #A93A0E; }
 .storm-taphint { position: absolute; left: 12px; top: 12px; margin: 0; padding: 5px 11px; border-radius: 999px; background: var(--surface); border: 2px solid var(--ink); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
 .is-home .storm-zoom { display: none; }
 .storm-zoom { position: absolute; right: 10px; bottom: 12px; display: grid; gap: 6px; }
@@ -152,3 +158,5 @@
   .storm-offers { flex-direction: column; margin: 0; padding: 0; overflow: visible; }
   .storm-offers li { flex: none; }
 }
+
+.storm-credit { margin: 28px 0 0; }

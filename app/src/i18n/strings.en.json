@@ -342,7 +342,7 @@
   "privacy.changes.p1": "If we change how we handle your information, we'll update this page and the date below.",
   "privacy.contact.h": "Contact",
   "privacy.contact.p1": "Questions about privacy, or a deletion request? Email us at",
-  "privacy.updated": "Last updated: October 28, 2026",
+  "privacy.updated": "Last updated: December 28, 2026",
   "header.install": "Install",
   "report.location.mapLabel": "Map of the report location. Drag the pin to adjust.",
   "report.location.dragHint": "Not quite right? Edit the address above, or drag the pin to the exact spot.",
@@ -1572,5 +1572,8 @@
   "storm.gate.title": "Keep your points",
   "storm.gate.why": "Sign in and we'll check your photos and save your walk to your account.",
   "storm.gate.email.next": "No password. We email you a link. Tap it on this phone and you land right back on your map.",
-  "storm.gate.sent.hint": "It can take a minute, so check spam too. Your photos are saved on this phone until then."
+  "storm.gate.sent.hint": "It can take a minute, so check spam too. Your photos are saved on this phone until then.",
+  "storm.credit": "Map data © OpenStreetMap contributors, Overture Maps Foundation. Elevation: U.S. Geological Survey 3DEP, via Terrain Tiles on AWS.",
+  "privacy.collect.storm.t": "After-Storm Walk photos.",
+  "privacy.collect.storm.b": "When you mark a storm drain clear, Anthropic's Claude looks at your photo and we throw it away: we don't keep it or send it to the city. We keep the place (to about 10 meters), the day, the answer and a code that recognizes the same photo, until you ask us to delete them."
 }

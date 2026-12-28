@@ -87,6 +87,9 @@ export default function Storm() {
           </ul>
         </>
       )}
+      {!plain && (
+        <p className="storm-small storm-credit">{t('storm.credit')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a></p>
+      )}
       </div>
     </section>
   );

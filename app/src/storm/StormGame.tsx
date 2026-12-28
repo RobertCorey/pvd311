@@ -295,7 +295,7 @@ export default function StormGame({ onFail }: { onFail: () => void }) {
   const fresh = [...hoods].filter((h) => !before.has(h));
 
   return (
-    <div className={`storm-game is-${view}${view === 'roll' || view === 'pick' ? ' is-busy' : ''}`} ref={top}>
+    <div className={`storm-game is-${view}${view === 'roll' || view === 'pick' ? ' is-busy' : ''}${phase === 'after' ? ' is-over' : ''}`} ref={top}>
       <StormStage ref={stage} city={city} scene={scene} onTap={tap} picking={!!tap} onFail={onFail} onReady={() => { stage.current?.map?.setInsets(insets(view)); if (walk) stage.current?.map?.flyFit(walk.route.path, 0); else stage.current?.map?.flyCity(0); }}>
         <header className="storm-poster">
           <h1>{t('storm.title')}</h1>

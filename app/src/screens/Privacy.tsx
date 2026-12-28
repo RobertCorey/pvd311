@@ -2,7 +2,7 @@ import { BRAND } from '../brand';
 import { useT } from '../i18n';
 import './Prose.css';
 
-const COLLECT = ['report', 'ip', 'account', 'streets', 'emails', 'push', 'offline', 'usage', 'errors'] as const;
+const COLLECT = ['report', 'ip', 'account', 'streets', 'emails', 'push', 'storm', 'offline', 'usage', 'errors'] as const;
 const WHO = ['city', 'services', 'ai', 'team'] as const;
 const RETENTION = ['photo', 'record', 'city'] as const;
 const CHOICES = ['anon', 'delete'] as const;
