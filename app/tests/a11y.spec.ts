@@ -53,23 +53,24 @@ async function violations(page: Page): Promise<string[]> {
   });
 }
 
-/** /storm with walks to choose from: the start is a tap in the middle of the map. */
+/** /storm out on a walk: standing by Elmgrove Avenue. */
 async function stormWalk(p: Page) {
+  await p.context().grantPermissions(['geolocation']); await p.context().setGeolocation({ latitude: 41.84333, longitude: -71.39262, accuracy: 8 });
   await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm');
-  await p.getByRole('button', { name: 'Suggest a route' }).click();
-  await p.locator('.storm-stage.is-picking').waitFor(); await p.waitForTimeout(1000); // the map settles
-  await p.locator('.storm-stage canvas').click(); await p.locator('.storm-offers').waitFor();
+  await p.getByRole('button', { name: 'Start walking' }).click();
+  await p.locator('input[capture]').waitFor({ state: 'attached' });
 }
 
 const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['home', (p) => p.goto('/')],
   ['storm', async (p) => { await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.locator('.storm-pass').waitFor(); }],
-  // The walk's other views: three offers from a tap on the map, and one photo waiting for its answer.
-  ['storm-offers', async (p) => { await stormWalk(p); }],
-  ['storm-roll', async (p) => {
-    await stormWalk(p); await p.locator('.storm-offers .btn').first().click();
+  // The walk's other views: out walking, three routes to choose from, and one photo waiting for its answer.
+  ['storm-walk', async (p) => { await stormWalk(p); await p.locator('.storm-spotted').scrollIntoViewIfNeeded(); }],
+  ['storm-offers', async (p) => { await stormWalk(p); await p.getByRole('button', { name: 'Suggest a route' }).click(); await p.locator('.storm-offers').waitFor(); }],
+  ['storm-shot', async (p) => {
+    await stormWalk(p);
     const jpeg = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 150; c.getContext('2d')!.fillRect(20, 30, 90, 60); return c.toDataURL('image/jpeg').split(',')[1]; });
-    await p.locator('.storm-acts input[type=file]:not([capture])').setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') }]);
+    await p.locator('input[capture]').setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') }]);
     await p.locator('.storm-print').waitFor(); await p.waitForTimeout(500); // the print slides in
   }],
   ['details', async (p) => { await p.goto('/'); await p.click('.cat-tile[data-group="streets"]'); await p.click('.type-row[data-category="pothole"]'); }],
