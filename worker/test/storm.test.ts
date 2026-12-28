@@ -299,6 +299,11 @@ describe('shared/stormPoints.ts', () => {
     expect(score([], [r({ lat: null, lng: null }), r({ lat: null, lng: null })])).toBe(40); // no place to compare
     expect(score(Array.from({ length: 200 }, (_, i) => c({ corner: `c${i}`, at: `t${i}` })))).toBe(2000);
     expect(score([c({ verdict: 'problem' }), c({ verdict: 'refused', at: 'x' })])).toBe(0);
+    // A problem marked on the phone: 10 now, 20 in all once the city has it, never both for one place.
+    const f = { corner: null, lat: 41.82, lng: -71.41, day: '2026-12-29' }, found = (o: Parameters<typeof stormScore>[0]) => stormScore({ ...o, found: [f, f] }).points;
+    expect(found({ checks: [], reports: [] })).toBe(10);
+    expect(found({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [] })).toBe(10);
+    expect(found({ checks: [], reports: [r({ lat: f.lat, lng: f.lng })] })).toBe(20);
   });
   it('places and photos', () => {
     expect(sameSpot({ corner: 'a', ...A }, { corner: null, ...north(39) })).toBe(true);

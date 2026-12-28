@@ -26,8 +26,8 @@ export const UI_EVENTS = [
   'street_install_shown', 'street_install_tap', 'street_install_later', 'street_digest_on', 'street_digest_off', 'home_week_map', 'home_week_week',
   // /week + its Monday digest (Week.tsx), phone notifications (PushCard), the tracking page's nearby-cases line (TrackNear)
   'storm_banner', 'storm_pick', 'storm_card', // the After-Storm Walk (shared/storm.ts): home banner tap, a kind picked on /storm, the line after sending
-  // …and its walk: a walk offered, one started, the photos picked, one photo placed and judged, a neighborhood stamp, the postcard
-  'storm_offer', 'storm_walk', 'storm_roll', 'storm_print', 'storm_stamp', 'storm_postcard',
+  // …and its walk: a walk offered, one started, the photos picked, one place marked clear or with a problem (even by someone who never signs in), one photo judged, a neighborhood stamp, the postcard
+  'storm_offer', 'storm_walk', 'storm_roll', 'storm_find', 'storm_print', 'storm_stamp', 'storm_postcard',
   'week_view', 'week_share', 'week_post', 'week_digest_on', 'week_digest_off', 'push_on', 'push_off', 'track_near_view', 'track_near_map',
 ] as const;
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly|monitor/i;
