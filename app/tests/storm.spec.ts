@@ -74,7 +74,7 @@ test('a walk, signed out: three offers, photos sorted at home, reload keeps the 
   await expect(page.locator('.storm-photo')).toContainText('1 to go');
   await page.locator('.storm-clear').click();
   await expect(page.locator('.storm-big')).toHaveText('The storm opened over 3 places.');
-  await expect(page.locator('.storm-new')).toContainText('Blackstone');
+  await expect(page.locator('.storm-new')).toContainText('3 new places in Blackstone');
   await expect(page.locator('#gate-title')).toHaveText('Keep your points');
   await expect(page.locator('.storm-score')).toContainText('30 points waiting');
   await page.getByRole('button', { name: 'Done' }).click(); // the next walk needs one tap, not the address again

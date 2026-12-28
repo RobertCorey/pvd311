@@ -576,11 +576,8 @@ function plan(g: Graph, spots: readonly Spot[], start: LatLng, opts: Ask): Plan 
   const atNode = new Map<number, number>(); cands.forEach((c, i) => atNode.set(c.node, i));
 
   const startHood = g.hood[g.A[st.e]];
-  const value = (w: Walk) => {
-    let v = 0; const hs = new Set<number>();
-    for (const s of w.stops) { v += cands[s.c].v; const h = g.hood[cands[s.c].node]; if (h && h !== startHood) hs.add(h); }
-    return v + 0.6 * Math.min(3, hs.size);
-  };
+  /** Corners in the neighborhood where the walk starts count a bit more: the point is to cover your own ground. */
+  const value = (w: Walk) => { let v = 0; for (const s of w.stops) v += cands[s.c].v + (startHood && g.hood[cands[s.c].node] === startHood ? 0.3 : 0); return v; };
   const minutes = (w: Walk) => w.meters / PER_MIN + w.stops.length * STOP_MIN;
   const par = T / 5; // a good haul of value for the time
   const lead = (opts.seed ?? 0) * 2.4 + rand() * 0.5; // each seed looks mainly in a new direction

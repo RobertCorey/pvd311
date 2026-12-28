@@ -140,26 +140,22 @@
 .storm-days b { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; }
 .storm-days li.is-earned { border: 2px solid var(--ink); background: var(--ember); color: var(--ink); rotate: -3deg; }
 .storm-days li.is-earned:nth-child(even) { rotate: 2deg; }
-.storm-stamps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; align-items: start; }
-.storm-stamps button { width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: center; border-radius: 6px; }
-.storm-stamp { margin: 0; }
+.storm-stamp { margin: 14px auto; width: min(100%, 250px); text-align: center; }
 /* The perforated edge: a row of holes punched along each side. */
 .storm-stamp-paper { padding: 8px; background: #FFFCF7; --p: radial-gradient(circle at 5px 5px, #0000 2.6px, #000 3px); filter: drop-shadow(0 1px 1px rgba(22, 33, 58, 0.35)); mask: conic-gradient(#000 0 0) content-box, radial-gradient(circle, #0000 2.4px, #000 2.9px) -5px -5px / 10px 10px round; -webkit-mask: conic-gradient(#000 0 0) content-box, radial-gradient(circle, #0000 2.4px, #000 2.9px) -5px -5px / 10px 10px round; }
 .storm-stamp svg { display: block; width: 100%; height: auto; }
-.storm-stamp:not(.is-earned) .storm-stamp-paper { filter: none; opacity: 0.34; }
-.storm-stamp:not(.is-earned) svg { filter: grayscale(1) contrast(0.7); }
+.storm-stamp rect { fill: #FFFCF7; fill-opacity: 0.86; stroke: #B9AE9A; stroke-width: 0.5; stroke-dasharray: 2 2; }
+.storm-stamp rect.is-new { animation: storm-print 0.5s ease-out both; }
+@keyframes storm-print { from { opacity: 1; } to { opacity: 0; } }
 .storm-stamp figcaption { margin-top: 5px; font-size: 0.86rem; line-height: 1.25; display: grid; gap: 2px; overflow-wrap: break-word; }
 .storm-stamp figcaption b { font-family: var(--font-display); font-weight: 800; }
 .storm-stamp-fact { color: var(--muted); font-size: 0.84rem; }
-.storm-new ul { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.storm-new li { animation: storm-thump 0.45s var(--ease-bounce) both; }
-.storm-new .storm-stamp { text-align: center; }
-@keyframes storm-thump { from { opacity: 0; transform: scale(1.7) rotate(-7deg); } }
+.storm-new .storm-stamp-paper { animation: storm-thump 0.45s var(--ease-bounce) both; }
+@keyframes storm-thump { from { opacity: 0; transform: scale(1.4) rotate(-5deg); } }
 .storm-card { display: grid; gap: 10px; }
 .storm-card > * { margin: 0; }
 .storm-card-img { width: min(100%, 340px); justify-self: center; border-radius: 6px; box-shadow: var(--shadow); }
 
-@media (max-width: 340px) { .storm-stamps { grid-template-columns: 1fr 1fr; } }
 /* Side by side on wide screens: the map stays, the panel scrolls with the page. */
 @media (min-width: 900px) {
   .app:has(.storm-game) { max-width: 1120px; }

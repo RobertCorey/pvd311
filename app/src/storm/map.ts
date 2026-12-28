@@ -11,8 +11,8 @@ export interface Corner { id: string; n: string; lat: number; lng: number; k: nu
 export interface Scene {
   finds: readonly Find[];
   corners: readonly Corner[];
-  /** Neighborhoods whose stamp is earned: the storm is thinner there. */
-  hoods: ReadonlySet<string>;
+  /** The neighborhood someone covers: the storm is thinner there. */
+  hood: string | null;
   route: readonly [number, number][] | null;
   stops: readonly { lat: number; lng: number }[];
   start: { lat: number; lng: number } | null;
@@ -51,7 +51,7 @@ export class StormMap {
   private cam = { x: 0, y: 0, s: 0.04 };
   private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private scene: Scene = { finds: [], corners: [], hoods: new Set(), route: null, stops: [], start: null, over: false };
+  private scene: Scene = { finds: [], corners: [], hood: null, route: null, stops: [], start: null, over: false };
   private readonly bursts = new Map<string, number>();
   private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
@@ -193,7 +193,7 @@ export class StormMap {
     g.setTransform(d * s, 0, 0, d * s, d * ox, d * oy);
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.fillStyle = p.land; g.fill(this.paths.land);
-    if (storm) { g.fillStyle = p.hood; for (const h of this.hoodPaths) if (this.scene.hoods.has(h.name)) g.fill(h.path); }
+    if (storm) { g.fillStyle = p.hood; for (const h of this.hoodPaths) if (this.scene.hood === h.name) g.fill(h.path); }
     g.save(); g.clip(this.paths.land);
     g.fillStyle = p.park; g.fill(this.paths.park);
     g.restore();

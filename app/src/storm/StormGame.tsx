@@ -10,6 +10,7 @@ import { track } from '../lib/analytics';
 import { useSession } from '../lib/auth';
 import { sentDrafts } from '../lib/draft';
 import { useSavedReports } from './useSavedReports';
+import { homeOf } from './home';
 import { hoodOfSync, loadNeighborhoods, type NeighborhoodTable } from '../lib/neighborhoods';
 import { env, type StormReportItem } from './env';
 import type { CityJson, Corner, Find } from './map';
@@ -34,7 +35,7 @@ type LatLng = { lat: number; lng: number };
 type Spot = Corner & { hood: string; w: number };
 /** The chosen walk as kept on the phone. Never sent anywhere. */
 interface Walk { route: Route; start: LatLng; day: string }
-interface Saved { walk: Walk | null; /** When the walk was chosen: with two tabs open, the later one stands. */ at?: number; prints: Print[]; /** Neighborhoods whose new stamp was already shown. */ seen?: string[] }
+interface Saved { walk: Walk | null; /** When the walk was chosen: with two tabs open, the later one stands. */ at?: number; prints: Print[]; /** How much of the neighborhood's stamp was already shown. */ shown?: { hood: string; n: number } }
 type View = 'home' | 'pick' | 'walk' | 'roll' | 'done';
 
 /** A photo's place. `raw` is where the photo itself says it was, when that is not exactly the corner. */
@@ -50,7 +51,7 @@ const walked = (s: Saved, today: string) => {
   return !!w && (mine.some((p) => p.day < today) || (mine.length > 0 && w.route.stops.every((x) => mine.some((p) => p.corner === x.id))));
 };
 /** What this tab has, joined with what another tab saved meanwhile. */
-const join = (mine: Saved): Saved => { const o = load(), later = (o.at ?? 0) > (mine.at ?? 0); return { walk: later ? o.walk : mine.walk, at: Math.max(o.at ?? 0, mine.at ?? 0), prints: merge(mine.prints, o.prints), seen: [...new Set([...(mine.seen ?? []), ...(o.seen ?? [])])] }; };
+const join = (mine: Saved): Saved => { const o = load(), later = (o.at ?? 0) > (mine.at ?? 0); return { walk: later ? o.walk : mine.walk, at: Math.max(o.at ?? 0, mine.at ?? 0), prints: merge(mine.prints, o.prints), shown: mine.shown ?? o.shown }; };
 /** A walk that ends at the corner where it starts begins with that corner. */
 const fromStart = (r: Route, at: LatLng): Route => { const st = r.stops, last = st[st.length - 1]; return st.length > 1 && metres(last, at) < 45 && metres(st[0], at) > 45 ? { ...r, stops: [last, ...st.slice(0, -1)] } : r; };
 /** Answers from the photo check that will be the same next time. Everything else is tried again. */
@@ -189,22 +190,17 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     for (const c of checks) if (c.verdict === 'clear' && c.lat != null && c.lng != null && !prints.some((p) => p.at === c.at)) out.push({ id: c.at, lat: c.lat, lng: c.lng, kind: 'clear' });
     return out;
   }, [prints, reports, checks]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { hoods, days } = useMemo(() => {
-    const hoods = new Set<string>(), days = new Set<string>();
-    const add = (at: LatLng, day: string) => { const h = hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng); if (h) hoods.add(h); days.add(day); };
-    // Looking earns the stamp and the postmark, whatever was found. Points for a problem wait until the city has it.
-    for (const p of prints) if (p.state !== 'no') add(p, p.day);
-    for (const r of sent) if (r.status === 'sent') add(r, etDay(Date.parse(r.createdAt!)));
-    for (const c of checks) if (c.verdict === 'clear' && c.lat != null && c.lng != null) add({ lat: c.lat, lng: c.lng }, c.day);
-    return { hoods, days };
-  }, [prints, reports, checks, hoodsGeo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { home, days } = useMemo(() => {
+    const at: LatLng[] = [], days = new Set<string>();
+    // Looking counts for the stamp and the postmark, whatever was found. Points for a problem wait until the city has it.
+    for (const p of prints) if (p.state !== 'no') { at.push(p); days.add(p.day); }
+    for (const r of sent) if (r.status === 'sent') { at.push(r); days.add(etDay(Date.parse(r.createdAt!))); }
+    for (const c of checks) if (c.verdict === 'clear' && c.lat != null && c.lng != null) { at.push({ lat: c.lat, lng: c.lng }); days.add(c.day); }
+    return { home: hoodsGeo && spots.length > 0 ? homeOf(at, (lat, lng) => hoodOfSync(hoodsGeo, lat, lng), (h) => spots.filter((s) => s.hood === h).length) : null, days };
+  }, [prints, reports, checks, hoodsGeo, spots]); // eslint-disable-line react-hooks/exhaustive-deps
   const score = stormScore({ checks: [...checks, ...prints.filter((p) => p.state === 'ok' && p.at && !checks.some((c) => c.at === p.at)).map((p): StormCheck => ({ corner: p.corner, lat: p.lat, lng: p.lng, day: p.day, verdict: 'clear', at: p.at! }))], reports });
   const { level, next } = stormLevel(score.points);
-  /** The stamp to go for next: the closest neighborhood to the last place checked that has none yet. */
-  const nextHood = useMemo(() => {
-    const at = finds[finds.length - 1];
-    return at ? spots.filter((s) => s.hood && !hoods.has(s.hood)).map((s) => ({ h: s.hood, d: metres(s, at) })).sort((a, b) => a.d - b.d)[0]?.h ?? null : null;
-  }, [finds, spots, hoods]);
+  const short = home ? home.of - home.n : 0, hoodLine = phase === 'on' && home && short > 0 ? t(short === 1 ? 'storm.hood.leftOne' : 'storm.hood.left', { n: num(short), hood: home.hood }) : '';
   const todo = prints.filter((p) => p.state === 'todo' && !reportOf.has(p.id) && !left(p.id));
   const coming = reports.filter((r) => r.status !== 'sent').length + prints.filter((p) => p.state === 'todo' && p.day === today && left(p.id) && !saves.waiting.has(p.id) && !reportOf.has(p.id)).length;
   const placeName = (p: { place: string; near?: boolean }) => (p.near ? t('storm.near', { place: p.place }) : p.place);
@@ -392,10 +388,10 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const offer = view === 'pick' && style ? offers?.[style] ?? null : null;
   const drawn = view === 'pick' ? offer : view === 'walk' ? walk?.route ?? null : null;
   const scene = useMemo(() => ({
-    finds: demo ? [...finds, DEMO] : finds, hoods, corners: spots, over: phase === 'after',
+    finds: demo ? [...finds, DEMO] : finds, hood: home?.hood ?? null, corners: spots, over: phase === 'after',
     route: drawn?.path ?? (view === 'roll' && shot && !place ? walk?.route.path ?? null : null), stops: drawn?.stops ?? [], start: view === 'pick' ? start : view === 'walk' ? walk?.start ?? null : null,
     ...(view === 'roll' && place ? { stops: [], start: place.at } : {}),
-  }), [finds, demo, hoods, spots, phase, drawn, view, start, walk, place, shot]);
+  }), [finds, demo, home, spots, phase, drawn, view, start, walk, place, shot]);
   useEffect(() => {
     if (!ready || !news || view !== 'home') return;
     const m = stage.current?.map, p = news.ps[0], id = reportOf.get(p.id)?.id ?? p.id;
@@ -476,13 +472,13 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const gate = adding && !uid && !env.preview && (waiting.length > 0 || onPhone > 0) && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
   const later = adding && shots.length > 0 && !progress && <button type="button" className="btn btn-primary" onClick={() => setView('roll')}>{t('storm.roll.resume', { n: num(shots.length) })}</button>;
   const refused = prints.filter((p) => p.state === 'no' && p.why !== 'removed');
-  // New stamps are shown once, at the end of a roll, however many sittings the roll took.
-  const [fresh, setFresh] = useState<string[]>([]);
+  // The new part of the stamp prints once, at the end of a roll, however many sittings the roll took.
+  const [from, setFrom] = useState<number | null>(null);
   useEffect(() => {
-    if (view !== 'done') { setFresh([]); return; }
-    const add = [...hoods].filter((h) => !(saved.seen ?? []).includes(h));
-    if (add.length) { setFresh((f) => [...f, ...add]); setSaved((s) => ({ ...s, seen: [...(s.seen ?? []), ...add] })); }
-  }, [view, hoods]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (view !== 'done') { setFrom(null); return; }
+    const had = saved.shown?.hood === home?.hood ? saved.shown?.n ?? 0 : 0;
+    if (home && home.n > had) { setFrom((f) => f ?? had); setSaved((s) => ({ ...s, shown: { hood: home.hood, n: home.n } })); }
+  }, [view, home]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className={`storm-game is-${view}${view === 'roll' || view === 'pick' ? ' is-busy' : ''}${newsBox && todo.length ? ' is-next' : ''}${phase === 'after' ? ' is-over' : ''}`} ref={top} tabIndex={-1}>
@@ -498,7 +494,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       <div className="storm-panel">
         {view === 'home' && (
           <>
-            {newsBox ?? <p className="storm-lede">{phase === 'on' && finds.length ? (days.has(today) ? t(today === DAYS[5] ? 'storm.day.last.done' : 'storm.day.done', { day: dayName }) : t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { day: dayName, n: num(DAYS.length - DAYS.indexOf(today)) })) : phase === 'after' && places > 0 ? thanks : t(phase === 'after' ? 'storm.after' : phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}{phase === 'on' && nextHood && ` ${t('storm.day.hood', { hood: nextHood })}`}</p>}
+            {newsBox ?? <p className="storm-lede">{phase === 'on' && finds.length ? (days.has(today) ? t(today === DAYS[5] ? 'storm.day.last.done' : 'storm.day.done', { day: dayName }) : t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { day: dayName, n: num(DAYS.length - DAYS.indexOf(today)) })) : phase === 'after' && places > 0 ? thanks : t(phase === 'after' ? 'storm.after' : phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}{hoodLine && ` ${hoodLine}`}</p>}
             {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
             {later}
             {undo}{todoList}{savedLine}
@@ -538,7 +534,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                 <ul className="storm-offers" key={`${seed}-${minutes}`} onScroll={onSlide}>
                   {STYLES.filter((s) => offers[s]).map((s) => {
                     // Cut so that one card in ten around the city gets five dots.
-                    const r = offers[s]!, pips = 1 + [22, 36, 47, 62].filter((x) => r.nice >= x).length, fresh2 = [...new Set(r.stops.map((x) => spots.find((y) => y.id === x.id)?.hood ?? ''))].filter((h) => h && !hoods.has(h));
+                    const r = offers[s]!, pips = 1 + [22, 36, 47, 62].filter((x) => r.nice >= x).length, near = home ? r.stops.filter((x) => spots.find((y) => y.id === x.id)?.hood === home.hood).length : 0; // the planner leaves out corners already checked
                     const most = Math.max(...STYLES.map((x) => offers[x]?.stops.length ?? 0)), kind = (s === 'new' && r.stops.length < most) || (s === 'scenic' && pips < 3) ? 'other' : s;
                     const name = s === 'scenic' && r.landmark ? r.landmark : minutes >= 60 && r.hoods.length > 1 ? t('storm.offer.two', { a: r.hoods[0], b: r.hoods[1] }) : r.main ? t('storm.offer.around', { street: r.main }) : t(`storm.style.${s}`);
                     return (
@@ -548,7 +544,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                           <strong>{name}</strong>
                           <span className="storm-facts"><b>{t('storm.offer.min', { n: num(Math.round(r.minutes)) })}</b><b>{t('storm.offer.mi', { n: miles(r.meters) })}</b><b>{t(r.stops.length === 1 ? 'storm.offer.corner' : 'storm.offer.corners', { n: num(r.stops.length) })}</b>{r.climb > 18 * (r.meters / 1000) && <b>{t('storm.offer.hilly')}</b>}</span>
                           <span className="storm-nice"><span className="storm-pips" aria-hidden="true">{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i <= pips ? 'on' : ''} />)}</span>{t(`storm.nice.${pips}`)}</span>
-                          {fresh2.length > 0 && <span className="storm-worth">{t(fresh2.length === 1 ? 'storm.offer.stamp' : 'storm.offer.stamps', { list: `${fresh2.slice(0, 2).join(', ')}${fresh2.length > 2 ? ` +${fresh2.length - 2}` : ''}` })}</span>}
+                          {near > 0 && <span className="storm-worth">{t(near === 1 ? 'storm.offer.nearOne' : 'storm.offer.near', { n: num(near), hood: home!.hood })}</span>}
                           {r.stops.length < 3 && <span className="storm-worth">{t('storm.offer.any')}</span>}
                           {r.longer && <span className="storm-small">{t('storm.offer.longer')}</span>}
                         </button>
@@ -645,8 +641,8 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             <h2 className="storm-big" tabIndex={-1}>{t(places === 1 ? 'storm.done.titleOne' : 'storm.done.title', { n: num(places) })}</h2>
             {later}
             {undo}{todoList}{savedLine}
-            {fresh.length > 0 && <Quiet><Suspense fallback={null}><NewStamps hoods={fresh} /></Suspense></Quiet>}
-            {phase === 'on' && nextHood && <p className="storm-how">{t(today === DAYS[5] ? 'storm.day.hood' : 'storm.done.next', { hood: nextHood })}</p>}
+            {home && from !== null && home.n > from && <Quiet><Suspense fallback={null}><NewStamps home={home} from={from} /></Suspense></Quiet>}
+            {phase === 'on' && <p className="storm-how">{hoodLine}{hoodLine && today !== DAYS[5] && ' '}{today !== DAYS[5] && t('storm.done.next')}</p>}
             {scoreLine}
             {gate}
             <div className="storm-acts">
@@ -661,9 +657,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
               <section aria-labelledby="storm-no-h"><h2 id="storm-no-h" className="storm-h">{t('storm.no.title')}</h2>
                 <ul className="storm-nos">{refused.map((p) => <li key={p.id}><img src={p.thumb} alt="" width="48" height="48" /><span>{t(`storm.why.${p.why ?? 'unclear_photo'}`)}</span></li>)}</ul></section>
             )}
-            {hoods.size > 0 && <Quiet><Suspense fallback={null}><PostcardView hoods={[...hoods]} places={places} sent={cityHas} /></Suspense></Quiet>}
+            {home && <Quiet><Suspense fallback={null}><PostcardView home={home} places={places} sent={cityHas} /></Suspense></Quiet>}
             {msg && view !== 'home' && <p className="storm-msg" role="status">{msg}</p>}
-            <Quiet><Suspense fallback={null}><Passport hoods={hoods} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>
+            <Quiet><Suspense fallback={null}><Passport home={from === null ? home : null /* already on this screen, printing */} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>
           </>
         )}
       </div>
