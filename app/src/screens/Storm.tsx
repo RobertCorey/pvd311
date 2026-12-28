@@ -1,72 +1,65 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { STORM_KINDS, inStorm, stormPhase } from '@shared/storm';
-import { myReports } from '../api/me';
+import { STORM_KINDS, stormPhase } from '@shared/storm';
 import CategoryIcon from '../components/CategoryIcon';
 import Skyline from '../components/Skyline';
-import { useI18n } from '../i18n';
+import { useT } from '../i18n';
 import { track } from '../lib/analytics';
-import { useSession } from '../lib/auth';
+import { env } from '../storm/env';
+import Quiet from '../storm/Quiet';
 import './Storm.css';
+
+const StormGame = lazy(() => import('../storm/StormGame'));
 
 /** Rhode Island Energy's outage and downed-wire line (rienergy.com, providenceri.gov/pema; checked 2026-12-28). */
 const RIE_PHONE = '1-855-743-1102';
 
-/** /storm, "The After-Storm Walk": what to look for, what makes a good report and the walker's own count. Dates and
- *  kinds: shared/storm.ts. Only a report that was sent to the city adds to the count. No points, no ranking of people. */
+/** A part of the guide: open on the plain page, folded under the game. */
+const Part = ({ plain, title, children }: { plain: boolean; title: string; children: ReactNode }) => plain
+  ? <><h2 className="storm-h">{title}</h2>{children}</>
+  : <details className="storm-part"><summary>{title}</summary>{children}</details>;
+
+/** /storm, "The After-Storm Walk": the storm map (src/storm/StormGame.tsx), and under it what to look for, how to stay safe
+ *  and what makes a good report. Dates and kinds: shared/storm.ts. Without the map the page still does its job. */
 export default function Storm() {
-  const { t, lang } = useI18n();
-  const session = useSession();
-  const phase = stormPhase(Date.now());
-  /** Null until loaded, and when it can't be: the count is a bonus, so the page just leaves it out. */
-  const [mine, setMine] = useState<{ sent: number; waiting: number } | null>(null);
-  const uid = session?.uid;
+  const t = useT();
+  const phase = stormPhase(env.now());
+  const [plain, setPlain] = useState(false);
 
-  useEffect(() => {
-    if (!uid || phase === 'before') return;
-    let live = true;
-    myReports().then(({ items }) => {
-      const walk = items.filter((r) => inStorm(r.createdAt) && r.status !== 'rejected');
-      const sent = walk.filter((r) => r.status === 'sent').length;
-      if (live) setMine({ sent, waiting: walk.length - sent });
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [uid, phase]);
-
-  const num = (n: number) => n.toLocaleString(lang === 'es' ? 'es' : 'en-US');
+  const wires = (
+    <div className="notice notice-warn storm-wires" role="note">
+      <p><strong>{t('storm.wires.title')}</strong> {t('storm.wires.body')} <a href={`tel:${RIE_PHONE}`}>{t('storm.wires.call', { phone: RIE_PHONE })}</a></p>
+    </div>
+  );
 
   return (
     <section className="section storm">
-      <header className="storm-hero">
-        <h1>{t('storm.title')}</h1>
-        <p className="storm-dates">{t('storm.dates')}</p>
-        <p className="storm-lede">{t(phase === 'after' ? 'storm.after' : 'storm.lede')}</p>
-        {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
-        <Skyline className="storm-skyline" />
-      </header>
-
-      {mine && mine.sent + mine.waiting > 0 && (
-        <p className="storm-mine" role="status">
-          <b className="storm-mine-n">{num(mine.sent)}</b> {t(mine.sent === 1 ? 'storm.mine.sentOne' : 'storm.mine.sent')}
-          {mine.waiting > 0 && <span className="storm-mine-wait">{t('storm.mine.waiting', { n: num(mine.waiting) })}</span>}
-        </p>
+      {plain ? (
+        <header className="storm-hero">
+          <h1>{t('storm.title')}</h1>
+          <p className="storm-dates">{t('storm.dates')}</p>
+          <p className="storm-lede">{t(phase === 'after' ? 'storm.after' : 'storm.lede')}</p>
+          {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
+          <Skyline className="storm-skyline" />
+        </header>
+      ) : (
+        <Quiet onFail={() => setPlain(true)}><Suspense fallback={<div className="storm-wait" aria-hidden="true" />}><StormGame onFail={() => setPlain(true)} safety={phase !== 'after' && wires} /></Suspense></Quiet>
       )}
 
-      {phase !== 'after' && (
+      <div className="storm-guide">
+      {plain && phase !== 'after' && (
         <>
           <h2 className="storm-h">{t('storm.how.title')}</h2>
           <p className="storm-how">{t('storm.how.body')}</p>
         </>
       )}
-      {phase !== 'before' && <Link to="/" className="btn btn-primary" onClick={() => track('storm_pick', { category: 'any' })}>{t('storm.report')}</Link>}
+      {(plain ? phase !== 'before' : phase === 'after') && <Link to="/" className="btn btn-primary" onClick={() => track('storm_pick', { category: 'any' })}>{t('storm.report')}</Link>}
 
       {phase !== 'after' && (
         <>
-          <div className="notice notice-warn storm-wires" role="note">
-            <p><strong>{t('storm.wires.title')}</strong> {t('storm.wires.body')} <a href={`tel:${RIE_PHONE}`}>{t('storm.wires.call', { phone: RIE_PHONE })}</a></p>
-          </div>
+          {plain && wires}
 
-          <h2 className="storm-h">{t('storm.find.title')}</h2>
+          <Part plain={plain} title={t('storm.find.title')}>
           <ul className="storm-list">
             {STORM_KINDS.map((k) => {
               const body = (
@@ -89,13 +82,19 @@ export default function Storm() {
             })}
           </ul>
           <p className="storm-any">{t('storm.find.any')}</p>
+          </Part>
 
-          <h2 className="storm-h">{t('storm.good.title')}</h2>
+          <Part plain={plain} title={t('storm.good.title')}>
           <ul className="storm-good">
             {[1, 2, 3, 4, 5].map((i) => <li key={i}>{t(`storm.good.${i}`)}</li>)}
           </ul>
+          </Part>
         </>
       )}
+      {!plain && (
+        <p className="storm-small storm-credit">{t('storm.credit')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a></p>
+      )}
+      </div>
     </section>
   );
 }

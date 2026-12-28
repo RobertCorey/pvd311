@@ -53,9 +53,25 @@ async function violations(page: Page): Promise<string[]> {
   });
 }
 
+/** /storm with walks to choose from: the start is a tap in the middle of the map. */
+async function stormWalk(p: Page) {
+  await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm');
+  await p.getByRole('button', { name: 'Pick a walk' }).click();
+  await p.locator('.storm-stage.is-picking').waitFor(); await p.waitForTimeout(1000); // the map settles
+  await p.locator('.storm-stage canvas').click(); await p.locator('.storm-offers').waitFor();
+}
+
 const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['home', (p) => p.goto('/')],
-  ['storm', async (p) => { await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); }],
+  ['storm', async (p) => { await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.locator('.storm-pass').waitFor(); }],
+  // The walk's other views: three offers from a tap on the map, and one photo waiting for its answer.
+  ['storm-offers', async (p) => { await stormWalk(p); }],
+  ['storm-roll', async (p) => {
+    await stormWalk(p); await p.locator('.storm-offers .btn').first().click();
+    const jpeg = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 200; c.height = 150; c.getContext('2d')!.fillRect(20, 30, 90, 60); return c.toDataURL('image/jpeg').split(',')[1]; });
+    await p.locator('.storm-acts input[type=file]').setInputFiles([{ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpeg, 'base64') }]);
+    await p.locator('.storm-print').waitFor(); await p.waitForTimeout(500); // the print slides in
+  }],
   ['details', async (p) => { await p.goto('/'); await p.click('.cat-tile[data-group="streets"]'); await p.click('.type-row[data-category="pothole"]'); }],
   ['rows', async (p) => { await p.goto('/?g=streets'); }],
   ['facet', async (p) => { await p.goto('/?g=streets&o=sidewalk'); }],

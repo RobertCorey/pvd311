@@ -284,10 +284,16 @@ describe('the After-Storm Walk (shared/storm.ts)', () => {
     for (let i = 0; i < tries; i++) if ((await checkQuota(s.store, { ...ALICE, now: Date.parse(from) + i * 61_000 })).ok) ok++;
     return ok;
   };
-  it('one long walk fits 20 reports, up to 25 a day; the day before and the day after are the usual 5', async () => {
+  it('one long walk fits 20 reports, up to 25 a day; so does the Monday after, while photos can be added; before and after are the usual 5', async () => {
     expect(await day('2026-12-29T09:00:00-05:00', 30)).toBe(STORM_QUOTA.day);
     expect(await day('2026-12-28T09:00:00-05:00', 30)).toBe(QUOTA.day);
-    expect(await day('2027-01-04T09:00:00-05:00', 30)).toBe(QUOTA.day);
+    expect(await day('2027-01-04T09:00:00-05:00', 30)).toBe(STORM_QUOTA.day);
+    expect(await day('2027-01-05T09:00:00-05:00', 30)).toBe(QUOTA.day);
+  });
+  it('twenty reports on that Monday do not use up the rest of the week', async () => {
+    const s = memStore(), mon = Date.parse('2027-01-04T09:00:00-05:00');
+    for (let i = 0; i < 20; i++) await checkQuota(s.store, { ...ALICE, now: mon + i * 61_000 });
+    expect(await checkQuota(s.store, { ...ALICE, now: Date.parse('2027-01-05T09:00:00-05:00') })).toMatchObject({ ok: true });
   });
   it('the 60-second gap stays', async () => {
     const s = memStore(), now = Date.parse('2026-12-30T12:00:00-05:00');

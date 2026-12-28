@@ -6,6 +6,7 @@ import type { Report, ReportStatus } from '../../shared/types.js';
 import type { PortalControl } from './scout.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailRecord, EmailMeta } from './emaillog.js';
+import type { StormCheck } from '../../shared/stormPoints.js';
 
 export interface Env {
   BROWSER: Fetcher;
@@ -65,6 +66,8 @@ export interface UserDoc {
   push?: PushSub[];                        // web push subscriptions (POST/DELETE /api/me/push; pushAll drops the ones the push service says are gone)
   trusted?: boolean;                       // admin override for the per-account trust ramp
 }
+/** One check in stormWalks/{uid}.checks (storm.ts): never the photo, only its fingerprints. */
+export interface StoredCheck extends StormCheck { sha: string; dhash: string | null }
 export type PortalDraft = NonNullable<Report['portalDraft']>;
 
 /** firestore.ts — Firestore REST + Firebase Storage JSON API via service-account JWT. */
@@ -147,6 +150,14 @@ export interface Store {
    *  an endpoint has ONE owner — a new account on the same phone takes it over (push.ts claimPushEndpoint). */
   getPushOwner(id: string): Promise<{ uid: string } | null>;
   setPushOwner(id: string, uid: string): Promise<void>;
+  /** stormWalks/{uid} — one doc per walker for the whole event (storm.ts). `rev` = the doc's updateTime, null when there is none. */
+  getStormWalk(uid: string): Promise<{ checks: StoredCheck[]; rev: string | null }>;
+  /** Write the list if the doc is still at `rev` and, with `claimSha`, if nobody holds stormPhotos/{sha}: both or neither.
+   *  false = one of the two changed; read again. */
+  saveStormWalk(uid: string, checks: StoredCheck[], rev: string | null, claimSha: string | null): Promise<boolean>;
+  stormPhotoTaken(sha: string): Promise<boolean>;
+  /** Add n to the day's total and to one IP's and one account's count (both hashed) in meta/storm_{day}; returns the new counts. One write, no read. */
+  bumpStormDay(day: string, ip: string, person: string, n: number): Promise<{ total: number; ip: number; person: number }>;
 }
 
 /** Portal auth state (Playwright storageState JSON) persisted in meta/portalAuth. */

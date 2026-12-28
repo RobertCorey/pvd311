@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const PAGE_HEADS: Record<string, { title: string; description: string }> = {
   week: { title: 'This week in Providence · FixMyPVD', description: "A week of Providence 311 requests: what was reported, what the city closed and the busiest neighborhoods, from the city's public list." },
   street: { title: 'Map · FixMyPVD', description: "Every request on Providence 311's public list, on a map: what's open on your street and what the city closed." },
-  storm: { title: 'The After-Storm Walk · FixMyPVD', description: 'December 29 to January 3: take a walk, look for blocked drains and downed branches, and send what you find to Providence 311.' },
+  storm: { title: 'The After-Storm Walk · FixMyPVD', description: 'December 29 to January 3: go for a walk, photograph the storm drains you pass, and clear the storm off the map of Providence.' },
 };
 function pageHeads(): Plugin {
   return {

@@ -97,7 +97,7 @@ export async function handleMe(request: Request, url: URL, env: Env, deps: MeDep
   }
 
   if (path === '/api/me/reports' && m === 'GET') {
-    const items = (await store.findReportsByOwner(user.uid, 100)).map((r) => deps.project(r, viewer));
+    const items = (await store.findReportsByOwner(user.uid, 100)).map((r) => ({ ...deps.project(r, viewer), clientId: r.clientId ?? null }));
     return json({ items });
   }
 
