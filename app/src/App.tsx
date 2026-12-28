@@ -14,6 +14,7 @@ const MyReports = lazy(() => import('./screens/MyReports'));
 const Account = lazy(() => import('./screens/Account'));
 const Admin = lazy(() => import('./screens/Admin'));
 const Street = lazy(() => import('./screens/Street'));
+const Storm = lazy(() => import('./screens/Storm'));
 const Week = lazy(() => import('./screens/Week'));
 
 /** While a route chunk loads, /week shows a screen-tall blank instead of nothing: with an empty <main> the footer paints
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="/my" element={<MyReports />} />
           <Route path="/street" element={<Street />} />
           <Route path="/week" element={<Week />} />
+          <Route path="/storm" element={<Storm />} />
           <Route path="/account" element={<Account />} />
           <Route path="/account/updates" element={<Account />} />
           <Route path="/admin" element={<Admin />} />

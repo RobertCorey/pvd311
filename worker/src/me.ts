@@ -250,13 +250,15 @@ export async function cancelReport(id: string, store: Store, auth: AuthUser): Pr
 
 /** Per-account standing for the HITL ramp (hitl.ts): 'trusted' = an admin `trusted` flag, or a clean history (≥ n filed,
  *  0 rejected by a human/auto gate); 'rejected' = any such rejection (the brake: every report reviewed); 'new' = clean but
- *  fewer than n filed (reviewed only when it looks off, since 2026-10-30). A report the reporter cancelled is NOT a rejection. */
+ *  fewer than n filed (reviewed only when it looks off, since 2026-10-30). A report the reporter cancelled is NOT a
+ *  rejection, and neither is an automatic duplicate (2026-12-28): two people finding the same blocked drain is honest. */
+const isDuplicate = (r: ReportDoc) => r.status === 'auto-rejected' && /^Duplicate:/.test(r.statusDetail ?? '');
 export async function accountStanding(store: Store, uid: string, n: number): Promise<'trusted' | 'new' | 'rejected'> {
   const u = await store.getUser(uid);
   if (u?.trusted) return 'trusted';
   const mine = await store.findReportsByOwner(uid, 200);
   const sent = mine.filter((r) => r.status === 'submitted').length;
-  const rejected = mine.filter((r) => (r.status === 'rejected' || r.status === 'auto-rejected') && !r.cancelledByReporter).length;
+  const rejected = mine.filter((r) => (r.status === 'rejected' || r.status === 'auto-rejected') && !r.cancelledByReporter && !isDuplicate(r)).length;
   if (rejected > 0) return 'rejected';
   return sent >= n ? 'trusted' : 'new';
 }

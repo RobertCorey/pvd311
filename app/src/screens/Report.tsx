@@ -14,6 +14,7 @@ import { BRAND } from '../brand';
 import { useI18n, useT } from '../i18n';
 import CategoryIcon from '../components/CategoryIcon';
 import HomeWeekStrip from '../components/HomeWeekStrip';
+import StormBanner from '../components/StormBanner';
 import SavedAddresses from '../components/SavedAddresses';
 import './Report.css';
 
@@ -502,6 +503,7 @@ export default function Report() {
         )}
         {/* The level-1 hero and the search box sit OUTSIDE the branch below so their DOM nodes persist across
             idle → results: a remount would blur the input and dismiss the phone keyboard mid-word. */}
+        {!openGroup && <StormBanner />}
         {!openGroup && (
           <div className="home-hero">
             <h1>{t('report.whatsWrong')}</h1>
