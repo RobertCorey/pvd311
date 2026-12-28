@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { getReport } from '../api/client';
 import { ApiError, type ReportView, type TimelineEntry } from '../api/types';
@@ -8,11 +8,14 @@ import CategoryIcon from '../components/CategoryIcon';
 import { neighborhoodAt } from '../lib/neighborhoods';
 import { shortLabel } from '../lib/categories';
 import OwnerActions from '../components/OwnerActions';
+import { useSession } from '../lib/auth';
 import CityAskCard from '../components/CityAskCard';
 import { inStorm } from '@shared/storm';
 import TrackNear from '../components/TrackNear';
 import { track } from '../lib/analytics';
 import './Track.css';
+
+const SignInGate = lazy(() => import('../components/SignInGate'));
 
 type Tone = 'progress' | 'ok' | 'closed' | 'warn';
 interface StatusInfo { headline: string; tone: Tone; explainer?: string; portalLink?: boolean; }
@@ -139,6 +142,7 @@ export default function Track() {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const session = useSession();
   const t = useT();
 
   const justSubmitted = (location.state as { justSubmitted?: boolean } | null)?.justSubmitted === true
@@ -365,6 +369,7 @@ export default function Track() {
       )}
 
       <OwnerActions id={id!} view={view} onChange={() => load({ silent: true })} />
+      {session?.guest && view.mine && <Suspense fallback={null}><SignInGate storm="claim" returnTo={`/r/${id}`} onSignedIn={() => load({ silent: true })} /></Suspense>}
     </section>
   );
 }

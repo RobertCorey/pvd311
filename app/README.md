@@ -1,6 +1,6 @@
 # FixMyPVD client (`app/`)
 
-Vite + React 19 + TypeScript, installable PWA. Talks **only** to the Cloudflare Worker API (`worker/`); no Firebase SDK (auth is Firebase REST in `src/lib/auth.ts`). Accounts are required to send a report (gate at Send; draft survives the round trip). Product spec: `../docs/product-spec.md`. Wire contract: `../docs/api.md` (types mirrored in `src/api/types.ts`).
+Vite + React 19 + TypeScript, installable PWA. Talks **only** to the Cloudflare Worker API (`worker/`); no Firebase SDK (auth is Firebase REST in `src/lib/auth.ts`). To send a report people sign in or go as a guest (gate at Send; draft survives the round trip). Product spec: `../docs/product-spec.md`. Wire contract: `../docs/api.md` (types mirrored in `src/api/types.ts`).
 
 Pages: `/` report · `/street` the Map (every case on the city's public 311 list; filters, neighborhoods `?n=`, a case page `?case=`) · `/week` "This week in Providence" (Monday–Sunday weeks, `?until=` for a past one) · `/my` My reports · `/account` and `/account/updates` (every email and phone notification: your reports, your streets' Monday emails, requests you follow, the Monday city email, this phone) · `/r/:id` tracking · `/about` · `/privacy`. The Worker sends the Monday emails (one per saved street that is on, and the city's week).
 

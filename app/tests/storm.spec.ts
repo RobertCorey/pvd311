@@ -5,13 +5,16 @@ import { SESSION } from './street-mocks';
 const API = 'https://pvd311-worker.pvd311-worker.workers.dev';
 const DURING = '2026-12-29T13:00:00-05:00';
 
-async function open(page: Page, path: string, at: string, o: { items?: object[]; signedIn?: boolean; film?: boolean } = {}) {
+async function open(page: Page, path: string, at: string, o: { items?: object[]; signedIn?: boolean; guest?: boolean; film?: boolean } = {}) {
   await page.clock.install({ time: new Date(at) });
   if (!o.film) await page.addInitScript(() => { localStorage.setItem('fixmypvd.storm.film', '1'); localStorage.setItem('fixmypvd.storm.how', '1'); }); // seen already
   if (o.signedIn) await page.addInitScript((s) => localStorage.setItem('fixmypvd.session', JSON.stringify(s)), { ...SESSION, expiresAt: Date.parse('2027-06-01') });
   await page.route(/api\.fixmypvd\.org|arcgis\.com|openstreetmap\.org\/\d/, (r) => r.abort());
   await page.route(`${API}/**`, (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
   await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: o.items ?? [] }) }));
+  // A phone that can be a guest, or by default can't: then the sign-in card is what's left.
+  await page.route(/identitytoolkit/, (r) => (o.guest ? r.fulfill({ json: { localId: 'g1', idToken: 'gtok', refreshToken: 'grt', expiresIn: '864000' } }) : r.fulfill({ status: 400, json: { error: { message: 'OPERATION_NOT_ALLOWED' } } })));
+  if (o.guest) await page.route(`${API}/api/me`, (r) => r.fulfill({ json: { uid: 'g1', email: null, prefs: {}, addresses: [], quota: null } }));
   await page.goto(path);
 }
 const item = (n: number, status: string, createdAt = '2026-12-29T17:00:00Z', category = 'graffiti') => ({ id: `r${n}`, category, categoryLabel: 'x', address: 'x', createdAt, status });
@@ -299,6 +302,20 @@ test('outside the city, or with a phone that is not sure where it is, there is n
   await page.context().setGeolocation({ latitude: 42.36, longitude: -71.06, accuracy: 8 });
   await expect(page.getByText("You're outside Providence")).toBeVisible();
   await expect(camera(page)).toHaveCount(0);
+  await expect(page.locator('.storm-going')).toHaveCount(0); // no "closest to you: 38 mi"
+});
+
+test('a phone that stops knowing where it is offers no check-in at the last corner it was sure of', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await walk(page);
+  await expect(page.getByRole('button', { name: /^Check in/ })).toBeVisible();
+  await stand(page, 1, 300);
+  await page.waitForTimeout(300); // the vague answer has to arrive before its wait can be moved on
+  await page.clock.fastForward(46_000);
+  await expect(page.locator('.storm-need')).toContainText("We can't find you yet");
+  await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0);
+  await stand(page, 1);
+  await expect(page.locator('.storm-going')).toContainText("You're hereCole Ave & Faunce Dr"); // and it is back by itself
 });
 
 test('a suggested route starts where they stand, and its corners come up one after another', async ({ page }) => {
@@ -432,6 +449,26 @@ test('signed out: a find is sent from its card, then a code on the same page, an
   expect(sent).toContain('name="photo"');
   await expect(camera(page)).toBeAttached();
   await expect(page.locator('.gate')).toHaveCount(0);
+});
+
+test('a guest: check in and send without signing in, then the storm page offers to sign in and keep it', async ({ page }) => {
+  await open(page, '/storm', DURING, { guest: true });
+  const auth: string[] = [];
+  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  await page.route(`${API}/api/storm/checkin`, (r) => { auth.push(r.request().headers().authorization); return r.fulfill({ json: { checks: [] } }); });
+  await page.route(`${API}/api/report`, (r) => { auth.push(r.request().headers().authorization); return r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'tree', createdAt: DURING } }); });
+  await walk(page);
+  await tapIn(page, 0);
+  await expect.poll(() => auth).toEqual(['Bearer gtok']);
+  await snap(page, 0, (await pictures(page, 1))[0]);
+  await page.locator('.storm-what').getByRole('button', { name: 'Branch or tree down' }).click();
+  await page.getByRole('button', { name: 'Send to Providence 311 +20' }).click();
+  await expect(page.locator('.storm-found')).toContainText('+20');
+  await expect.poll(() => auth).toEqual(['Bearer gtok', 'Bearer gtok']);
+  await expect(page.locator('.gate')).toHaveCount(0); // nothing asked while they walk
+  await page.getByRole('button', { name: "I'm done" }).click();
+  await expect(page.locator('.storm-score')).toContainText('25 points');
+  await expect(page.locator('.gate-claim')).toContainText('Want to hear what the city does?');
 });
 
 test('"something else" needs words, on the same card', async ({ page }) => {

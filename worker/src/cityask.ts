@@ -311,6 +311,18 @@ export async function syncCityAsks(
   return out;
 }
 
+/** A guest's report got an owner with an address (guest.ts): mail the city's question if it is still open and nobody was
+ *  told by email yet. */
+export async function mailOpenAsk(env: Env, deps: { store: Store; mailer: Mailer }, report: ReportDoc): Promise<void> {
+  const asks = report.cityAsks ?? [], last = asks[asks.length - 1];
+  const to = last && !last.notifiedAt && askState(last, report, Date.now()).open ? await ownerEmail(deps.store, report) : null;
+  if (!last || !to) return;
+  const caseId = caseOf(report);
+  const m = askEmail({ reminder: false, caseId, category: categoryWords(report), address: report.address, trackUrl: trackUrl(env, report.id), cityText: last.text });
+  await deps.mailer.sendTo(to, m.subject, m.html, { replyTo: env.RELAY_ADDRESS ?? 'cases@fixmypvd.org', kind: 'ask', reportId: report.id, caseId });
+  await deps.store.patchReport(report.id, { cityAsks: asks.map((a) => (a === last ? { ...a, notifiedAt: new Date().toISOString() } : a)) });
+}
+
 // ── Answers ───────────────────────────────────────────────────────────────────────────
 
 export type AnswerError = 'no_ask' | 'case_closed' | 'expired' | 'invalid_text' | 'too_many' | 'too_soon' | 'blocked' | 'send_failed';

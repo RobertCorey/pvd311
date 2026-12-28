@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useT } from '../i18n';
-import { authErrorKey, codeSentTo, completeSignInLink, forgetCode, isSignInLink, pendingEmail, sendSignInLink, signOut, takeReturnTo, useSession } from '../lib/auth';
+import { authErrorKey, codeSentTo, completeSignInLink, forgetCode, isSignInLink, pendingEmail, sendSignInLink, signOut, takeReturnTo, useAccount } from '../lib/auth';
 import { getMe, updateMe, type Me } from '../api/me';
 import GoogleSignInButton, { googleOffered } from '../components/GoogleSignInButton';
 import SignInCode from '../components/SignInCode';
@@ -13,7 +13,7 @@ type Phase = 'idle' | 'busy' | 'sent' | 'error';
 const UPDATES = '/account/updates';
 
 export default function Account() {
-  const session = useSession();
+  const session = useAccount();
   const navigate = useNavigate();
   const updates = useLocation().pathname.replace(/\/+$/, '') === UPDATES;
   // Already signed in and asked to come back somewhere (e.g. a parked report) → go there.

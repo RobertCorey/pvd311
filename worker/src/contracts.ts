@@ -64,6 +64,8 @@ export interface UserDoc {
   cityFollowing?: string[];                // public city case GUIDs (cityCases/{guid}), newest first (≤ 100) — cityfollow.ts
   cityFollowedAt?: Record<string, string>; // guid → ISO when followed (feeds FollowedCase.followedAt; pruned with cityFollowing)
   push?: PushSub[];                        // web push subscriptions (POST/DELETE /api/me/push; pushAll drops the ones the push service says are gone)
+  claimedBy?: string;                      // a guest (provider 'anonymous') whose things moved to this account (guest.ts)
+  claimedAt?: string;
   trusted?: boolean;                       // admin override for the per-account trust ramp
 }
 /** `keep`: they signed up after the page stopped saying the address gets deleted (2026-12-28). Without it, it is. */

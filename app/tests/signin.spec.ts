@@ -19,13 +19,15 @@ const UA = {
 /** Google's script, as far as we use it: a button that answers with a credential when tapped. */
 const GSI = `window.google={accounts:{id:{initialize(o){window.__cb=o.callback},renderButton(el,o){const b=document.createElement('button');b.type='button';b.textContent='Continue with Google';b.style.cssText='height:44px;width:'+o.width+'px';b.onclick=()=>window.__cb({credential:'g'});el.replaceChildren(b)},prompt(){}}}}`;
 
-async function world(page: Page, o: { gsi?: 'ok' | 'fail'; link?: { status: number; json: object }; idp?: object } = {}) {
+async function world(page: Page, o: { guest?: boolean; gsi?: 'ok' | 'fail'; link?: { status: number; json: object }; idp?: object } = {}) {
   await page.route(/api\.fixmypvd\.org|arcgis\.com|openstreetmap\.org\/\d/, (r) => r.abort());
   await page.route(`${API}/**`, (r) => r.fulfill({ status: 404, json: {} }));
   await page.route('https://accounts.google.com/**', (r) => (o.gsi === 'fail' ? r.abort() : r.fulfill({ contentType: 'text/javascript', body: GSI })));
+  // An anonymous login of its own; the real one above is asked for by address or credential.
+  await page.route(`${API}/api/me`, (r) => (o.guest === false ? r.fulfill({ status: 429, json: { error: 'guest_limit' } }) : r.fulfill({ json: { uid: 'g1', email: null, prefs: {}, addresses: [], quota: null } })));
   await page.route(`${API}/api/auth/link`, (r) => r.fulfill(o.link ?? { json: { sent: true } }));
   await page.route(`${API}/api/auth/code`, (r) => r.fulfill({ json: { oobCode: 'oob' } }));
-  await page.route(/identitytoolkit/, (r) => r.fulfill({ json: o.idp ?? { localId: 'u1', email: 'wes@example.com', idToken: 'tok', refreshToken: 'rt', expiresIn: '3600' } }));
+  await page.route(/identitytoolkit/, (r) => r.fulfill({ json: r.request().url().includes('accounts:signUp') ? { localId: 'g1', idToken: 'gtok', refreshToken: 'grt', expiresIn: '3600' } : o.idp ?? { localId: 'u1', email: 'wes@example.com', idToken: 'tok', refreshToken: 'rt', expiresIn: '3600' } }));
   await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [] } }));
   await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
 }
@@ -41,6 +43,14 @@ async function toGate(page: Page) {
 }
 const google = (page: Page) => page.getByRole('button', { name: 'Continue with Google' });
 const email = (page: Page) => page.getByRole('textbox', { name: 'Email address' });
+/** Both measured in the same frame: the card may still be scrolling into view. */
+async function boxes(page: Page) {
+  await expect(google(page)).toBeVisible();
+  return page.evaluate(() => {
+    const at = (el: Element) => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; };
+    return { g: at(document.querySelector('.gsi-btn button')!), e: at(document.querySelector('#gate-email, #account-email')!) };
+  });
+}
 async function askCode(page: Page) {
   await email(page).fill('wes@example.com');
   await page.getByRole('button', { name: 'Email me a code' }).click();
@@ -67,7 +77,7 @@ for (const path of ['report', 'account'] as const) {
     await world(page);
     await page.setViewportSize({ width: 320, height: 640 });
     if (path === 'report') await toGate(page); else await page.goto('/account?returnTo=%2Fabout');
-    const g = (await google(page).boundingBox())!, e = (await email(page).boundingBox())!;
+    const { g, e } = await boxes(page);
     expect(g.y + g.height).toBeLessThan(e.y);
     expect(g.x).toBeGreaterThanOrEqual(0);
     expect(g.x + g.width).toBeLessThanOrEqual(e.x + e.width + 1);
@@ -116,7 +126,7 @@ test("the day's emails used up: the gate says so, with Google and without", asyn
   await toGate(page);
   await email(page).fill('wes@example.com');
   await page.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(page.locator('.gate').getByRole('alert')).toContainText('Use Google instead');
+  await expect(page.locator('.gate').getByRole('alert')).toContainText('still send it as a guest');
   await page.unroute('https://accounts.google.com/**');
   await page.route('https://accounts.google.com/**', (r) => r.abort());
   await page.goto('/account');
@@ -184,12 +194,60 @@ test('storm game: Google first on its sign-in card, and the walk is kept', async
   let sent: unknown = null;
   await page.route(`${API}/api/storm/checkin`, (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { checks: [] } }); });
   await page.goto('/storm');
-  const g = (await google(page).boundingBox())!, e = (await email(page).boundingBox())!;
+  const { g, e } = await boxes(page);
   expect(g.y + g.height).toBeLessThan(e.y);
   await google(page).click();
   await expect(page.locator('.gate')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('fixmypvd.storm.v1'))).toContain('Cole Ave & Faunce Dr');
   await expect.poll(() => JSON.stringify(sent)).toContain('41.8443');
+});
+
+const REPORT = { id: 'abc123xyz0', category: 'missed_trash', categoryLabel: 'x', address: '25 Dorrance St', lat: null, lng: null, photoUrl: null, createdAt: '2026-12-29T17:00:00Z', status: 'received', portalCaseId: null, portalStatus: null, timeline: [], nextUpdateHint: null, mine: true, following: false, editable: true, description: 'bins' };
+
+test('send as a guest: one tap from the gate, then the report page offers to claim it, and claiming moves the guest first', async ({ page }) => {
+  await world(page);
+  await page.route(`${API}/api/report`, (r) => r.fulfill({ status: 201, json: { id: REPORT.id, trackingUrl: `/r/${REPORT.id}`, category: 'missed_trash', createdAt: REPORT.createdAt } }));
+  await page.route(`${API}/api/reports/${REPORT.id}`, (r) => r.fulfill({ json: REPORT }));
+  const claims: { auth: string; body: unknown }[] = [];
+  let up = false;
+  await page.route(`${API}/api/me/claim`, (r) => { claims.push({ auth: r.request().headers()['authorization'], body: r.request().postDataJSON() }); return up ? r.fulfill({ json: { reports: 1 } }) : r.fulfill({ status: 500, json: {} }); });
+  await toGate(page);
+  const [req] = await Promise.all([page.waitForRequest(`${API}/api/report`), page.getByRole('button', { name: 'Send as a guest' }).click()]);
+  expect(req.headers()['authorization']).toBe('Bearer gtok');
+  await expect(page).toHaveURL(new RegExp(`/r/${REPORT.id}$`));
+  await expect(page.locator('.gate-claim')).toContainText('Want to hear what the city does?');
+  await expect(page.locator('.header-link', { hasText: 'Sign in' })).toBeVisible(); // a guest is not an account
+  await google(page).click();
+  await expect(page.locator('.gate')).toHaveCount(0);
+  expect(claims).toEqual([{ auth: 'Bearer tok', body: { guestToken: 'gtok' } }]);
+  // The server was down for it: the next visit tries again, then lets go of the guest.
+  up = true;
+  await page.reload();
+  await expect.poll(() => claims.length, { timeout: 6000 }).toBe(2);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('fixmypvd.guest'))).toBeNull();
+});
+
+test('no more guests on this network: the gate says so and nothing is sent', async ({ page }) => {
+  await world(page, { guest: false });
+  let sent = false;
+  page.on('request', (r) => { if (r.url() === `${API}/api/report`) sent = true; });
+  await toGate(page);
+  await page.getByRole('button', { name: 'Send as a guest' }).click();
+  await expect(page.locator('.gate').getByRole('alert')).toContainText('Too many guests');
+  expect(sent).toBe(false);
+  expect(await page.evaluate(() => localStorage.getItem('fixmypvd.session'))).toBeNull();
+});
+
+test('a guest: /account asks to sign in, /my lists their reports with the claim card', async ({ page }) => {
+  await world(page);
+  await page.route(`${API}/api/me/reports*`, (r) => r.fulfill({ json: { items: [REPORT] } }));
+  await page.addInitScript(() => { if (!localStorage.getItem('fixmypvd.session')) localStorage.setItem('fixmypvd.session', JSON.stringify({ uid: 'g1', email: null, idToken: 'gtok', refreshToken: 'grt', expiresAt: Date.now() + 3_600_000, provider: 'guest', guest: true })); });
+  await page.goto('/account');
+  await expect(google(page)).toBeVisible();
+  await page.goto('/my');
+  await expect(page.locator('.my-row')).toHaveCount(1);
+  await expect(page.locator('.gate-claim')).toBeVisible();
+  await expect(page.locator('.tabbar')).toBeVisible();
 });
 
 test('signed out in one tab, signed out in the other', async ({ page, context }) => {

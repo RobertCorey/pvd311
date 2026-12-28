@@ -1,6 +1,6 @@
 /**
  * Public app API — the ONLY thing the client talks to. No Firebase SDK in the client.
- *   POST /api/report      multipart → creates the report (account REQUIRED: Firebase ID token — the sign-in is the human check; reporter quota per mailbox + IP, quota.ts)
+ *   POST /api/report      multipart → creates the report (Firebase ID token REQUIRED: an account or a guest, guest.ts; reporter quota per mailbox or guest + network, quota.ts)
  *   POST /api/auth/link   JSON → Worker-minted sign-in link and code by email (authmail.ts)
  *   POST /api/auth/code   JSON → that code, for a one-time code the client signs in with
  *   POST /api/intake      JSON → moderation flags + optional wording cleanup (AI; never blocks submit)
@@ -14,6 +14,7 @@
  *   GET  /api/stats       → { filed } public counter
  *   GET  /api/photos/:id  → photo bytes
  *   /api/me/*, PATCH /api/reports/:id, POST /api/reports/:id/cancel → me.ts (Firebase ID token required; see auth.ts)
+ *   POST /api/me/claim    → a guest's reports and check-ins move to the account that just signed in (guest.ts)
  *   POST /api/reports/:id/answer → the owner's answer to the city's request for more information (cityask.ts)
  *   /api/admin/*          → adminapi.ts (ID token + ADMIN_EMAILS allowlist, Google provider; or GET with x-admin-token = ADMIN_READ_TOKEN)
  *   POST /api/storm/checkin, GET /api/storm/me → the After-Storm Walk's check-ins (storm.ts; ID token required)
@@ -40,6 +41,7 @@ import { handleStreet, handleStreetCase, handleStreetCity, handleStreetMap } fro
 import { handleWeek } from './week.js';
 import { checkIn, myStorm, stormCrew, stormReported } from './storm.js';
 import { stormNotify } from './stormopen.js';
+import { claimGuest, guestRefusal } from './guest.js';
 import type { Mailer } from './contracts.js';
 
 const DEFAULT_ORIGINS = ['https://fixmypvd.org', 'https://www.fixmypvd.org', 'https://fixmypvd.com', 'https://pvdsnow.org', 'https://www.pvdsnow.org', 'https://pvd-snow-report.web.app', 'https://pvd-snow-report.firebaseapp.com'];
@@ -72,7 +74,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
   const cors = corsHeaders(env, request.headers.get('origin'));
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   try {
-    let resp: Response;
+    let resp: Response, refused: Response | null;
     const reportId = /^\/api\/reports\/([A-Za-z0-9_-]{10,64})(\/cancel|\/answer)?$/.exec(url.pathname);
     const isCreate = request.method === 'POST' && url.pathname === '/api/report';
     const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || (url.pathname.startsWith('/api/storm/') && url.pathname !== '/api/storm/crew' && url.pathname !== '/api/storm/notify') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
@@ -80,6 +82,8 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     if (request.method === 'POST' && url.pathname === '/api/ui') resp = await recordUi(request, env, (o) => originOk(env, o));
     else if (isCreate && !auth) resp = json({ error: 'auth_required' }, 401);
     else if (needsAuth && !auth && !(url.pathname.startsWith('/api/admin') && adminReadTokenOk(env, request))) resp = json({ error: 'unauthenticated' }, 401);
+    else if (auth && (needsAuth || isCreate) && !url.pathname.startsWith('/api/admin') && (refused = await guestRefusal(deps.store, auth, clientIp(request), isCreate))) resp = refused;
+    else if (request.method === 'POST' && url.pathname === '/api/me/claim') resp = await claimGuest(request, env, { store: deps.store, mailer: deps.mailer ?? createMailer(env) }, auth!);
     else if (url.pathname.startsWith('/api/admin')) resp = await handleAdmin(request, url, env, deps.store, auth);
     else if (url.pathname.startsWith('/api/me')) resp = await handleMe(request, url, env, { store: deps.store, project: projectReport, admin: isAdmin(env, auth) }, auth!);
     else if (request.method === 'PATCH' && reportId && !reportId[2]) resp = await editReport(reportId[1], request, deps.store, auth!);

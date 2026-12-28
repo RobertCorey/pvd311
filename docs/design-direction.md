@@ -70,7 +70,9 @@ Chosen because they're *ownable* (no seal, no trademarks), cheap to render, and 
 - **Skyline signature** in the footer on every page: triple-decker · Industrial Trust "Superman" tower · the pedestrian bridge with braziers · State House dome (no figure, no seal) · a steeple. Line art in ink, flames in ember. Plus the line "Made in Providence · the Creative Capital".
 - Kept out on purpose: the Big Blue Bug (trademark), Del's yellow (breaks the two-ink system), dialect microcopy ("wicked") — reads as costume.
 
-## Sign-in gate (accounts required, 2026-08-22)
+## Sign-in gate (accounts required, 2026-08-22; guests too since 2026-12-28)
+
+**Now:** Google first, then the email code, then "Send as a guest" as a full-width button. No Google button inside other apps' browsers (`lib/inApp.ts`), where Google refuses. `storm="claim"` is the same card offered to a guest after a report. The rest of this section is the original brief.
 
 Lives at the **Send** step, not at the tile tap: the composed report stays above, the card replaces the submit bar and reads as *one more step* — "One more step · Pothole" strip, "Sign in to send it", one why-line (the city can reach you; one person can't flood 311), email + ember CTA, what-happens-next hint, OR + Google, fine print with the not-the-city line, ghost "Not yet — back to my report". Returning users never see it (session persists) so the ≤45 s path holds. `components/SignInGate.tsx` + `.css`, strings `gate.*`.
 

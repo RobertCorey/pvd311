@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n';
-import { useSession } from '../lib/auth';
+import { useAccount } from '../lib/auth';
 import { getMe } from '../api/me';
 import { adminAct, adminEngine, adminOverview, type AdminAction, type AdminOverview as OverviewData, type AdminReport } from '../api/admin';
 import { ApiError } from '../api/types';
@@ -46,7 +46,7 @@ export const ACTIONS: Record<string, AdminAction[]> = { awaiting_review: ['appro
  */
 export default function Admin() {
   const t = useT();
-  const session = useSession();
+  const session = useAccount();
   const [adminFlag, setAdminFlag] = useState<boolean | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const gate: Gate = !session ? 'signedOut' : adminFlag == null ? 'checking' : adminFlag ? 'admin' : 'notAdmin';

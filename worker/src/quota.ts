@@ -82,7 +82,15 @@ export function paceIdentity(uid: string, email: string | null | undefined): str
   return `${local}@${domain}`;
 }
 export const identityKey = (uid: string, email: string | null | undefined) => `u_${paceIdentity(uid, email)}`;
-export const ipKey = (ip: string) => `ip_${ip}`;
+/** The network an address is on: an IPv6 phone changes address at will inside its /64, so that is what counts. */
+export function network(ip: string): string {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
+  const all = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return `${all.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':')}::`;
+}
+export const ipKey = (ip: string) => `ip_${network(ip)}`;
 const metaId = (key: string) => `pace_${key.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 120)}`;
 
 // ── records ─────────────────────────────────────────────────
@@ -170,6 +178,14 @@ export async function refundQuota(store: Store, slot: QuotaSlot | null | undefin
     const weekCount = rec.week === slot.week ? Math.max(0, rec.weekCount - 1) : rec.weekCount;
     if (dayCount !== rec.dayCount || weekCount !== rec.weekCount) await store.setMeta(id, { ...rec, dayCount, weekCount });
   }
+}
+
+/** A guest became an account (guest.ts): what the guest used counts there too, or claiming would be a fresh quota. */
+export async function moveQuota(store: Store, from: string, to: string, now = Date.now()): Promise<void> {
+  const raw = await store.getMeta<QuotaRec | LegacyRec>(metaId(from));
+  if (!raw || from === to) return;
+  const a = normalize(raw, now), b = normalize(await store.getMeta<QuotaRec | LegacyRec>(metaId(to)), now);
+  await store.setMeta(metaId(to), { ...b, last: Math.max(a.last, b.last), dayCount: a.dayCount + b.dayCount, weekCount: a.weekCount + b.weekCount });
 }
 
 export const _test = { normalize, metaId };

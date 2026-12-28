@@ -22,7 +22,7 @@ export default function OwnerActions({ id, view, onChange }: { id: string; view:
   const [msg, setMsg] = useState<'saved' | 'cancelled' | 'locked' | 'error' | null>(null);
   const [followed, setFollowed] = useState(view.following === true);
 
-  if (!session) return null;
+  if (!session || (session.guest && !view.mine)) return null; // following needs an address
 
   async function run(fn: () => Promise<unknown>, ok: 'saved' | 'cancelled' | null) {
     setBusy(true); setMsg(null);

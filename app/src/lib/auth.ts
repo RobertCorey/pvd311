@@ -1,4 +1,4 @@
-// Accounts are REQUIRED to report (optional to browse). Identity = Firebase Auth driven over its REST API (no SDK); the Worker verifies the ID token.
+// To report, someone has an account or is a guest (ensureGuest); browsing needs neither. Identity = Firebase Auth driven over its REST API (no SDK); the Worker verifies the ID token.
 // Providers: email link (Worker-minted, sent via Resend) and Google (GIS credential → signInWithIdp, when VITE_GOOGLE_CLIENT_ID is set).
 // Session = { idToken, refreshToken, expiresAt, uid, email } in localStorage; refreshed ~5 min before expiry.
 import { useEffect, useState } from 'react';
@@ -12,15 +12,18 @@ const PENDING_EMAIL_KEY = 'fixmypvd.pendingEmail';
 const CODE_AT_KEY = 'fixmypvd.codeAt';
 const RETURN_TO_KEY = 'fixmypvd.returnTo';
 
-export interface Session { uid: string; email: string | null; idToken: string; refreshToken: string; expiresAt: number; provider: 'email' | 'google' }
+export interface Session { uid: string; email: string | null; idToken: string; refreshToken: string; expiresAt: number; provider: 'email' | 'google' | 'guest';
+  /** An anonymous login: it can check in and report, and has no address. A real sign-in takes its things over. */
+  guest?: true }
 
 export class AuthError extends Error { code: string; constructor(code: string) { super(code); this.code = code; } }
 /** Map an auth failure to the i18n suffix both sign-in surfaces use (`account.error.*` / `gate.error.*`). */
-export function authErrorKey(e: unknown): 'email' | 'link' | 'code' | 'rate' | 'limit' | 'useEmail' | 'generic' {
+export function authErrorKey(e: unknown): 'email' | 'link' | 'code' | 'rate' | 'limit' | 'useEmail' | 'guest' | 'generic' {
   const code = e instanceof AuthError ? e.code : '';
   if (/INVALID_EMAIL|MISSING_EMAIL/.test(code)) return 'email';
   if (code === 'INVALID_CODE') return 'code';
   if (code === 'EMAIL_LIMIT') return 'limit'; // the day's emails are used up: trying again won't help
+  if (code === 'GUEST_LIMIT') return 'guest';
   if (code === 'NEED_CONFIRMATION') return 'useEmail';
   if (/INVALID_OOB_CODE|EXPIRED_OOB_CODE|INVALID_LOGIN_CREDENTIALS/.test(code)) return 'link';
   if (/TOO_MANY_ATTEMPTS|QUOTA|RATE/.test(code)) return 'rate';
@@ -59,6 +62,9 @@ export function useSession(): Session | null {
   useEffect(() => onAuthChange(setS), []);
   return s;
 }
+
+/** The signed-in account; a guest is none. For everything that needs an address, or asks people to sign in. */
+export function useAccount(): Session | null { const s = useSession(); return s?.guest ? null : s; }
 
 async function idp<T>(method: string, body: Record<string, unknown>): Promise<T> {
   const resp = await fetch(`${IDP}/accounts:${method}?key=${API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -126,7 +132,7 @@ async function finishEmail(email: string, oobCode: string, method: 'email' | 'co
   const d = await idp<{ localId: string; email: string; idToken: string; refreshToken: string; expiresIn: string }>('signInWithEmailLink', { oobCode, email: email.trim().toLowerCase() });
   try { localStorage.removeItem(PENDING_EMAIL_KEY); if (method === 'code') localStorage.removeItem(RETURN_TO_KEY); /* already there */ } catch { /* ignore */ }
   forgetCode();
-  const s = fromTokens(d, 'email'); set(s); track('login', { method }); return s;
+  return adopt(fromTokens(d, 'email'), method);
 }
 
 // ── Google (GIS) ──
@@ -152,10 +158,68 @@ export async function signInWithGoogleCredential(credential: string): Promise<Se
   // No tokens: the address already belongs to an account that Google alone can't vouch for.
   if (!d.idToken || !d.refreshToken) throw new AuthError('NEED_CONFIRMATION');
   forgetCode();
-  const s = fromTokens(d, 'google'); set(s); track('login', { method: 'google' }); return s;
+  return adopt(fromTokens(d, 'google'), 'google');
+}
+
+// ── Guests ──
+const GUEST_KEY = 'fixmypvd.guest';
+let guesting: Promise<Session> | null = null;
+/** Whoever is signed in; otherwise makes this phone a guest, without a word on the screen. Rejects when it can't (offline,
+ *  or too many new guests on this network: GUEST_LIMIT), and nothing has changed then. */
+export function ensureGuest(): Promise<Session> {
+  if (session) return Promise.resolve(session);
+  return (guesting ??= newGuest().finally(() => { guesting = null; }));
+}
+async function newGuest(): Promise<Session> {
+  const d = await idp<{ localId: string; idToken: string; refreshToken: string; expiresIn: string }>('signUp', { returnSecureToken: true });
+  // Our server has to take the guest in before we count on it.
+  const { apiFetch, withTimeout } = await import('../api/client');
+  const t = withTimeout(10_000);
+  const resp = await apiFetch('/api/me', { headers: { Authorization: `Bearer ${d.idToken}` }, signal: t.signal }).catch(() => null).finally(t.done);
+  if (session || !resp?.ok) void idp('delete', { idToken: d.idToken }).catch(() => { /* an empty login, never used */ });
+  if (session) return session; // signed in meanwhile
+  if (!resp?.ok) throw new AuthError(resp?.status === 429 ? 'GUEST_LIMIT' : 'GUEST_FAILED');
+  const s: Session = { uid: d.localId, email: null, idToken: d.idToken, refreshToken: d.refreshToken, expiresAt: Date.now() + Number(d.expiresIn) * 1000, provider: 'guest', guest: true };
+  set(s); track('login', { method: 'guest' }); return s;
+}
+/** A real sign-in. The guest's reports and check-ins move over first, so every list is whole when the page learns of it. */
+async function adopt(s: Session, method: 'email' | 'code' | 'google'): Promise<Session> {
+  if (session?.guest) { try { localStorage.setItem(GUEST_KEY, JSON.stringify(session)); } catch { /* ignore */ } }
+  await claimGuest(s, session?.guest ? session : null);
+  set(s); track('login', { method }); return s;
+}
+/** The guest stays noted on the phone until the server has moved its things: a lost connection is tried again next visit. */
+async function claimGuest(to: Session, guest: Session | null): Promise<void> {
+  let g = guest;
+  if (!g) { try { g = JSON.parse(localStorage.getItem(GUEST_KEY) ?? 'null') as Session | null; } catch { /* ignore */ } }
+  if (!g) return;
+  const { apiFetch, withTimeout } = await import('../api/client');
+  const t = withTimeout(12_000);
+  try {
+    if (g.expiresAt - Date.now() < 60_000) g = await refreshed(g, t.signal);
+    const done = !g || await apiFetch('/api/me/claim', { method: 'POST', signal: t.signal, headers: { Authorization: `Bearer ${to.idToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ guestToken: g.idToken }) })
+      .then((r) => r.ok || r.status === 400 || r.status === 409);
+    if (done) localStorage.removeItem(GUEST_KEY);
+  } catch { /* next visit */ } finally { t.done(); }
+}
+if (typeof window !== 'undefined' && session && !session.guest) {
+  let left = false;
+  try { left = !!localStorage.getItem(GUEST_KEY); } catch { /* ignore */ }
+  if (left) setTimeout(() => { void getIdToken().then(() => (session && !session.guest ? claimGuest(session, null) : undefined)); }, 2000);
 }
 
 // ── Tokens ──
+/** The same session with fresh tokens; null when its refresh token is dead; throws when Google can't be reached. */
+async function refreshed(s: Session, signal?: AbortSignal): Promise<Session | null> {
+  const resp = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal,
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refreshToken }),
+  });
+  if (resp.status === 400 || resp.status === 401) return null; // revoked/expired
+  if (!resp.ok) throw new AuthError(`http_${resp.status}`);
+  const d = (await resp.json()) as { id_token: string; refresh_token: string; expires_in: string; user_id: string };
+  return { ...s, idToken: d.id_token, refreshToken: d.refresh_token, expiresAt: Date.now() + Number(d.expires_in) * 1000, uid: d.user_id || s.uid };
+}
 let refreshing: Promise<string | null> | null = null;
 /** A fresh ID token for the Worker, or null when signed out. Refreshes when within 5 min of expiry; signs out on a dead refresh token. */
 export async function getIdToken(): Promise<string | null> {
@@ -164,16 +228,12 @@ export async function getIdToken(): Promise<string | null> {
   if (s.expiresAt - Date.now() > 5 * 60_000) return s.idToken;
   if (!refreshing) refreshing = (async () => {
     try {
-      const resp = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.refreshToken }),
-      });
-      if (resp.status === 400 || resp.status === 401) { signOut(); return null; } // revoked/expired → signed out
-      if (!resp.ok) return s.idToken; // transient: keep using the current token
-      const d = (await resp.json()) as { id_token: string; refresh_token: string; expires_in: string; user_id: string };
-      set({ ...s, idToken: d.id_token, refreshToken: d.refresh_token, expiresAt: Date.now() + Number(d.expires_in) * 1000, uid: d.user_id || s.uid });
-      return d.id_token;
-    } catch { return s.idToken; } finally { refreshing = null; }
+      const next = await refreshed(s);
+      if (session?.refreshToken !== s.refreshToken) return session?.idToken ?? null; // someone else signed in meanwhile
+      if (!next) { signOut(); return null; }
+      set(next);
+      return next.idToken;
+    } catch { return s.idToken; /* transient: keep using the current token */ } finally { refreshing = null; }
   })();
   return refreshing;
 }

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EXTRA_QUESTIONS, GROUPS, byKey, catchAllFor, facetLabel, groupRows, inSeason, lastCategory, rememberCategory, rowFor, rowLabel, searchTypes, shortLabel, type GroupKey } from '../lib/categories';
 import { compressImage, decodeImage, forwardGeocode, inProvidence, readExifGps, reverseGeocode } from '../lib/geo';
 import { getNearby, intake, submitReport } from '../api/client';
-import { signOut, signedIn, useSession } from '../lib/auth';
+import { ensureGuest, signOut, signedIn, useSession } from '../lib/auth';
 import { track } from '../lib/analytics';
 import { useLocation } from 'react-router-dom';
 import { draftStore, sentDrafts, type Draft } from '../lib/draft';
@@ -218,7 +218,7 @@ export default function Report() {
     }, delay);
     return () => window.clearTimeout(id);
   }, [cat, gated, queued, photo, address, loc, extra, description, wordingApplied]);
-  useEffect(() => { if (session && gated) { setGated(false); setResumeSend(true); } }, [session, gated]);
+  useEffect(() => { if (session && gated) { setGated(false); if (!session.guest) setResumeSend(true); } }, [session, gated]);
   const closeGate = useCallback(() => { setGated(false); void draftStore.clear(); }, []);
   // Signed in on this page: the report is still a tap away from being sent, so say so.
   const signedInHere = useCallback(() => { setResumeSend(true); closeGate(); }, [closeGate]);
@@ -421,12 +421,16 @@ export default function Report() {
     track('report_submitted', { category: report.category, has_photo: !!report.photo, queued: true });
   }
 
+  /** They tapped Send, then "Send as a guest": that is the yes, so it goes. */
+  const formRef = useRef<HTMLFormElement>(null);
+  const sendAsGuest = useCallback(async () => { await ensureGuest(); formRef.current?.requestSubmit(); }, []);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit || !cat) { if (blockKey) compose.current.blocked = blockKey; return; }
     compose.current.done = true; // Send tapped with everything in place: the gate/submit events take it from here
     const offline = !online || !navigator.onLine;
-    if (!session && !offline) {
+    if (!signedIn() && !offline) {
       // Park the whole draft (photo included) so the sign-in round trip loses nothing.
       const saved = await draftStore.save({
         category: cat.key, address: address.trim(), lat: loc?.lat ?? null, lng: loc?.lng ?? null, extra, description,
@@ -448,7 +452,6 @@ export default function Report() {
     setSubmitting(true); setError(null);
     try {
       if (offline) { await saveForLater(report); return; }
-      if (!session) { setSubmitting(false); return; }
       const created = await submitReport(report, draftId.current);
       track('report_submitted', { category: cat.key, has_photo: !!photo, queued: false });
       void draftStore.clear();
@@ -521,6 +524,7 @@ export default function Report() {
               <>
                 <p className="hint">{t('report.outbox.signInPending')}</p>
                 <Link className="btn btn-ghost" to="/account?returnTo=%2F">{t('report.outbox.signIn')}</Link>
+                <button type="button" className="btn btn-ghost" onClick={() => { void ensureGuest().catch(() => {}); }}>{t('gate.guest')}</button>
               </>
             )}
           </div>
@@ -657,7 +661,7 @@ export default function Report() {
 
   // ---------- Phase B ----------
   return (
-    <form className="report" onSubmit={onSubmit} noValidate>
+    <form ref={formRef} className="report" onSubmit={onSubmit} noValidate>
       <div className="chosen">
         <button type="button" className="chip" onClick={() => setCategory(null)} aria-label={`${shortLabel(cat.key, t)} — ${t('report.change')}`}>
           <CategoryIcon k={cat.key} size={24} />{shortLabel(cat.key, t)}<span className="chip-change">{t('report.change')}</span>
@@ -793,7 +797,7 @@ export default function Report() {
         <section className="section gate-slot" aria-live="polite">
           {draftUnsaved && <div className="notice notice-warn" role="alert">{t('report.gate.unsaved')}</div>}
           <Suspense fallback={<p className="hint">{t('report.gate.loading')}</p>}>
-            <SignInGate category={cat.key} returnTo="/?resume=1" onBack={closeGate} onSignedIn={signedInHere} />
+            <SignInGate category={cat.key} returnTo="/?resume=1" onBack={closeGate} onSignedIn={signedInHere} onGuest={sendAsGuest} />
           </Suspense>
         </section>
       ) : null}
