@@ -56,7 +56,7 @@ async function violations(page: Page): Promise<string[]> {
 /** /storm with walks to choose from: the start is a tap in the middle of the map. */
 async function stormWalk(p: Page) {
   await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm');
-  await p.getByRole('button', { name: 'Pick a walk' }).click();
+  await p.getByRole('button', { name: 'Suggest a route' }).click();
   await p.locator('.storm-stage.is-picking').waitFor(); await p.waitForTimeout(1000); // the map settles
   await p.locator('.storm-stage canvas').click(); await p.locator('.storm-offers').waitFor();
 }

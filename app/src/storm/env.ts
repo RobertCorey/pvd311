@@ -37,6 +37,12 @@ const locate = (fresh = false) => new Promise<{ lat: number; lng: number }>((ok,
   if (fresh) setTimeout(() => no(new Error('slow')), 15_000); // the browser's own limit doesn't run while it asks for permission
   navigator.geolocation.getCurrentPosition((p) => { if (fresh && p.coords.accuracy > 50) no(new Error('vague')); else ok({ lat: p.coords.latitude, lng: p.coords.longitude }); }, no, { enableHighAccuracy: true, timeout: fresh ? 8000 : 12_000, maximumAge: fresh ? 5000 : 60_000 });
 });
+/** Where they are, as they move, until the returned function is called. */
+const watch = (on: (at: { lat: number; lng: number }) => void, no: () => void): (() => void) => {
+  if (!navigator.geolocation) { no(); return () => {}; }
+  const id = navigator.geolocation.watchPosition((p) => on({ lat: p.coords.latitude, lng: p.coords.longitude }), no, { enableHighAccuracy: true, timeout: 20_000, maximumAge: 10_000 });
+  return () => navigator.geolocation.clearWatch(id);
+};
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
  *  report's idempotency key: the same problem opened twice is filed once. The address is in English, for the city. */
 async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | null): Promise<boolean> {
@@ -51,7 +57,7 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  check, checks, locate, toForm, geocode: forwardGeocode,
+  check, checks, locate, watch, toForm, geocode: forwardGeocode,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and sample photos stand in for a walk. */
   preview: null as null | { label: string; spot: string; photos: () => Promise<File[]> },

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type UIEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { STORM_KINDS, stormPhase, stormPhotosOpen } from '@shared/storm';
-import { etDay, stormLevel, stormScore, type StormCheck } from '@shared/stormPoints';
+import { drainKind, etDay, stormLevel, stormScore, type StormCheck } from '@shared/stormPoints';
 import { ApiError } from '../api/types';
 import CategoryIcon from '../components/CategoryIcon';
 import SignInGate from '../components/SignInGate';
@@ -22,6 +22,7 @@ import './StormGame.css';
 
 const Passport = lazy(() => import('./Passport'));
 const NewStamps = lazy(() => import('./NewStamps'));
+const Spotted = lazy(() => import('./Spotted'));
 const PostcardView = lazy(() => import('./PostcardView'));
 
 const DAYS = ['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'];
@@ -36,7 +37,7 @@ type Spot = Corner & { hood: string; w: number };
 /** The chosen walk as kept on the phone. Never sent anywhere. */
 interface Walk { route: Route; start: LatLng; day: string }
 interface Saved { walk: Walk | null; /** When the walk was chosen: with two tabs open, the later one stands. */ at?: number; prints: Print[]; /** How much of the neighborhood's stamp was already shown. */ shown?: { hood: string; n: number } }
-type View = 'home' | 'pick' | 'walk' | 'roll' | 'done';
+type View = 'home' | 'pick' | 'roam' | 'walk' | 'roll' | 'done';
 
 /** A photo's place. `raw` is where the photo itself says it was, when that is not exactly the corner. */
 interface Place { at: LatLng; raw?: LatLng; corner: string | null; name: string; near: boolean; /** We only think so: the photo doesn't say. */ guessed?: boolean }
@@ -62,7 +63,7 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const json = async <T,>(name: string): Promise<T> => { const r = await fetch(`${env.base}${name}.json`); if (!r.ok) throw new Error(`${name} ${r.status}`); return (await r.json()) as T; };
 
 /** Room the map leaves for what floats over it: the title at home, the hint and the zoom buttons elsewhere. */
-const insets = (v: View) => ({ top: v === 'home' ? 34 : v === 'pick' || v === 'roll' ? 38 : 0, right: v === 'home' ? 0 : 46, bottom: 0, left: v === 'home' ? 20 : 0 });
+const insets = (v: View) => ({ top: v === 'home' ? 34 : v === 'pick' || v === 'roll' || v === 'roam' ? 38 : 0, right: v === 'home' ? 0 : 46, bottom: 0, left: v === 'home' ? 20 : 0 });
 
 /** The After-Storm Walk as a game: pick a walk, put the phone away, photograph what you pass, then develop the photos at
  *  home and watch the storm open over every place you looked. Rules: shared/stormPoints.ts. Design:
@@ -201,8 +202,17 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const asCheck = (p: Print): StormCheck => ({ corner: p.corner, lat: p.lat, lng: p.lng, day: p.day, verdict: 'clear', at: p.at ?? p.id });
   const scored = { checks: [...checks, ...prints.filter((p) => p.state === 'ok' && p.at && !checks.some((c) => c.at === p.at)).map(asCheck)], reports, found: prints.filter((p) => p.state === 'todo' && !['sent', 'rejected'].includes(reportOf.get(p.id)?.status ?? '')) };
   const score = stormScore(scored);
+  /** Kinds of problems found, and which of them the city has. */
+  const spotted = useMemo(() => {
+    const found = new Map<string, number>(), city = new Set<string>(), add = (k: string) => found.set(k, (found.get(k) ?? 0) + 1);
+    for (const p of prints) if (p.kind === 'problem' && p.state !== 'no') { add(p.what ?? 'storm_drain'); if (reportOf.get(p.id)?.status === 'sent') city.add(p.what ?? 'storm_drain'); }
+    for (const x of reports) if (!prints.some((p) => p.id === x.clientId)) add(x.category);
+    for (const x of reports) if (x.status === 'sent') city.add(x.category);
+    return { found, city };
+  }, [prints, reports, reportOf]);
   /** With the photos still waiting for their check: what they see add up while sorting. */
-  const tally = stormScore({ ...scored, checks: [...scored.checks, ...waiting.map(asCheck)] }).points;
+  const hoped = { ...scored, checks: [...scored.checks, ...waiting.map(asCheck)] }, tally = stormScore(hoped).points;
+  const adds = (p: Print) => stormScore(p.kind === 'clear' ? { ...hoped, checks: [...hoped.checks, asCheck(p)] } : { ...hoped, found: [...hoped.found, p] }).points > tally;
   const { level, next } = stormLevel(score.points);
   const short = home ? home.of - home.n : 0, hoodLine = phase === 'on' && home && short > 0 ? t(short === 1 ? 'storm.hood.leftOne' : 'storm.hood.left', { n: num(short), hood: home.hood }) : '';
   const todo = prints.filter((p) => p.state === 'todo' && !reportOf.has(p.id) && !left(p.id));
@@ -273,6 +283,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
 
   // ── Developing the roll ──
   const [shots, setShots] = useState<Shot[]>([]);
+  const [me, setMe] = useState<LatLng | null>(null); // where they are, in free roam
   const [bad, setBad] = useState(0);
   useEffect(() => { let live = true; void roll.load().then((l) => { if (live && l.length) setShots((now) => (now.length ? now : l)); }); return () => { live = false; }; }, []);
   const [progress, setProgress] = useState<{ n: number; of: number } | null>(null);
@@ -308,7 +319,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   }, [shot, view, spots]); // eslint-disable-line react-hooks/exhaustive-deps
   const placeDay = shot?.day ?? (shot?.takenAt && DAYS.includes(etDay(shot.takenAt)) && etDay(shot.takenAt) <= today ? etDay(shot.takenAt) : DAYS.includes(today) ? today : DAYS[DAYS.length - 1]);
   /** Already checked: said before they tap, not after. */
-  const again = shot && place ? repeats(prints, { dhash: shot.dhash, day: placeDay, corner: place.corner, ...place.at }) : null;
+  const mine = shot && place ? { dhash: shot.dhash, day: placeDay, corner: place.corner, ...place.at } : null;
+  // A broken sign here says nothing about the drain, so only drains repeat a drain.
+  const again = mine && (repeats(prints, mine) === 'same_photo' ? 'same_photo' : repeats(prints.filter((p) => p.kind === 'clear' || drainKind(p.what) === 'storm_drain'), mine));
 
   const sorted = useRef(0); // photos that counted since the last pick
   const pickPhotos = async (files: File[]) => {
@@ -328,13 +341,15 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     if (!out.length && !shots.length) { setViewNow('home'); setMsg(t('storm.roll.bad')); }
   };
   /** One photo taken in the app, standing at the drain: it knows where and when, and goes straight to its question. */
+  const spotFrom = useRef<View>('walk');
   const spotPhoto = async (f: File | undefined) => {
     if (!f) return;
+    spotFrom.current = view;
     track('storm_roll', { category: 'spot' });
     setBad(0); setProgress({ n: 1, of: 1 }); setView('roll'); sorted.current = 0;
-    const [s, at] = await Promise.all([develop(f), env.preview ? null : env.locate(true).catch(() => null)]);
+    const [s, at] = await Promise.all([develop(f), env.preview ? me : env.locate(true).catch(() => null)]);
     setProgress(null);
-    if (!s) { setViewNow(walk && !over ? 'walk' : 'home'); setMsg(t('storm.roll.bad')); return; }
+    if (!s) { setViewNow(spotFrom.current); setMsg(t('storm.roll.bad')); return; }
     const now: Shot = { ...s, gps: s.gps ?? at, takenAt: s.takenAt ?? env.now(), spot: true };
     await photos.put(now.id, now.photo);
     roll.add([now]); setShots([now, ...shots]);
@@ -345,7 +360,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     setShots(left);
     if (shot?.spot && added) {
       const more = walk && !over && walk.route.stops.some((x) => x.id !== added.corner && !visited.has(x.id));
-      setView(more ? 'walk' : 'done');
+      setView(spotFrom.current === 'roam' ? 'roam' : more ? 'walk' : 'done');
       if (added.kind === 'problem') void report(added); // still standing there: the form, with the photo and the place in it
       return;
     }
@@ -364,9 +379,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [plus, setPlus] = useState(false); // this one adds points
   /** No idea where it was taken: the closest corners to the last photo, or to where the walk began. */
   const maybe = useMemo(() => {
-    const at = lastPlace.current ?? finds[finds.length - 1] ?? walk?.start;
+    const at = (shot?.spot && me) || lastPlace.current || finds[finds.length - 1] || walk?.start;
     return shot && !place && at ? spots.map((s) => ({ s, d: metres(s, at) })).sort((a, b) => a.d - b.d).slice(0, 4).map((x) => x.s) : [];
-  }, [shot, place, spots, finds, walk]);
+  }, [shot, place, spots, finds, walk, me]);
   const pickCorner = (s: Spot) => { setPlace({ at: { lat: s.lat, lng: s.lng }, corner: s.id, name: s.n, near: false }); setMsg(null); stage.current?.map?.flyTo(s.lat, s.lng, 0.22, 500); };
   const commit = (kind: 'clear' | 'problem', what?: string) => {
     if (!shot || !place || developing) return;
@@ -376,7 +391,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     const why = kind === 'clear' ? again : prints.some((x) => x.kind === 'problem' && x.what === what && repeats([x], p)) ? 'same_place' : null;
     if (why) { setMsg(t(`storm.why.${why}`)); return; }
     track('storm_find', { category: what ?? 'clear', meta: shot.spot ? 'spot' : 'home' }); sorted.current++;
-    setPlus(!again); setDeveloping(true); lastPlace.current = at; lastShot.current = { takenAt: shot.takenAt, corner: place.corner };
+    setPlus(adds(p)); setDeveloping(true); lastPlace.current = at; lastShot.current = { takenAt: shot.takenAt, corner: place.corner };
     setSaved((s) => ({ ...s, prints: [...s.prints, p] })); roll.remove(shot.id);
     setSaid(`${t(kind === 'clear' ? 'storm.roll.clear' : `storm.what.${what}`)}. ${t('storm.roll.left', { n: num(shots.length - 1) })}`);
     stage.current?.map?.burst(p.id);
@@ -403,6 +418,25 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     } else setMsg(t('storm.roll.formFailed'));
   };
 
+  // ── Free roam: no route, just every corner and the closest ones ──
+  const [following, setFollowing] = useState(false);
+  const [target, setTarget] = useState<Spot | null>(null);
+  useEffect(() => { void navigator.permissions?.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') setFollowing(true); }).catch(() => {}); }, []);
+  const seenMe = useRef(false);
+  useEffect(() => {
+    if (view !== 'roam' || !following) return;
+    seenMe.current = false;
+    return env.watch((at) => {
+      setMe(at);
+      if (!seenMe.current) { seenMe.current = true; if (hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng)) stage.current?.map?.flyTo(at.lat, at.lng, 0.2, 900); }
+    }, () => { if (!seenMe.current) { setFollowing(false); setMsg(t('storm.roam.denied')); } });
+  }, [view, following, hoodsGeo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const around = me ?? finds[finds.length - 1] ?? null;
+  const closest = useMemo(() => (view === 'roam' && around ? spots.filter((s) => !visited.has(s.id)).map((s) => ({ s, d: metres(s, around) })).sort((a, b) => a.d - b.d).slice(0, 4).map((x) => x.s) : []), [view, around, spots, visited]);
+  const going = target ?? (me ? closest[0] ?? null : null);
+  const choose = (s: Spot) => { setTarget(s); stage.current?.map?.flyTo(s.lat, s.lng, 0.2, 500); };
+  const far = (s: LatLng) => { if (!me) return ''; const ft = metres(s, me) * 3.281; return ft < 1000 ? t('storm.roam.ft', { n: num(Math.max(50, Math.round(ft / 50) * 50)) }) : t('storm.offer.mi', { n: miles(ft / 3.281) }); };
+
   const startName = start ? nameAt(start).name : '';
 
   // ── The map's scene ──
@@ -421,9 +455,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const drawn = view === 'pick' ? offer : view === 'walk' ? walk?.route ?? null : null;
   const scene = useMemo(() => ({
     finds: demo ? [...finds, DEMO] : finds, hood: home?.hood ?? null, corners: spots, over: phase === 'after',
-    route: drawn?.path ?? (view === 'roll' && shot && !place ? walk?.route.path ?? null : null), stops: drawn?.stops ?? [], start: view === 'pick' ? start : view === 'walk' ? walk?.start ?? null : null,
+    route: drawn?.path ?? (view === 'roll' && shot && !place ? walk?.route.path ?? null : null), stops: drawn?.stops ?? [], start: view === 'pick' ? start : view === 'walk' ? walk?.start ?? null : view === 'roam' ? me : null, target: view === 'roam' ? going : null,
     ...(view === 'roll' && place ? { stops: [], start: place.at } : {}),
-  }), [finds, demo, home, spots, phase, drawn, view, start, walk, place, shot]);
+  }), [finds, demo, home, spots, phase, drawn, view, start, walk, place, shot, me, going]);
   useEffect(() => {
     if (!ready || !news || view !== 'home') return;
     const m = stage.current?.map, p = news.ps[0], id = reportOf.get(p.id)?.id ?? p.id;
@@ -434,9 +468,12 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     const m = stage.current?.map;
     if (!m) return;
     m.setInsets(room(view)); if (view !== 'home' && view !== 'walk') setNews(null);
-    if (view === 'walk' && walk) m.flyFit(walk.route.path); else if (view === 'home') m.flyCity();
+    if (view === 'walk' && walk) m.flyFit(walk.route.path); else if (view === 'home') m.flyCity(); else if (view === 'roam') { const at = target ?? around; if (at) m.flyTo(at.lat, at.lng, 0.2, 700); else m.flyCity(); }
   }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tap = view === 'pick' ? begin : view === 'roll' && shot ? (at: LatLng) => { if (hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng)) { setPlace({ ...nameAt(at), raw: at }); setMsg(null); const m = stage.current?.map; if (m && m.metersPerPx > 7) m.flyTo(at.lat, at.lng, 0.2, 600); } else setMsg(t('storm.why.outside')); } : undefined;
+  const tap = view === 'pick' ? begin : view === 'roll' && shot ? (at: LatLng) => { if (hoodsGeo && hoodOfSync(hoodsGeo, at.lat, at.lng)) { setPlace({ ...nameAt(at), raw: at }); setMsg(null); const m = stage.current?.map; if (m && m.metersPerPx > 7) m.flyTo(at.lat, at.lng, 0.2, 600); } else setMsg(t('storm.why.outside')); } : view === 'roam' ? (at: LatLng) => {
+    const m = stage.current?.map, near = spots.map((s) => ({ s, d: metres(s, at) })).sort((a, b) => a.d - b.d)[0];
+    if (m && near && near.d < m.metersPerPx * 34) setTarget(near.s);
+  } : undefined;
 
   const dayName = new Date(env.now()).toLocaleDateString(lang === 'es' ? 'es-US' : 'en-US', { weekday: 'long', timeZone: 'America/New_York' }).replace(/^./, (c) => c.toUpperCase());
   const miles = (m: number) => (m / 1609.34).toLocaleString(lang === 'es' ? 'es-US' : 'en-US', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
@@ -520,12 +557,12 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
 
   return (
     <div className={`storm-game is-${view}${view === 'roll' || view === 'pick' ? ' is-busy' : ''}${newsBox && todo.length ? ' is-next' : ''}${phase === 'after' ? ' is-over' : ''}`} ref={top} tabIndex={-1}>
-      <StormStage ref={stage} city={city} scene={scene} onTap={tap} picking={!!tap} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); if (view === 'walk' && walk) stage.current?.map?.flyFit(walk.route.path, 0); else stage.current?.map?.flyCity(0); }}>
+      <StormStage ref={stage} city={city} scene={scene} onTap={tap} picking={!!tap && view !== 'roam'} onFail={onFail} onReady={() => { setReady(true); stage.current?.map?.setInsets(room(view)); if (view === 'walk' && walk) stage.current?.map?.flyFit(walk.route.path, 0); else stage.current?.map?.flyCity(0); }}>
         <header className="storm-poster" ref={poster}>
           <h1>{t('storm.title')}</h1>
           <p>{t('storm.dates')}</p>
         </header>
-        {tap && <p className="storm-taphint">{t(view === 'pick' ? 'storm.pick.tap' : 'storm.roll.tap')}</p>}
+        {tap && <p className="storm-taphint">{t(view === 'pick' ? 'storm.pick.tap' : view === 'roam' ? 'storm.roam.tap' : 'storm.roll.tap')}</p>}
       </StormStage>
 
       <p className="storm-vh" role="status">{said}</p>
@@ -537,9 +574,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             {msg && <p className="storm-msg" role="status">{msg}</p>}
             {later}
             {undo}{todoList}{savedLine}
-            {phase !== 'after' && <button type="button" className={`btn ${later || todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => { setStart(null); setOffers(null); setView('pick'); }}>{t(phase === 'before' ? 'storm.game.plan' : finds.length ? 'storm.game.next' : 'storm.game.pick')}</button>}
-            {adding && fileButton(t('storm.game.develop'), 'btn-secondary')}
-            {adding && (!walk || over) && spotButton('btn-ghost')}
+            {phase !== 'after' && <button type="button" className={`btn ${later || todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setView('roam')}>{t(phase === 'before' ? 'storm.game.look' : 'storm.game.roam')}</button>}
+            {phase !== 'after' && <button type="button" className="btn btn-secondary" onClick={() => { setStart(null); setOffers(null); setView('pick'); }}>{t(phase === 'before' ? 'storm.game.plan' : finds.length ? 'storm.game.next' : 'storm.game.pick')}</button>}
+            {adding && fileButton(t('storm.game.develop'), 'btn-ghost')}
             {phase !== 'after' && !finds.length && <p className="storm-small storm-free">{t('storm.game.free')}</p>}
             {walk && !over && phase !== 'after' && <button type="button" className="btn btn-ghost" onClick={() => setView('walk')}>{t('storm.game.mine')}</button>}
             {scoreLine}
@@ -549,6 +586,34 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                 {[1, 2, 3].map((i) => <li key={i}><b>{t(`storm.step.${i}`)}</b><span>{t(`storm.step.${i}.body`)}</span></li>)}
               </ol>
             )}
+            {safety}
+          </>
+        )}
+
+        {view === 'roam' && (
+          <>
+            <div className="storm-bar"><h2 tabIndex={-1}>{t('storm.roam.title')}</h2><button type="button" className="storm-x" onClick={() => setView('home')}>{t('storm.back')}</button></div>
+            {newsBox}
+            {msg && <p className="storm-msg" role="status">{msg}</p>}
+            {going && (
+              <div className="storm-going">
+                <span className="storm-kind">{t(target ? 'storm.roam.picked' : 'storm.roam.closest')}</span>
+                <strong>{going.n}</strong>
+                <span>{[far(going), t(visited.has(going.id) ? 'storm.walk.seen' : `storm.corner.${going.k}`)].filter(Boolean).join(' · ')}</span>
+                <a href={`https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=${going.lat.toFixed(5)},${going.lng.toFixed(5)}`} target="_blank" rel="noopener">{t('storm.roam.way')}</a>
+              </div>
+            )}
+            <div className="storm-acts">
+              {!following && <button type="button" className={`btn ${adding ? 'btn-secondary' : 'btn-primary'}`} onClick={() => { setMsg(null); setTarget(null); setFollowing(true); }}>{t('storm.roam.near')}</button>}
+              {adding && spotButton('btn-primary')}
+            </div>
+            <p className="storm-how">{t(adding ? 'storm.roam.body' : 'storm.walk.wait')}</p>
+            {later}
+            {scoreLine}
+            {undo}{todoList}{savedLine}
+            {gate}
+            {closest.length > 1 && <><h3 className="storm-h3">{t('storm.roam.more')}</h3><ul className="storm-maybe">{closest.filter((s) => s.id !== going?.id).slice(0, 4).map((s) => <li key={s.id}><button type="button" className="btn btn-secondary" onClick={() => choose(s)}>{s.n}{me && <small>{far(s)}</small>}</button></li>)}</ul></>}
+            <p className="storm-small">{t('storm.roam.dots', { n: num(spots.length) })}</p>
             {safety}
           </>
         )}
@@ -700,8 +765,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             </div>
           </>
         )}
-        {(view === 'home' || view === 'walk' || view === 'done') && (
+        {(view === 'home' || view === 'walk' || view === 'roam' || view === 'done') && (
           <>
+            {phase !== 'after' && <Quiet><Suspense fallback={null}><Spotted found={spotted.found} city={spotted.city} /></Suspense></Quiet>}
             {refused.length > 0 && (view === 'done' || view === 'home') && (
               <section aria-labelledby="storm-no-h"><h2 id="storm-no-h" className="storm-h">{t('storm.no.title')}</h2>
                 <ul className="storm-nos">{refused.map((p) => <li key={p.id}><img src={p.thumb} alt="" width="48" height="48" /><span>{t(`storm.why.${p.why ?? 'unclear_photo'}`)}</span></li>)}</ul></section>

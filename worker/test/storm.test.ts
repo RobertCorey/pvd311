@@ -304,6 +304,9 @@ describe('shared/stormPoints.ts', () => {
     expect(found({ checks: [], reports: [] })).toBe(10);
     expect(found({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [] })).toBe(10);
     expect(found({ checks: [], reports: [r({ lat: f.lat, lng: f.lng })] })).toBe(20);
+    // Another kind of thing on the same corner counts by itself.
+    expect(stormScore({ checks: [c({})], reports: [r({ category: 'traffic_sign' })] }).points).toBe(30);
+    expect(stormScore({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [], found: [{ ...f, what: 'pothole' }, { ...f, what: 'pothole' }, { ...f, what: 'storm_drain_damaged' }] }).points).toBe(20);
   });
   it('places and photos', () => {
     expect(sameSpot({ corner: 'a', ...A }, { corner: null, ...north(39) })).toBe(true);

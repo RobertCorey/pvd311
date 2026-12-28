@@ -16,6 +16,8 @@ export interface Scene {
   route: readonly [number, number][] | null;
   stops: readonly { lat: number; lng: number }[];
   start: { lat: number; lng: number } | null;
+  /** The corner picked in free roam. */
+  target: { lat: number; lng: number } | null;
   /** The storm is gone (after Sunday): the whole city is in the clear. */
   over: boolean;
 }
@@ -51,7 +53,7 @@ export class StormMap {
   private cam = { x: 0, y: 0, s: 0.04 };
   private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private scene: Scene = { finds: [], corners: [], hood: null, route: null, stops: [], start: null, over: false };
+  private scene: Scene = { finds: [], corners: [], hood: null, route: null, stops: [], start: null, target: null, over: false };
   private readonly bursts = new Map<string, number>();
   private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
@@ -311,6 +313,10 @@ export class StormMap {
       g.strokeStyle = INK; g.lineWidth = 7.5; g.stroke(p);
       g.strokeStyle = PAPER; g.lineWidth = 4.5; g.stroke(p);
       g.strokeStyle = EMBER; g.lineWidth = 4.5; g.setLineDash([9, 7]); g.lineDashOffset = this.still ? 0 : -(now / 45) % 16; g.stroke(p); g.setLineDash([]);
+    }
+    if (this.scene.target) {
+      const [x, y] = this.screen(...this.xy(this.scene.target.lat, this.scene.target.lng));
+      for (const [c, w] of [[INK, 6], [EMBER, 3]] as const) { g.beginPath(); g.arc(x, y, 15, 0, 7); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
     }
     if (start) {
       const [x, y] = this.screen(...this.xy(start.lat, start.lng));
