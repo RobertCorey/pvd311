@@ -18,6 +18,8 @@ export interface Scene {
   start: { lat: number; lng: number } | null;
   /** The corner picked in free roam. */
   target: { lat: number; lng: number } | null;
+  /** Where someone already told the city about something. */
+  before: readonly { lat: number; lng: number }[];
   /** The storm is gone (after Sunday): the whole city is in the clear. */
   over: boolean;
 }
@@ -53,7 +55,7 @@ export class StormMap {
   private cam = { x: 0, y: 0, s: 0.04 };
   private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private scene: Scene = { finds: [], corners: [], hood: null, route: null, stops: [], start: null, target: null, over: false };
+  private scene: Scene = { finds: [], corners: [], hood: null, route: null, stops: [], start: null, target: null, before: [], over: false };
   private readonly bursts = new Map<string, number>();
   private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
@@ -288,6 +290,7 @@ export class StormMap {
       if (scene.finds.length || this.closing) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.light, 0, 0); }
     }
     g.setTransform(d, 0, 0, d, 0, 0);
+    this.earlier(g);
     this.route(g, now);
     this.marks(g, now);
   }
@@ -301,6 +304,17 @@ export class StormMap {
       if (x < -10 || x > this.w + 10 || y < -10 || y > this.h + 10) continue;
       if (s < 0.09) { g.fillStyle = SKY; g.globalAlpha = c.k === 2 ? 0.95 : 0.5; g.beginPath(); g.arc(x, y, c.k === 2 ? 1.8 : 1.1, 0, 7); g.fill(); g.globalAlpha = 1; continue; }
       drop(g, x, y, clamp(s * 26, 4.5, 9) * (c.k === 2 ? 1.3 : c.k === 1 ? 1 : 0.8), c.k === 0 ? null : SKY, SKY);
+    }
+  }
+
+  /** Someone was here before: a pair of footprints, close up only. */
+  private earlier(g: CanvasRenderingContext2D) {
+    if (this.cam.s < 0.09) return;
+    for (const b of this.scene.before) {
+      const [x, y] = this.screen(...this.xy(b.lat, b.lng));
+      if (x < -10 || x > this.w + 10 || y < -10 || y > this.h + 10) continue;
+      g.fillStyle = '#F6C64B'; g.strokeStyle = INK; g.lineWidth = 1.2;
+      for (const [dx, dy] of [[-4, 3], [4, -3]]) for (const [cy, ry] of [[-2, 4.2], [5, 2.2]]) { g.beginPath(); g.ellipse(x + dx, y + dy + cy, 2.6, ry, 0, 0, 7); g.fill(); g.stroke(); }
     }
   }
 

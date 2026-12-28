@@ -3,12 +3,13 @@
  *
  *   POST /api/storm/check   a walker's photo of a drain they say is clear → the AI's verdict
  *   GET  /api/storm/me      this account's checks
+ *   GET  /api/storm/crew    how many people went out and what they found, citywide: public
  *
  * The photo lives only in this request: never stored, logged or sent to the city, and no report comes of it. We keep the
  * place, the day, the verdict and the photo's fingerprints, in one document per walker.
  *
  * Firestore, per check: 1 read (the walker's document), then 1 write (the day's counters, before the AI call) and 1 more
- * for the result, plus 1 for a clear photo's fingerprint. An answer known without the AI (same photo, same place) costs the read alone.
+ * for the result, plus 1 for a clear photo's fingerprint and 1 for the crew's count. An answer known without the AI (same photo, same place) costs the read alone.
  */
 import Anthropic from '@anthropic-ai/sdk';
 import type { Env, Store, StoredCheck } from './contracts.js';
@@ -18,7 +19,7 @@ import { toBase64 } from './moderation.js';
 import { markError } from './health.js';
 import { etDate, etMidnight } from './quota.js';
 import { inCity } from '../../shared/neighborhoods.js';
-import { STORM_END, inStorm, stormPhotosOpen } from '../../shared/storm.js';
+import { STORM_END, STORM_KINDS, STORM_START, inStorm, stormPhotosOpen } from '../../shared/storm.js';
 import { CLEAR_POINTS, samePhoto, sameSpot, type StormCheck, type StormVerdict } from '../../shared/stormPoints.js';
 
 /**
@@ -46,6 +47,9 @@ const later = (status: 429 | 503, error: string, sec: number, reason?: string) =
   return r;
 };
 const sha256 = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+/** An account as the counters know it. */
+const hashed = async (s: string) => `h${(await sha256(new TextEncoder().encode(s))).slice(0, 16)}`;
 
 // ── the AI's look at the photo ──────────────────────────────
 
@@ -150,8 +154,7 @@ export async function checkDrain(request: Request, env: Env, store: Store, auth:
 
   // Count the photo before paying for it. Two photos at once can't both take the last place.
   // The account's count is here too, not only in its list: photos the AI couldn't open, and many sent at once, use it up as well.
-  const id = async (s: string) => `h${(await sha256(new TextEncoder().encode(s))).slice(0, 16)}`;
-  const ipId = await id(ip), me = await id(auth.uid);
+  const ipId = await hashed(ip), me = await hashed(auth.uid);
   const allFull = `${today}|all`, ipFull = `${today}|${ipId}`, meFull = `${today}|${me}`;
   const busy = () => later(503, 'busy', tomorrow);
   const enough = () => later(429, 'rate_limited', tomorrow, 'day');
@@ -177,6 +180,7 @@ export async function checkDrain(request: Request, env: Env, store: Store, auth:
     const last = walk.checks.length ? Date.parse(walk.checks[walk.checks.length - 1].at) : 0;
     const check: StoredCheck = { ...c, verdict, at: new Date(Math.max(Date.now(), last + 1)).toISOString() }; // `at` stays unique
     if (await store.saveStormWalk(auth.uid, [...walk.checks, check], walk.rev, verdict === 'clear' ? c.sha : null)) {
+      if (verdict === 'clear' || verdict === 'problem') await wentOut(store, me, day, verdict === 'clear' ? 1 : 0);
       return answer(check, verdict === 'clear' ? CLEAR_POINTS : 0, reason, verdict === 'problem' ? seen.problem : null);
     }
     // Another photo of this walk was saved meanwhile, or someone already scored with this very file.
@@ -195,4 +199,38 @@ export async function myStorm(store: Store, auth: AuthUser): Promise<Response> {
   return json({ checks: (await store.getStormWalk(auth.uid)).checks.map(view) });
 }
 
-export const _test = { full, SYSTEM };
+// ── GET /api/storm/crew ─────────────────────────────────────
+
+/** Someone was out that day. Never worth failing their photo or report over. */
+const wentOut = (store: Store, person: string, day: string, clears: number) =>
+  store.bumpStormCrew(day, person, clears).catch((e) => { console.error('[storm] crew count failed', e); });
+
+/** A report of the kind the walk looks for, made during it: its reporter was out too, though the city may not have it yet. */
+export async function stormReported(store: Store, uid: string, category: string, now: number): Promise<void> {
+  if (inStorm(new Date(now).toISOString()) && (STORM_KINDS as readonly string[]).includes(category)) await wentOut(store, await hashed(uid), etDate(now), 0);
+}
+
+const CREW_TTL_MS = 60_000;
+let crewSeen: { at: number; body: unknown } | null = null;
+
+/** The crew's numbers for the whole city. No neighborhood and no place on purpose: with a handful of people out, even one
+ *  corner would say where somebody lives. Two reads a minute per isolate at most. */
+export async function stormCrew(store: Store): Promise<Response> {
+  const now = Date.now();
+  if (!crewSeen || now - crewSeen.at >= CREW_TTL_MS || now < crewSeen.at) {
+    const started = now >= Date.parse(STORM_START);
+    const [doc, sent] = started ? await Promise.all([store.getMeta<{ days?: Record<string, Record<string, number>> }>('stormCrew'), store.countSubmittedSince(STORM_START)]) : [null, 0];
+    const days = doc?.days ?? {}, today = etDate(now);
+    const on = (day: string) => Object.values(days[`d${day.replaceAll('-', '')}`] ?? {});
+    const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+    crewSeen = { at: now, body: {
+      day: today, today: on(today).length, yesterday: on(etDate(etMidnight(today) - 1)).length,
+      people: new Set(Object.values(days).flatMap((d) => Object.keys(d))).size, clears: sum(Object.values(days).flatMap((d) => Object.values(d))), sent,
+    } };
+  }
+  const r = json(crewSeen.body);
+  r.headers.set('cache-control', 'public, max-age=30');
+  return r;
+}
+
+export const _test = { full, SYSTEM, forgetCrew: () => { crewSeen = null; } };
