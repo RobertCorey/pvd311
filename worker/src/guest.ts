@@ -23,7 +23,7 @@ import { stormPhotosOpen } from '../../shared/storm.js';
 /** New guests per network and day. A home, a café or a carrier's shared address has a few; clearing the browser for a
  *  fresh quota runs out here (and at the network's own report limit, quota.ts). Past it the app asks to sign in. *  During the storm event more, because its players are on mobile data, where a carrier can put many of them behind one
  *  IPv4 address. */
-export const GUESTS_PER_NETWORK = 20, STORM_GUESTS_PER_NETWORK = 100;
+export const GUESTS_PER_NETWORK = 20, STORM_GUESTS_PER_NETWORK = 200;
 const MAX_REPORTS = 200;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });

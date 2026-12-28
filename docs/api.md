@@ -46,7 +46,7 @@ JSON `{ text, askId? }` (`askId` defaults to the newest ask) → `{ ok: true, an
 
 ## Guests — POST /api/me/claim (added 2026-12-28)
 A guest is a Firebase **anonymous** login (`accounts:signUp`, made by the app's `ensureGuest()`). It can check in, report, and read, edit, cancel and answer its own reports; it has no email address. worker/src/guest.ts:
-- The first authenticated call takes a guest in (creates `users/{uid}`, provider `anonymous`). One network can bring 20 new guests a day (100 during the storm event: carriers share IPv4 addresses); after that `429 guest_limit`, and the app asks to sign in.
+- The first authenticated call takes a guest in (creates `users/{uid}`, provider `anonymous`). One network can bring 20 new guests a day (200 during the storm event: carriers share IPv4 addresses); after that `429 guest_limit`, and the app asks to sign in.
 - Quota, AI check, review ramp and the 40-a-day brake apply as to any account. A guest never becomes "trusted", so its "Not sure" and near-empty reports always wait for a person.
 - The city's question to a guest shows on the report's page and under My reports on their phone; there is nobody to email. If they claim while it is open, it is emailed then. Unanswered, it lapses like any other.
 - **`POST /api/me/claim`** `{ guestToken }` with the real account's bearer → `{ reports }`: reports, check-ins, used quota and the phone's push move to the account. Safe to repeat. Errors: `invalid_guest` (400), `auth_required` (401, the caller is a guest), `already_claimed` (409, by another account). A claimed guest's own token gets `401 auth_required` from then on.
