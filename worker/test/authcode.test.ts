@@ -70,3 +70,23 @@ describe('the code in the sign-in email', () => {
     expect(store.meta.size).toBe(0);
   });
 });
+
+describe('when the email service says no', () => {
+  const answers = (...rs: (() => Response)[]) => {
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('resend.com') ? rs[Math.min(n++, rs.length - 1)]() : Response.json({ oobLink: 'https://p.firebaseapp.com/__/auth/action?oobCode=x' })));
+    return () => n;
+  };
+  const refusal = (name: string) => () => Response.json({ statusCode: 429, name, message: 'no' }, { status: 429 });
+
+  it('says the emails are used up, so the page can offer another way in', async () => {
+    const sent = answers(refusal('daily_quota_exceeded'));
+    expect(await post(mem(), 'link', { email: 'wes@example.com' })).toEqual({ status: 503, body: { error: 'email_limit' } });
+    expect(sent()).toBe(1);
+  });
+  it('waits a second and tries again when it was only too many at once', async () => {
+    const sent = answers(refusal('rate_limit_exceeded'), () => Response.json({ id: 'm' }));
+    expect(await post(mem(), 'link', { email: 'wes@example.com' })).toEqual({ status: 200, body: { sent: true } });
+    expect(sent()).toBe(2);
+  });
+});

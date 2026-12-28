@@ -15,7 +15,7 @@ const report = (over: Partial<ReportDoc> = {}): ReportDoc => ({
 function mockStore(over: Partial<Store> = {}): Store {
   const base: Partial<Store> = {
     fetchReport: vi.fn(async (id) => (id === 'abc123456789' ? report() : null)),
-    findReportsSince: vi.fn(async () => Array.from({ length: 5 }, (_, i) => report({ id: `ours${i}00000000000`, timestamp: ts(`2026-08-2${i}T12:00:00Z`) as any }))),
+    findReportsByLat: vi.fn(async () => Array.from({ length: 5 }, (_, i) => report({ id: `ours${i}00000000000`, timestamp: ts(`2026-08-2${i}T12:00:00Z`) as any }))),
     getMeta: vi.fn(async (doc: string) => (doc === 'cityFeed' ? { fetchedAt: '', items: [
       { caseTypeName: 'Pothole Report', category: 'pothole', street: '1 Main', lat: 41.8236, lng: -71.4128, status: 'Assigned', createdOn: '8/22/2026 1:00 PM' },
       { caseTypeName: 'Pothole Report', category: 'pothole', street: '2 Main', lat: 41.8236, lng: -71.4128, status: 'Draft', createdOn: '8/22/2026 1:00 PM' },
@@ -79,11 +79,23 @@ describe('feed + nearby', () => {
     expect(r!.status).toBe(404);
   });
   it('nearby filters by radius and ignores NaN radius', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-25T12:00:00Z') });
     const near = await (await get('/api/nearby?lat=41.8236&lng=-71.4128&radiusM=50'))!.json() as any;
     expect(near.items.length).toBeGreaterThan(0);
     expect(near.items.every((i: any) => i.distanceM <= 50)).toBe(true);
     const far = await (await get('/api/nearby?lat=41.9&lng=-71.3&radiusM=abc'))!.json() as any;
     expect(far.items).toHaveLength(0);
+    vi.useRealTimers();
+  });
+  it('nearby reads only our reports in a strip around the point, and leaves out old and rejected ones (2026-12-28: every check read two weeks of the city)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-25T12:00:00Z') });
+    const findReportsByLat = vi.fn(async (_min: number, _max: number, _n: number) => [report({ id: 'fresh' }), report({ id: 'old', timestamp: ts('2026-08-01T12:00:00Z') as any }), report({ id: 'no', status: 'rejected' }), report({ id: 'dup', status: 'auto-rejected' })]);
+    const r = await handleApi(new Request('https://api.test/api/nearby?lat=41.8236&lng=-71.4128&radiusM=75'), env, { store: mockStore({ findReportsByLat, getMeta: vi.fn(async () => null) }) });
+    expect(((await r!.json()) as any).items.map((i: any) => i.id)).toEqual(['fresh']);
+    const [min, max] = findReportsByLat.mock.calls[0];
+    expect((41.8236 - min) * 111_195).toBeGreaterThan(75); expect((max - 41.8236) * 111_195).toBeGreaterThan(75);
+    expect(max - min).toBeLessThan(0.002);
+    vi.useRealTimers();
   });
   it('CORS reflects allowed origins only', async () => {
     const ok = await get('/api/public-feed');
