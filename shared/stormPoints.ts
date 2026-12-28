@@ -1,10 +1,9 @@
 /**
  * Points for the After-Storm Walk (dates: shared/storm.ts). The one copy of the rules: the Worker uses them to refuse a
  * second score, the app to show the total. Pure: no clock, no network.
- *   Every place checked: 10, a clear drain once its photo is checked, a problem as soon as it is marked. 10 more for the
- *   problem once the city has it (the report's status is 'sent'), so calling a clear drain a problem gains nothing.
- *   One score per place, kind of thing, person and New York day: a clear drain and a broken sign on one corner both count.
- *   A drain reported there beats a clear check. The same photo never counts twice.
+ *   Every place checked: 10, an all-clear corner once its photo is checked, a problem as soon as it is marked. 10 more for
+ *   the problem once the city has it (the report's status is 'sent').
+ *   One all clear and one of each kind of problem per place, person and New York day. The same photo never counts twice.
  *   No cap, and nothing compares people.
  */
 import { stormPhotosOpen } from './storm.js';
@@ -18,7 +17,7 @@ export const SPOT_METERS = 40;
 /** dHashes this many bits apart or fewer are the same photo. */
 export const SAME_PHOTO_BITS = 4;
 
-export type StormVerdict = 'clear' | 'problem' | 'not_a_drain' | 'unclear_photo' | 'refused';
+export type StormVerdict = 'clear' | 'problem' | 'not_a_street' | 'unclear_photo' | 'refused';
 export interface StormPlace { corner: string | null; lat: number | null; lng: number | null }
 /** One checked photo, as GET /api/storm/me returns it. `at` is unique per person. */
 export interface StormCheck extends StormPlace { day: string; verdict: StormVerdict; at: string }
@@ -66,13 +65,12 @@ export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly
   }
   const clear: StormCheck[] = [];
   for (const c of [...o.checks].sort((a, b) => a.at.localeCompare(b.at))) {
-    if (c.verdict !== 'clear' || sent.some((s) => s.day === c.day && drainKind(s.category) === DRAIN && near(s, c))) continue;
+    if (c.verdict !== 'clear') continue;
     if (!clear.some((x) => x.day === c.day && (x.at === c.at || sameSpot(x, c)))) clear.push(c);
   }
   const found: StormFound[] = [];
   for (const f of o.found ?? []) {
     const kind = drainKind(f.what), here = (x: StormPlace & { day: string }) => x.day === f.day && sameSpot(x, f);
-    if (kind === DRAIN && clear.some(here)) continue;
     if (found.some((x) => drainKind(x.what) === kind && here(x)) || sent.some((x) => x.day === f.day && drainKind(x.category) === kind && near(x, f))) continue;
     found.push(f);
   }

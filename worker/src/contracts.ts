@@ -158,7 +158,7 @@ export interface Store {
   stormPhotoTaken(sha: string): Promise<boolean>;
   /** Add n to the day's total and to one IP's and one account's count (both hashed) in meta/storm_{day}; returns the new counts. One write, no read. */
   bumpStormDay(day: string, ip: string, person: string, n: number): Promise<{ total: number; ip: number; person: number }>;
-  /** Add n clear drains to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
+  /** Add n all-clear corners to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
   bumpStormCrew(day: string, person: string, n: number): Promise<void>;
   /** Reports the city got since an instant: an aggregation, one read. */
   countSubmittedSince(iso: string): Promise<number>;

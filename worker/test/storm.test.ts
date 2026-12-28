@@ -58,8 +58,8 @@ function memStore() {
 type Mem = ReturnType<typeof memStore>;
 
 const ai = vi.fn();
-const verdict = (v: string, problem: string | null = null, stop_reason = 'end_turn') => ai.mockImplementation(async () => Response.json({
-  id: 'm', type: 'message', role: 'assistant', model: STORM_AI_MODEL, stop_reason, content: [{ type: 'text', text: JSON.stringify({ verdict: v, problem }) }], usage: { input_tokens: 1, output_tokens: 1 },
+const verdict = (v: string, problem: string | null = null, stop_reason = 'end_turn', kind: string | null = v === 'problem' ? 'storm_drain' : null) => ai.mockImplementation(async () => Response.json({
+  id: 'm', type: 'message', role: 'assistant', model: STORM_AI_MODEL, stop_reason, content: [{ type: 'text', text: JSON.stringify({ verdict: v, kind, problem }) }], usage: { input_tokens: 1, output_tokens: 1 },
 }));
 let n = 0;
 /** A different little "JPEG" each time, unless given its bytes. */
@@ -81,12 +81,12 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('POST /api/storm/check', () => {
-  it('a clear drain: 10 points, 1 read and 4 writes, and only the place, day, verdict and fingerprints are kept', async () => {
+  it('an all clear: 10 points, 1 read and 4 writes, and only the place, day, verdict and fingerprints are kept', async () => {
     const s = memStore();
     const r = await check(s, 'ann', { corner: 'c-101', lat: 41.826812, lng: -71.402549, dhash: 'F0E1D2C3B4A59687' });
     expect(r.status).toBe(200);
     const kept = { corner: 'c-101', lat: 41.8268, lng: -71.4025, day: '2026-12-29', verdict: 'clear', at: '2026-12-29T17:00:00.000Z' };
-    expect(r.body).toEqual({ verdict: 'clear', problem: null, points: 10, reason: null, check: kept });
+    expect(r.body).toEqual({ verdict: 'clear', kind: null, problem: null, points: 10, reason: null, check: kept });
     expect(s.io).toEqual({ reads: 1, writes: 4 });
     expect(s.walks.get('ann')!.checks).toEqual([{ ...kept, sha: expect.stringMatching(/^[0-9a-f]{64}$/), dhash: 'f0e1d2c3b4a59687' }]);
     expect(await mine(s, 'ann')).toEqual([kept]); // no fingerprints on the wire
@@ -97,7 +97,7 @@ describe('POST /api/storm/check', () => {
     expect(JSON.stringify(sent)).not.toContain('41.82'); // the AI gets the picture, not the place
   });
 
-  it.each(['problem', 'not_a_drain', 'unclear_photo', 'refused'])('%s: no points, fewer writes, and the place can still be scored', async (v) => {
+  it.each(['problem', 'not_a_street', 'unclear_photo', 'refused'])('%s: no points, fewer writes, and the place can still be scored', async (v) => {
     const s = memStore();
     verdict(v, 'Leaves cover the grate');
     const r = await check(s, 'ann');
@@ -105,6 +105,18 @@ describe('POST /api/storm/check', () => {
     expect(s.io).toEqual({ reads: 1, writes: v === 'problem' ? 3 : 2 }); // a blocked drain: they were out
     verdict('clear');
     expect((await check(s, 'ann')).body.points).toBe(10);
+  });
+
+  it('says which kind of problem it saw; one it has no name for is other', async () => {
+    const s = memStore();
+    verdict('problem', 'A tree across the sidewalk', 'end_turn', 'tree');
+    expect((await check(s, 'ann')).body).toMatchObject({ verdict: 'problem', kind: 'tree', problem: 'A tree across the sidewalk' });
+    verdict('problem', 'A wire on the ground', 'end_turn', 'wire');
+    expect((await check(s, 'ann')).body.kind).toBe('wire');
+    verdict('problem', null, 'end_turn', 'asteroid');
+    expect((await check(s, 'ann')).body.kind).toBe('other');
+    verdict('clear', null, 'end_turn', 'tree');
+    expect((await check(s, 'ann')).body).toMatchObject({ verdict: 'clear', kind: null });
   });
 
   it('only while the walk is on, and the Monday after; /me stays open after it', async () => {
@@ -257,11 +269,11 @@ describe('POST /api/storm/check', () => {
 describe('GET /api/storm/crew', () => {
   const crew = async (s: Mem) => { const r = (await handleApi(new Request('https://api.test/api/storm/crew'), env, { store: s.store }))!; return { status: r.status, text: await r.text() }; };
 
-  it('counts people and clear drains for the whole city, once per person a day, and never says who or where', async () => {
+  it('counts people and all-clear corners for the whole city, once per person a day, and never says who or where', async () => {
     const s = memStore();
     await check(s, 'ann'); await check(s, 'ann', north(200));
     verdict('problem', 'covered in leaves'); await check(s, 'bob', north(400)); // out, though the drain was blocked
-    verdict('not_a_drain'); await check(s, 'cat', north(600));
+    verdict('not_a_street'); await check(s, 'cat', north(600));
     const { status, text } = await crew(s);
     expect(status).toBe(200); // no account needed
     expect(JSON.parse(text)).toEqual({ day: '2026-12-29', today: 2, yesterday: 0, people: 2, clears: 2, sent: 4 });
@@ -320,11 +332,10 @@ describe('shared/stormPoints.ts', () => {
   const r = (o: Partial<StormReport>): StormReport => ({ ...A, createdAt: '2026-12-29T18:00:00.000Z', status: 'sent', ...o });
   const score = (checks: StormCheck[], reports: StormReport[] = []) => stormScore({ checks, reports }).points;
 
-  it('a problem the city has is 20 and beats a clear check there that day', () => {
-    expect(score([c({})], [r({})])).toBe(20);
-    expect(score([c({ corner: 'c1' })], [r(north(35))])).toBe(20);
-    expect(score([c({})], [r(north(60))])).toBe(30);
-    expect(score([c({ day: '2026-12-30', at: '2026-12-30T17:00:00.000Z' })], [r({})])).toBe(30);
+  it('a problem the city has is 20, whatever else was checked there', () => {
+    expect(score([], [r({})])).toBe(20);
+    expect(score([c({})], [r({})])).toBe(30); // looked one way all clear, found something the other way
+    expect(score([c({}), c({ day: '2026-12-30', at: '2026-12-30T17:00:00.000Z' })], [r({})])).toBe(40);
   });
   it('a report counts once the city has it, and only one made during the walk', () => {
     for (const status of ['received', 'sending', 'needs_attention', 'rejected']) expect(score([c({})], [r({ status })])).toBe(10);
@@ -342,11 +353,11 @@ describe('shared/stormPoints.ts', () => {
     // A problem marked on the phone: 10 now, 20 in all once the city has it, never both for one place.
     const f = { corner: null, lat: 41.82, lng: -71.41, day: '2026-12-29' }, found = (o: Parameters<typeof stormScore>[0]) => stormScore({ ...o, found: [f, f] }).points;
     expect(found({ checks: [], reports: [] })).toBe(10);
-    expect(found({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [] })).toBe(10);
+    expect(found({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [] })).toBe(20);
     expect(found({ checks: [], reports: [r({ lat: f.lat, lng: f.lng })] })).toBe(20);
     // Another kind of thing on the same corner counts by itself.
     expect(stormScore({ checks: [c({})], reports: [r({ category: 'traffic_sign' })] }).points).toBe(30);
-    expect(stormScore({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [], found: [{ ...f, what: 'pothole' }, { ...f, what: 'pothole' }, { ...f, what: 'storm_drain_damaged' }] }).points).toBe(20);
+    expect(stormScore({ checks: [c({ lat: f.lat, lng: f.lng })], reports: [], found: [{ ...f, what: 'pothole' }, { ...f, what: 'pothole' }, { ...f, what: 'storm_drain_damaged' }, { ...f, what: 'storm_drain' }] }).points).toBe(30);
   });
   it('places and photos', () => {
     expect(sameSpot({ corner: 'a', ...A }, { corner: null, ...north(39) })).toBe(true);
