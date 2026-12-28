@@ -3,12 +3,12 @@ import { printed, type Home } from './home';
 import { STAMPS } from './stamps';
 
 export interface Card { title: string; dates: string; lines: readonly string[]; home: Home; foot: string }
-const INK = '#16213A', EMBER = '#F4652A', PAPER = '#F7F1E6', W = 1080, H = 1350;
+const INK = '#1C1838', EMBER = '#FF5B1F', PAPER = '#F4EAD3', W = 1080, H = 1350;
 
 const picture = (svg: string) => new Promise<HTMLImageElement>((ok, no) => {
   const i = new Image();
   i.onload = () => ok(i); i.onerror = no;
-  i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 96" width="480" height="384">${svg}</svg>`)}`;
+  i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 96" width="840" height="672"><filter id="c" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency="0.09" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="2.2" xChannelSelector="R" yChannelSelector="G"/></filter><g filter="url(#c)">${svg}</g></svg>`)}`;
 });
 
 /** The walk as a picture to keep or post: the city, the neighborhood they covered, its stamp as far as it has printed. Nothing smaller:
@@ -31,20 +31,20 @@ export async function postcard(c: Card): Promise<Blob> {
     const on = name === c.home.hood;
     g.beginPath();
     for (const r of rings) { r.forEach(([lng, lat], i) => { const x = ox + (lng * k - a) * s, y = top + (-lat - b) * s; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); }
-    if (on) { g.save(); g.translate(7, 7); g.fillStyle = EMBER; g.fill(); g.restore(); }
-    g.fillStyle = on ? PAPER : '#2A3A5F'; g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke();
+    if (on) { g.save(); g.translate(10, 10); g.fillStyle = EMBER; g.fill(); g.restore(); }
+    g.fillStyle = on ? PAPER : '#4A3F78'; g.fill(); g.strokeStyle = INK; g.lineWidth = 3; g.stroke();
   }
-  g.strokeStyle = 'rgba(157,187,211,.55)'; g.lineWidth = 3; g.lineCap = 'round';
+  g.strokeStyle = 'rgba(169,221,214,.55)'; g.lineWidth = 3; g.lineCap = 'round';
   g.save(); g.beginPath();
   for (const [name, rings] of Object.entries(nb)) if (name !== c.home.hood) for (const r of rings) { r.forEach(([lng, lat], i) => { const x = ox + (lng * k - a) * s, y = top + (-lat - b) * s; if (i) g.lineTo(x, y); else g.moveTo(x, y); }); g.closePath(); }
   g.clip(); g.beginPath();
   for (let y = top; y < top + box; y += 46) for (let x = 0; x < W; x += 52) { const dx = ((y * 7) % 52), dy = ((x * 3) % 31); g.moveTo(x + dx, y + dy); g.lineTo(x + dx - 7, y + dy + 24); }
   g.stroke(); g.restore();
 
-  g.fillStyle = PAPER; g.textBaseline = 'alphabetic';
+  g.textBaseline = 'alphabetic';
   let size = 96; g.font = face(size);
   while (g.measureText(c.title).width > W - 120) g.font = face(size -= 4);
-  g.fillText(c.title, 60, 140);
+  g.fillStyle = '#E8336D'; g.fillText(c.title, 64, 144); g.fillStyle = PAPER; g.fillText(c.title, 60, 140);
   g.fillStyle = EMBER; g.font = face(38); g.fillText(c.dates, 60, 200);
   g.fillStyle = PAPER; let px = 48; g.font = face(px);
   while (Math.max(...c.lines.map((l) => g.measureText(l).width)) > W - 120) g.font = face(px -= 2);
@@ -58,5 +58,9 @@ export async function postcard(c: Card): Promise<Blob> {
   printed(c.home.n, c.home.of).forEach((on, i) => { if (!on) g.fillRect(x + (i % 4) * (sw / 4), y + Math.floor(i / 4) * (sh / 3), sw / 4, sh / 3); });
   g.globalAlpha = 1;
   g.fillStyle = PAPER; g.font = face(34); g.textAlign = 'center'; g.fillText(c.foot, W / 2, H - 44);
+  // Specks where the ink didn't take, the same ones every time.
+  g.fillStyle = PAPER;
+  for (let i = 0, r = 7; i < 900; i++) { r = (r * 16807) % 2147483647; const x = r % W; r = (r * 16807) % 2147483647; const y = r % H; g.globalAlpha = 0.1 + (r % 5) / 14; g.beginPath(); g.ellipse(x, y, 1 + (r % 3), 1 + (r % 2), r % 3, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
   return new Promise((ok, no) => { el.toBlob((x) => (x ? ok(x) : no(new Error('no blob'))), 'image/png'); });
 }

@@ -181,7 +181,7 @@ Web push alongside email, never instead of it (worker/src/push.ts; pure WebCrypt
 - Log: kind `push.sent` (level info) per run that reached a subscribed account — `data: { source: report_status | city_ask | city_follow | week_digest | street_digest, users, sent }`; the digests' own `week.digest` / `street.digest` events and `meta/weekDigest` / `meta/streetDigest` records carry `pushed` too. Mails keep their kinds.
 
 ## POST /api/storm/check · GET /api/storm/me — the After-Storm Walk's photo checks (added 2026-12-28)
-A walker's photo of a storm drain they say is clear (worker/src/storm.ts; dates `shared/storm.ts`, points `shared/stormPoints.ts`). Account required (401 `unauthenticated`). The AI looks at the photo and it is thrown away: never stored, logged or sent to the city, and no report is created. A drain with a problem goes through `POST /api/report` as usual.
+A walker's photo of a corner where they saw nothing wrong (worker/src/storm.ts; dates `shared/storm.ts`, points `shared/stormPoints.ts`). Account required (401 `unauthenticated`). The AI looks at the photo and it is thrown away: never stored, logged or sent to the city, and no report is created. A problem goes through `POST /api/report` as usual.
 
 **`POST /api/storm/check`** — `multipart/form-data`:
 | field | rules |
@@ -194,9 +194,9 @@ A walker's photo of a storm drain they say is clear (worker/src/storm.ts; dates 
 
 At least one of `corner` and `lat`+`lng`. Send both when known: a corner without coordinates can't be matched to a report there.
 
-200 → `{ verdict, problem, points, reason, check }`
-- `verdict`: `clear` | `problem` | `not_a_drain` | `unclear_photo` | `refused`. `problem`: a few English words on what is wrong, only with verdict `problem`, else null.
-- `points`: what this photo just added: 10 for a new clear drain, else 0. A place counts once per kind of thing, so a clear drain and a broken sign on one corner both score. The total is `stormScore({ checks, reports, found })` (`found`: problems marked on this phone and not with the city yet, 10 each) over `GET /api/storm/me` and `GET /api/me/reports`, never a sum of `points`.
+200 → `{ verdict, kind, problem, points, reason, check }`
+- `verdict`: `clear` | `problem` | `not_a_street` (no street to judge, or only a close-up) | `unclear_photo` | `refused`. `problem`: a few English words on what is wrong, only with verdict `problem`, else null. `kind`: which one, a `STORM_KINDS` key, `wire` (the app says to keep back and call 911, and never lists it to send) or `other`; null without a problem and for an answer given before.
+- `points`: what this photo just added: 10 for a new all clear, else 0. A place counts once per day for an all clear and once for each kind of problem. The total is `stormScore({ checks, reports, found })` (`found`: problems marked on this phone and not with the city yet, 10 each) over `GET /api/storm/me` and `GET /api/me/reports`, never a sum of `points`.
 - `reason`: null, or why it added nothing: `same_photo` (this account already sent it; also a retry after a lost answer), `same_place` (that place is already clear today: same `corner`, or within 40 m unless both name a corner), `photo_used` (someone else scored with this very file; verdict `refused`). For the first two the AI isn't asked, nothing new is kept, and `verdict` and `check` are the earlier check's.
 - `check`: `{ corner, lat, lng, day, verdict, at }`, the item as `GET /api/storm/me` lists it; `at` is unique per account, so merge by it. `day` = the New York day the photo was taken if the client says it, else the day it reached the server.
 
@@ -205,12 +205,12 @@ Errors: 403 `storm_closed` (before the walk, or after Monday, January 4: people 
 **`GET /api/storm/me`** → `{ checks: [{ corner, lat, lng, day, verdict, at }] }`, oldest first. Open after the event too.
 
 **Stored**: `stormWalks/{uid}` (`checks[]`: the above + `sha`, `dhash`), `stormPhotos/{sha256}` (`{ at }`, no account in it), `meta/storm_{day}` (counts, IPs hashed). There is no account-deletion or export code: a deletion asked for by email must now also remove `stormWalks/{uid}`.
-**Firestore**: 1 read + 4 writes for a clear drain, 1 + 3 for a problem, 1 + 2 for any other verdict, 1 + 0 for a repeat or a spent personal limit. Two photos of one account saved at the same moment add a read or two. `GET /api/storm/me`: 1 read.
+**Firestore**: 1 read + 4 writes for an all clear, 1 + 3 for a problem, 1 + 2 for any other verdict, 1 + 0 for a repeat or a spent personal limit. Two photos of one account saved at the same moment add a read or two. `GET /api/storm/me`: 1 read.
 
 ## GET /api/storm/crew — how many people are out (added 2026-12-28)
-Public, no account, `cache-control: public, max-age=30`; read at most once a minute per isolate. → `{ day, today, yesterday, people, clears, sent }`: the New York day, how many accounts went out that day, the day before and in the whole event, clear drains checked, and reports of any kind the city got through us since the start. All 0 before it.
-Someone was out when a drain photo came back `clear` or `problem`, or when they sent a report of a `STORM_KINDS` category. **Citywide on purpose**: with a handful of people out, a neighborhood or a corner would say where someone lives, so no place is counted, kept or returned here. Never add one.
-Stored in `meta/stormCrew` (`days.d20261229.{hashed uid}` = clear drains that day), one write per check or report. `sent` is a count query on `status` + `statusUpdatedAt` (the index exists).
+Public, no account, `cache-control: public, max-age=30`; read at most once a minute per isolate. → `{ day, today, yesterday, people, clears, sent }`: the New York day, how many accounts went out that day, the day before and in the whole event, corners all clear, and reports of any kind the city got through us since the start. All 0 before it.
+Someone was out when a photo came back `clear` or `problem`, or when they sent a report of a `STORM_KINDS` category. **Citywide on purpose**: with a handful of people out, a neighborhood or a corner would say where someone lives, so no place is counted, kept or returned here. Never add one.
+Stored in `meta/stormCrew` (`days.d20261229.{hashed uid}` = all-clear corners that day), one write per check or report. `sent` is a count query on `status` + `statusUpdatedAt` (the index exists).
 
 ## PUT /api/me/addresses · DELETE /api/me/addresses/:id
 PUT JSON `{ id?, label?, address (3–300), lat?, lng?, digest? }` (lat/lng both or neither) → `{ addresses }`, each with `digest: boolean` (≤10, 400 `too_many` past that; an `id` already saved = edit that address **in place**, keeping its position; otherwise a new address, first in the list). DELETE → `{ addresses }`.

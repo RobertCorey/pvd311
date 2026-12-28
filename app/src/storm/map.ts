@@ -25,10 +25,10 @@ export interface Scene {
 }
 export interface Insets { top: number; right: number; bottom: number; left: number; /** The corner the title covers, px: no names printed under it. */ title?: { w: number; h: number } }
 
-const INK = '#16213A', EMBER = '#F4652A', PAPER = '#F7F1E6', SKY = '#9DBBD3';
+const INK = '#1C1838', EMBER = '#FF5B1F', PAPER = '#F4EAD3', SKY = '#A9DDD6';
 interface Print { sea: string; land: string; hood: string; park: string; water: string; minor: string; major: string; highway: string; rail: string; line: string; text: string }
-const STORM: Print = { sea: '#0E1629', land: '#23325A', hood: '#3B5389', park: '#1C2A4B', water: '#0F1830', minor: '#34466F', major: '#4D648F', highway: '#354871', rail: '#2A395B', line: '#0E1629', text: '#C4D3E4' };
-const CLEAR: Print = { sea: '#DCE6EA', land: '#FBF6EC', hood: '#FBF6EC', park: '#CFDCBC', water: '#9DBBD3', minor: '#E2D6C1', major: '#CDBC9E', highway: '#B9A888', rail: '#D6CBB8', line: '#E3DACB', text: INK };
+const STORM: Print = { sea: '#1C1838', land: '#3F3670', hood: '#6A5BB0', park: '#332B5E', water: '#1C1838', minor: '#564B8C', major: '#8C7BD0', highway: '#6A5BB0', rail: '#4A3F78', line: '#1C1838', text: '#E6DFF7' };
+const CLEAR: Print = { sea: '#A9DDD6', land: '#F4EAD3', hood: '#F4EAD3', park: '#BFCB6E', water: '#A9DDD6', minor: '#DCC9A0', major: '#F3B61F', highway: '#FF7F9C', rail: '#8C7BD0', line: '#1C1838', text: INK };
 /** How far the sky opens around a find, in metres, and never smaller on screen than this many px. */
 const OPEN_M = { clear: 210, problem: 260, sent: 300 } as const;
 const OPEN_MIN_PX = 13;
@@ -196,6 +196,7 @@ export class StormMap {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = p.sea; g.fillRect(0, 0, c.width, c.height);
     g.setTransform(d * s, 0, 0, d * s, d * ox, d * oy);
     g.lineJoin = 'round'; g.lineCap = 'round';
+    if (!storm) { g.save(); g.translate(5 / s, 5 / s); g.fillStyle = '#FF7F9C'; g.fill(this.paths.land); g.restore(); } // the pink screen, a little off
     g.fillStyle = p.land; g.fill(this.paths.land);
     if (storm) { g.fillStyle = p.hood; for (const h of this.hoodPaths) if (this.scene.hood === h.name) g.fill(h.path); }
     g.save(); g.clip(this.paths.land);
@@ -212,7 +213,7 @@ export class StormMap {
     line(this.paths.rail, p.rail, 0.8, 4);
     line(this.paths.highway, p.highway, s > 0.06 ? 2.4 : 1.4, 14);
     g.restore();
-    line(this.paths.land, p.line, storm ? 1.2 : 0.8, 0);
+    line(this.paths.land, p.line, storm ? 1.6 : 2.2, 0);
     // Neighborhood names, biggest gaps first; the ones that would overlap are left out.
     g.setTransform(d, 0, 0, d, 0, 0);
     if (s < 0.045 && !this.scene.route && s * this.cw < 300) return;
@@ -278,7 +279,7 @@ export class StormMap {
         const cw = Math.max(w, 420), chh = cw * 0.5;
         for (let i = 0; i < 3; i++) g.drawImage(this.cloud, ((now * (0.008 + i * 0.003) + i * cw * 0.9) % (w + cw * 1.3)) - cw * 1.1, h * [0.02, 0.5, 0.24][i] - chh * 0.3, cw, chh);
       }
-      g.strokeStyle = 'rgba(176, 205, 228, 0.55)'; g.lineWidth = 1.3; g.lineCap = 'round'; g.beginPath();
+      g.strokeStyle = 'rgba(169, 221, 214, 0.55)'; g.lineWidth = 1.3; g.lineCap = 'round'; g.beginPath();
       const n = Math.round(clamp((w * h) / 1500, 70, 200));
       for (let i = 0; i < n; i++) {
         const r = this.drops[i];
@@ -313,7 +314,7 @@ export class StormMap {
     for (const b of this.scene.before) {
       const [x, y] = this.screen(...this.xy(b.lat, b.lng));
       if (x < -10 || x > this.w + 10 || y < -10 || y > this.h + 10) continue;
-      g.fillStyle = '#F6C64B'; g.strokeStyle = INK; g.lineWidth = 1.2;
+      g.fillStyle = '#F3B61F'; g.strokeStyle = INK; g.lineWidth = 1.2;
       for (const [dx, dy] of [[-4, 3], [4, -3]]) for (const [cy, ry] of [[-2, 4.2], [5, 2.2]]) { g.beginPath(); g.ellipse(x + dx, y + dy + cy, 2.6, ry, 0, 0, 7); g.fill(); g.stroke(); }
     }
   }
@@ -354,7 +355,7 @@ export class StormMap {
       const r = (small ? 4 : 7.5) * pop(clamp(t * 1.6, 0, 1));
       if (r <= 0) continue;
       g.lineWidth = small ? 1.4 : 2; g.strokeStyle = INK;
-      if (f.kind === 'clear') drop(g, x, y, r * 0.95, '#5C93BE', INK);
+      if (f.kind === 'clear') drop(g, x, y, r * 0.95, '#25B3A0', INK);
       else { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = f.kind === 'sent' ? EMBER : PAPER; g.fill(); g.strokeStyle = f.kind === 'sent' ? INK : EMBER; g.lineWidth = small ? 1.8 : 3; g.stroke(); }
     }
   }
@@ -373,7 +374,7 @@ function cloudSprite(): HTMLCanvasElement {
   const g = c.getContext('2d');
   if (!g) return c;
   const puffs = [[190, 250, 110], [330, 180, 140], [500, 200, 150], [640, 260, 105], [420, 280, 150], [280, 290, 110], [560, 290, 110]];
-  g.fillStyle = 'rgba(9, 15, 31, 0.46)'; g.beginPath();
+  g.fillStyle = 'rgba(20, 15, 44, 0.46)'; g.beginPath();
   for (let row = 0; row * step < H; row++) for (let x = row & 1 ? step / 2 : 0, y = row * step; x < W; x += step) {
     let d = 0;
     for (const [a, b, r] of puffs) d = Math.max(d, 1 - Math.hypot(x - a, y - b) / r);

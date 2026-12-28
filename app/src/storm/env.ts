@@ -9,7 +9,7 @@ import { STORM_START } from '@shared/storm';
 import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints';
 import type { Print } from './roll';
 
-export interface CheckResult { verdict: StormVerdict; points: number; reason: 'same_photo' | 'same_place' | 'photo_used' | null; check: StormCheck }
+export interface CheckResult { verdict: StormVerdict; /** What the photo check saw wrong: a report category, `wire` or `other`. */ kind: string | null; points: number; reason: 'same_photo' | 'same_place' | 'photo_used' | null; check: StormCheck }
 export type StormReportItem = StormReport & { id: string; category: string; clientId?: string | null };
 
 async function check(p: Print, photo: Blob): Promise<CheckResult> {

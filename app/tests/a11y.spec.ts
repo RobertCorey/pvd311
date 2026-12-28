@@ -57,7 +57,7 @@ async function violations(page: Page): Promise<string[]> {
 
 /** /storm out on a walk: standing by Elmgrove Avenue. */
 async function stormWalk(p: Page) {
-  await p.context().grantPermissions(['geolocation']); await p.context().setGeolocation({ latitude: 41.84333, longitude: -71.39262, accuracy: 8 });
+  await p.addInitScript(() => localStorage.setItem('fixmypvd.storm.film', '1')); await p.context().grantPermissions(['geolocation']); await p.context().setGeolocation({ latitude: 41.84333, longitude: -71.39262, accuracy: 8 });
   await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm');
   await p.getByRole('button', { name: 'Start walking' }).click();
   await p.locator('input[capture]').waitFor({ state: 'attached' });
@@ -65,7 +65,7 @@ async function stormWalk(p: Page) {
 
 const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['home', (p) => p.goto('/')],
-  ['storm', async (p) => { await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.locator('.storm-pass').waitFor(); }],
+  ['storm', async (p) => { await p.addInitScript(() => localStorage.setItem('fixmypvd.storm.film', '1')); await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.locator('.storm-pass').waitFor(); }],
   // The walk's other views: out walking, three routes to choose from, and one photo waiting for its answer.
   ['storm-walk', async (p) => { await stormWalk(p); }],
   ['storm-offers', async (p) => { await stormWalk(p); await p.getByRole('button', { name: 'Suggest a route' }).click(); await p.locator('.storm-offers').waitFor(); }],
