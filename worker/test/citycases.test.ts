@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseDetailHtml, parseGridRecord, pickDetailReads, syncCityCases, followUpCityCases, backfillCityCaseGeo, notifyCityFollowers } from '../src/citycases.js';
+import { readCitySnap } from '../src/citysnap.js';
 import type { Env, Mailer, Store, UserDoc } from '../src/contracts.js';
 
 // Captured from the live /public-requests/ grid and a row's detail form (2026-10-17); the plate is replaced.
@@ -72,6 +73,8 @@ function makeStore(meta: Record<string, any> = {}, users: Record<string, UserDoc
     getCityCase: vi.fn(async (id: string) => (cases[id] ? { ...cases[id], id } : null)),
     getUser: vi.fn(async (uid: string) => users[uid] ?? null),
     addEvent: vi.fn(async () => {}),
+    fetchCityCases: vi.fn(async (ids: string[]) => ids.filter((id) => cases[id]).map((id) => ({ ...cases[id], id }))),
+    listCityCasesSince: vi.fn(async () => Object.entries(cases).map(([id, c]) => ({ ...c, id }))),
   } as unknown as Store;
   return { store, meta, cases };
 }
@@ -139,6 +142,11 @@ describe('syncCityCases', () => {
     GRID.Records[1].Attributes.find((x: any) => x.Name === 'statuscode').FormattedValue = 'In Progress';
     expect(r3).toMatchObject({ added: 0, changed: 1, details: 1 });
     expect(cases['ab400112-05c8-f111-a3d0-001dd804b975']).toMatchObject({ status: 'Resolved', 'statusSeen.Resolved': '2026-10-17T16:00:00.000Z' });
+    // The copy the public pages read (citysnap.ts) moved with it, and only the first run read every case.
+    const copy = (await readCitySnap(store, Date.parse('2026-10-17T16:01:00Z')))!;
+    expect(copy).toHaveLength(3);
+    expect(copy.find((x) => x.id === 'ab400112-05c8-f111-a3d0-001dd804b975')!.status).toBe('Resolved');
+    expect(store.listCityCasesSince).toHaveBeenCalledTimes(2); // both in the first run: the copy, and the one-time coordinates pass
   });
 
   it('follows up open cases that left the window, once a day', async () => {

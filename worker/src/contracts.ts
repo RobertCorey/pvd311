@@ -94,7 +94,7 @@ export interface Store {
   putStormNotify(id: string, who: StormNotify): Promise<void>;
   listStormNotify(limit: number): Promise<(StormNotify & { id: string })[]>;
   dropStormNotify(id: string): Promise<void>;
-  findReportsSince(hoursAgo: number, limit: number): Promise<ReportDoc[]>;      // public feed: any status except rejected
+  findReportsByLat(min: number, max: number, limit: number): Promise<ReportDoc[]>; // any status and age, between two latitudes (GET /api/nearby)
   /** Photos live in Firestore (photos/{id}) while the project is on Spark — no server-side bucket writes without billing. */
   putPhoto(id: string, bytes: Uint8Array, contentType: string): Promise<void>;
   getPhoto(id: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;

@@ -469,8 +469,10 @@ async function nearby(url: URL, { store }: ApiDeps): Promise<Response> {
 
   const out: (FeedItem & { distanceM: number })[] = [];
 
-  // Ours (query already windowed to 14 days).
-  for (const r of await store.findReportsSince(24 * 14, 500)) {
+  // Ours: only the reports in this strip of latitude are read, not two weeks of the whole city's for every check.
+  const strip = (radiusM + 5) / 111_000;
+  for (const r of await store.findReportsByLat(lat - strip, lat + strip, 500)) {
+    if (r.status === 'rejected' || r.status === 'auto-rejected' || Date.parse(toIso(r.timestamp) ?? '') < sinceMs) continue;
     if (r.lat == null || r.lng == null) continue;
     if (category && r.category !== category) continue;
     const d = haversineMeters(lat, lng, r.lat, r.lng);

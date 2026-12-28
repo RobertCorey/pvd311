@@ -33,6 +33,7 @@ import { CLOSED, closedAt, type CaseLike } from './cityinsights.js';
 import { CITY_GUID_RE, followedCaseView, type FollowedCase } from './cityfollow.js';
 import type { AnswerKind, CityCaseDetail } from './citycases.js';
 import { geocodeStreetCached } from './cityfeed.js';
+import { readCitySnap } from './citysnap.js';
 import { inCity } from '../../shared/neighborhoods.js';
 import { etDate, etMidnight, etWeekStart } from './quota.js';
 import { logEvent } from './health.js';
@@ -365,7 +366,7 @@ export async function handleStreetCase(guid: string, store: Store): Promise<Resp
   return json({ ...view, ...(detail ? { detail } : {}) } satisfies StreetCaseView, 200, { 'cache-control': 'public, max-age=300' });
 }
 
-// ── Loading (one Firestore read per window per 5 minutes per isolate) ─────────────────────
+// ── Loading (one read of citysnap.ts's copy per window per 5 minutes per isolate) ─────────────────────
 
 const loads = new Map<string, { at: number; rows: Promise<Row[]> }>();
 
@@ -383,11 +384,21 @@ export async function loadCases(store: Store, days: number, now = Date.now(), li
   const key = `${since}|${limit}`;
   const hit = loads.get(key);
   if (hit && now - hit.at < LOAD_TTL_MS) return hit.rows;
-  const rows = store.listCityCasesSince(since, limit).then((rs) => rs.map(placed));
+  const rows = readRows(store, since, limit, now).then((rs) => rs.map(placed));
   loads.set(key, { at: now, rows });
   rows.catch(() => loads.delete(key));
   return rows;
 }
+
+/** From the one-document copy (citysnap.ts); case by case, a read each, only when there is no fresh copy. */
+async function readRows(store: Store, since: string, limit: number, now: number): Promise<Row[]> {
+  const snap = await readCitySnap(store, now);
+  return snap ? snap.filter((c) => String(c.createdAt) >= since).slice(0, limit) : store.listCityCasesSince(since, limit);
+}
+
+/** loadCases with every stored field, the city's answers included: a read per case, so only for the Monday write-up. */
+export const loadFullCases = async (store: Store, days: number, now: number, limit: number): Promise<Row[]> =>
+  (await store.listCityCasesSince(loadSince(days, now), limit)).map(placed);
 
 /** The New York day of the first case we hold — when we started reading the city's list (2026-10-10 live) — if what
  *  loadCases(days, now, limit) read reaches back to it: its oldest createdAt, unless the read filled `limit` or that

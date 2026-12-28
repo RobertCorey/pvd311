@@ -19,7 +19,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Env, Mailer, Store } from './contracts.js';
 import { addDays, dayInNewYork, LOAD_DAYS, MAX_LOAD_DAYS, ARCHIVE_LOAD_LIMIT, resolveWindow, WEEK_DAYS, weekEnd, weekSummary, type WeekSummary } from './week.js';
-import { firstCaseDay, loadCases, LOAD_LIMIT, publicAnswer } from './street.js';
+import { firstCaseDay, loadFullCases, LOAD_LIMIT, publicAnswer } from './street.js';
 import { etDate } from './quota.js';
 import { hoodOf } from '../../shared/neighborhoods.js';
 import type { AnswerKind } from './citycases.js';
@@ -223,7 +223,7 @@ export async function buildWeek311(env: Env, store: Store, o: { now?: number; un
   const w = resolveWindow(until, now);
   if (typeof w === 'string') throw new Error(w);
   const [days, limit] = w.current ? [LOAD_DAYS, LOAD_LIMIT] : [MAX_LOAD_DAYS, ARCHIVE_LOAD_LIMIT];
-  const rows = await loadCases(store, days, now, limit);
+  const rows = await loadFullCases(store, days, now, limit);
   const s = weekSummary(rows, { now, until: w.untilDate, firstDay: firstCaseDay(rows, days, now, limit) });
   if (s.total === 0) return null;
   const cases = weekCases(rows, s);

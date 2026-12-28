@@ -8,7 +8,7 @@
  * somewhere else, where their walk or report is not. POST /api/auth/code { email, code } → { oobCode }, a fresh one-time
  * code that the client completes exactly like the link. We keep only the code's hash, for 20 minutes, and one try spends it
  * when it is right; 5 wrong ones end it, and an address takes 20 tries a day whoever makes them.
- * Rate-limited per email (3 / 15 min) and per IP (12 / hour). Always answers 200 {sent:true} for a well-formed email
+ * Rate-limited per email (3 / 15 min) and per IP (40 / hour). Always answers 200 {sent:true} for a well-formed email
  * so the endpoint can't be used to enumerate accounts.
  */
 import { markOk, markError, logEvent } from './health.js';
@@ -16,7 +16,8 @@ import type { Env, Store } from './contracts.js';
 import { getAccessToken } from './firestore.js';
 
 const PER_EMAIL = { n: 3, windowMs: 15 * 60_000 };
-const PER_IP = { n: 12, windowMs: 60 * 60_000 };
+/** Loose: phones on one carrier or one café's wifi share an address (2026-12-28; it was 12). */
+const PER_IP = { n: 40, windowMs: 60 * 60_000 };
 /** Tries at codes, per IP. */
 const PER_IP_CODE = { n: 40, windowMs: 60 * 60_000 };
 const CODE_MS = 20 * 60_000, TRIES = 5, TRIES_A_DAY = 20;
@@ -128,10 +129,19 @@ export async function sendSignInLink(request: Request, env: Env, store: Store): 
   const text = `${copy.lead}\n\n${code}\n\n${copy.until} ${copy.or}\n\n${link}\n\n${copy.note}`;
 
   if (!env.RESEND_API_KEY) { console.log(`[authmail] (no RESEND_API_KEY) code for ${email}: ${code}, link: ${link}`); return Response.json({ sent: true }); }
-  const m = await fetch('https://api.resend.com/emails', {
+  const mail = () => fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
     body: JSON.stringify({ from, to: [email], subject: copy.subject, html, text }),
   });
+  // 429 is either too many this second (wait, try again) or the plan's day or month used up (say so: asking again won't help).
+  const usedUp = async (r: Response) => r.status === 429 && /(daily|monthly)_quota_exceeded/.test(await r.clone().text().catch(() => ''));
+  let m = await mail();
+  if (m.status === 429 && !(await usedUp(m))) { await new Promise((ok) => setTimeout(ok, 1100)); m = await mail(); }
+  if (await usedUp(m)) {
+    console.error('[authmail] resend quota used up');
+    await markError(store, 'auth_mail', 'Resend: the plan\'s email limit is used up');
+    return Response.json({ error: 'email_limit' }, { status: 503 });
+  }
   // Not in the email log: sign-in link emails are left out on purpose (emaillog.ts UNLOGGED_KINDS).
   if (!m.ok) { console.error('[authmail] resend failed', m.status, await m.text().catch(() => '')); await markError(store, 'auth_mail', `Resend ${m.status}`); return Response.json({ error: 'internal' }, { status: 500 }); }
   await markOk(store, 'auth_mail', `link sent (${email.split('@')[1]})`);

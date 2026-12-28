@@ -33,6 +33,7 @@ import { normalizeControls, diffControls, hasDrift, driftFieldCount, summarizeDr
 import { GOLDEN_CONTROLS } from './golden-controls.js';
 import { getEffectiveGolden, writeLiveGolden } from './canary-golden.js';
 import { syncCityCases, followUpCityCases, backfillCityCaseGeo } from './citycases.js';
+import { rebuildCitySnap } from './citysnap.js';
 import { runStreetDigest } from './street.js';
 import { runWeekDigest } from './week.js';
 import { runWeek311 } from './week311.js';
@@ -723,6 +724,8 @@ export async function runDaily(env: Env): Promise<void> {
   // "My street" (street.ts): coordinates for cases stored before geocoding existed; Mondays, the weekly digests —
   // per-address "This week near …" first, then the citywide "This week in Providence" (week.ts).
   await backfillCityCaseGeo(store).catch((e) => console.error('[daily] city cases geo backfill failed:', e instanceof Error ? e.message : e));
+  // The copy of the case list the public pages read (citysnap.ts), rebuilt whole now that the day's re-reads are in.
+  await rebuildCitySnap(store).catch((e) => console.error('[daily] city snapshot failed:', e instanceof Error ? e.message : e));
   if (new Date().getUTCDay() === 1) {
     await runStreetDigest(env, store, mailer).catch((e) => console.error('[daily] street digest failed:', e instanceof Error ? e.message : e));
     await runWeekDigest(env, store, mailer).catch((e) => console.error('[daily] week digest failed:', e instanceof Error ? e.message : e));

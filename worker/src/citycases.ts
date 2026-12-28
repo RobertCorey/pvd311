@@ -31,6 +31,7 @@
 import type { Env, Mailer, Store } from './contracts.js';
 import { GRID_CONFIG_META, geocodeStreetCached, mapCategory } from './cityfeed.js';
 import { MAX_CASE_FOLLOWERS, caseUrl, cityFollowEmail, cityFollowPush, eligibleFollowers, followedCaseView, pushFollowers } from './cityfollow.js';
+import { refreshCitySnap } from './citysnap.js';
 import { ensureVapid, logPushes, pushAll, type VapidKeys } from './push.js';
 import { logEvent, markError, markOk } from './health.js';
 
@@ -277,6 +278,7 @@ export async function syncCityCases(env: Env, store: Store, opts: SyncOpts = {})
     const index: Index = (await store.getMeta<{ cases?: Index }>(INDEX_META).catch(() => null))?.cases ?? {};
     let added = 0; let changed = 0; let geocodes = 0;
     const changes: StatusChange[] = [];
+    const touched = new Set<string>();
     for (const r of rows) {
       const e = index[r.id];
       const fields: Record<string, unknown> = {};
@@ -297,6 +299,7 @@ export async function syncCityCases(env: Env, store: Store, opts: SyncOpts = {})
       }
       if (!Object.keys(fields).length) continue;
       await store.patchCityCase(r.id, fields);
+      touched.add(r.id);
       index[r.id] = { ...e, s: r.status, c: r.createdAt, ...(g ? { g } : {}) };
     }
 
@@ -305,9 +308,11 @@ export async function syncCityCases(env: Env, store: Store, opts: SyncOpts = {})
     const priority = watched.map((c) => c.id).filter((id) => index[id] && index[id].ds !== index[id].s);
     let details = 0;
     for (const id of new Set([...priority, ...pickDetailReads(index, DETAIL_PER_RUN)])) {
-      if (await readAndStoreDetail(http, store, index, id, nowIso, false)) details++;
+      if (await readAndStoreDetail(http, store, index, id, nowIso, false)) { details++; touched.add(id); }
     }
 
+    // Before the index: a run that dies here is done again by the next one, copy included.
+    await refreshCitySnap(store, touched, now).catch((e) => console.error('[citycases] snapshot failed:', e instanceof Error ? e.message : e));
     pruneIndex(index, now);
     await store.setMeta(INDEX_META, { cases: index, at: nowIso });
     const mails = await notifyCityFollowers(env, store, opts.mailer, watched);
