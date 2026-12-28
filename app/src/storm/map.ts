@@ -1,0 +1,357 @@
+/**
+ * The storm map (/storm): Providence under rain, drawn on one canvas. Two prints of the same city are kept, one in the
+ * storm and one in the clear; a mask of halftone dots cuts the second into the first wherever a walker found something.
+ * Data: public/storm/city.json (OpenStreetMap through Overture). Nothing here knows about React, points or the network.
+ */
+import type { NeighborhoodTable } from '../lib/neighborhoods';
+
+export interface CityJson { o: [number, number]; q: number; bounds: [number, number, number, number]; major: number[][]; minor: number[][]; path: number[][]; rail: number[][]; highway: number[][]; water: number[][]; river: number[][]; park: number[][] }
+export interface Find { id: string; lat: number; lng: number; kind: 'clear' | 'problem' | 'sent'; }
+export interface Corner { id: string; n: string; lat: number; lng: number; k: number }
+export interface Scene {
+  finds: readonly Find[];
+  corners: readonly Corner[];
+  /** Neighborhoods whose stamp is earned: the storm is thinner there. */
+  hoods: ReadonlySet<string>;
+  route: readonly [number, number][] | null;
+  stops: readonly { lat: number; lng: number }[];
+  start: { lat: number; lng: number } | null;
+  /** The storm is gone (after Sunday): the whole city is in the clear. */
+  over: boolean;
+}
+export interface Insets { top: number; right: number; bottom: number; left: number }
+
+const INK = '#16213A', EMBER = '#F4652A', PAPER = '#F7F1E6', SKY = '#9DBBD3';
+interface Print { sea: string; land: string; hood: string; park: string; water: string; minor: string; major: string; highway: string; rail: string; line: string; text: string }
+const STORM: Print = { sea: '#0E1629', land: '#23325A', hood: '#3B5389', park: '#1C2A4B', water: '#0F1830', minor: '#34466F', major: '#4D648F', highway: '#354871', rail: '#2A395B', line: '#0E1629', text: '#C4D3E4' };
+const CLEAR: Print = { sea: '#DCE6EA', land: '#FBF6EC', hood: '#FBF6EC', park: '#CFDCBC', water: '#9DBBD3', minor: '#E2D6C1', major: '#CDBC9E', highway: '#B9A888', rail: '#D6CBB8', line: '#E3DACB', text: INK };
+/** How far the sky opens around a find, in metres, and never smaller on screen than this many px. */
+const OPEN_M = { clear: 210, problem: 260, sent: 300 } as const;
+const OPEN_MIN_PX = 13;
+const DOT = 6; // halftone pitch, px
+const BURST_MS = 1100;
+
+const ease = (t: number) => 1 - (1 - t) ** 3;
+const pop = (t: number) => (t >= 1 ? 1 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2);
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
+export class StormMap {
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly paths: Record<'minor' | 'major' | 'path' | 'rail' | 'highway' | 'water' | 'river' | 'park' | 'land', Path2D>;
+  private readonly hoodPaths: { name: string; path: Path2D; cx: number; cy: number }[] = [];
+  private readonly kx: number;
+  private readonly ky: number;
+  private readonly west: number;
+  private readonly north: number;
+  /** City size in metres. */
+  private readonly cw: number;
+  private readonly ch: number;
+  private w = 0; private h = 0; private dpr = 1;
+  /** Camera: the metre at the middle of the free area, and px per metre. */
+  private cam = { x: 0, y: 0, s: 0.04 };
+  private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
+  private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  private scene: Scene = { finds: [], corners: [], hoods: new Set(), route: null, stops: [], start: null, over: false };
+  private readonly bursts = new Map<string, number>();
+  private readonly dark = document.createElement('canvas');
+  private readonly light = document.createElement('canvas');
+  private readonly mask = document.createElement('canvas');
+  private stale = true;
+  private raf = 0; private last = 0; private visible = true; private dead = false;
+  private readonly drops: { x: number; y: number; v: number; l: number }[] = [];
+  private readonly io: IntersectionObserver | null;
+  private readonly cloud = cloudSprite();
+
+  private readonly canvas: HTMLCanvasElement;
+  /** Reduced motion: nothing moves by itself, the camera jumps. */
+  private readonly still: boolean;
+
+  constructor(canvas: HTMLCanvasElement, city: CityJson, hoods: NeighborhoodTable, still: boolean) {
+    this.canvas = canvas; this.still = still;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no 2d canvas');
+    this.ctx = ctx;
+    const [w, s, e, n] = city.bounds;
+    this.ky = 111_080; this.kx = 111_320 * Math.cos((((s + n) / 2) * Math.PI) / 180);
+    this.west = w; this.north = n; this.cw = (e - w) * this.kx; this.ch = (n - s) * this.ky;
+    const trace = (lines: number[][], close = false) => {
+      const p = new Path2D(), [ox, oy] = city.o, q = city.q;
+      for (const l of lines) {
+        let x = l[0], y = l[1];
+        p.moveTo(...this.xy(oy + y * q, ox + x * q));
+        for (let i = 2; i < l.length; i += 2) { x += l[i]; y += l[i + 1]; p.lineTo(...this.xy(oy + y * q, ox + x * q)); }
+        if (close) p.closePath();
+      }
+      return p;
+    };
+    const land = new Path2D();
+    for (const [name, rings] of Object.entries(hoods)) {
+      const path = new Path2D(); let cx = 0, cy = 0, k = 0;
+      for (const ring of rings) { ring.forEach(([lng, lat], i) => { const [x, y] = this.xy(lat, lng); if (i) path.lineTo(x, y); else path.moveTo(x, y); cx += x; cy += y; k++; }); path.closePath(); }
+      land.addPath(path);
+      this.hoodPaths.push({ name, path, cx: cx / k, cy: cy / k });
+    }
+    this.paths = { land, minor: trace(city.minor), major: trace(city.major), path: trace(city.path), rail: trace(city.rail), highway: trace(city.highway), river: trace(city.river), water: trace(city.water, true), park: trace(city.park, true) };
+    this.cam = { x: this.cw / 2, y: this.ch / 2, s: 0.03 };
+    for (let i = 0; i < 200; i++) this.drops.push({ x: Math.random(), y: Math.random(), v: 0.75 + Math.random() * 0.6, l: 9 + Math.random() * 11 });
+    this.resize();
+    this.io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([x]) => { this.visible = x.isIntersecting; this.kick(); }) : null;
+    this.io?.observe(canvas);
+    document.addEventListener('visibilitychange', this.kick);
+    void document.fonts?.ready.then(() => { this.stale = true; this.kick(); });
+  }
+
+  destroy() { this.dead = true; cancelAnimationFrame(this.raf); this.io?.disconnect(); document.removeEventListener('visibilitychange', this.kick); }
+
+  private xy(lat: number, lng: number): [number, number] { return [(lng - this.west) * this.kx, (this.north - lat) * this.ky]; }
+  private get mid(): [number, number] { const i = this.inset; return [(i.left + this.w - i.right) / 2, (i.top + this.h - i.bottom) / 2]; }
+  private screen(x: number, y: number): [number, number] { const [mx, my] = this.mid; return [(x - this.cam.x) * this.cam.s + mx, (y - this.cam.y) * this.cam.s + my]; }
+  /** The place under a point of the canvas (CSS px). */
+  at(px: number, py: number): { lat: number; lng: number } {
+    const [mx, my] = this.mid;
+    return { lng: this.west + ((px - mx) / this.cam.s + this.cam.x) / this.kx, lat: this.north - ((py - my) / this.cam.s + this.cam.y) / this.ky };
+  }
+  get metersPerPx() { return 1 / this.cam.s; }
+
+  resize() {
+    const r = this.canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const first = this.w === 0;
+    this.w = r.width; this.h = r.height; this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const c of [this.canvas, this.dark, this.light, this.mask]) { c.width = Math.round(this.w * this.dpr); c.height = Math.round(this.h * this.dpr); }
+    if (first) this.cam = this.fitCity();
+    this.stale = true; this.kick();
+  }
+  setInsets(i: Insets) { this.inset = i; this.stale = true; this.kick(); }
+
+  private fitCity() {
+    const i = this.inset, w = this.w - i.left - i.right, h = this.h - i.top - i.bottom;
+    return { x: this.cw * 0.47, y: this.ch * 0.49, s: Math.min(w / (this.cw * 0.92), h / (this.ch * 0.9)) };
+  }
+  private limit(c: { x: number; y: number; s: number }) { return { x: clamp(c.x, 0, this.cw), y: clamp(c.y, 0, this.ch), s: clamp(c.s, 0.02, 1.4) }; }
+
+  update(next: Partial<Scene>) { this.scene = { ...this.scene, ...next }; this.stale = true; this.kick(); }
+  /** Open the sky at a find, from nothing. */
+  burst(id: string) { if (!this.still) this.bursts.set(id, performance.now()); this.stale = true; this.kick(); }
+
+  flyCity(ms = 900) { this.go(this.fitCity(), ms); }
+  flyTo(lat: number, lng: number, s = 0.3, ms = 900) { const [x, y] = this.xy(lat, lng); this.go({ x, y, s }, ms); }
+  flyFit(points: readonly (readonly [number, number])[], ms = 900, pad = 26) {
+    if (!points.length) return;
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const [lat, lng] of points) { const [x, y] = this.xy(lat, lng); a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
+    const i = this.inset, w = Math.max(60, this.w - i.left - i.right - 2 * pad), h = Math.max(60, this.h - i.top - i.bottom - 2 * pad);
+    this.go({ x: (a + c) / 2, y: (b + d) / 2, s: Math.min(0.6, w / Math.max(c - a, 120), h / Math.max(d - b, 120)) }, ms);
+  }
+  private go(to: { x: number; y: number; s: number }, ms: number) {
+    to = this.limit(to);
+    if (this.still || ms <= 0) { this.cam = to; this.fly = null; } else this.fly = { from: { ...this.cam }, to, t0: performance.now(), ms };
+    this.stale = true; this.kick();
+  }
+  pan(dx: number, dy: number) { this.fly = null; this.cam = this.limit({ ...this.cam, x: this.cam.x - dx / this.cam.s, y: this.cam.y - dy / this.cam.s }); this.stale = true; this.kick(); }
+  zoom(f: number, px = this.mid[0], py = this.mid[1]) {
+    this.fly = null;
+    const [mx, my] = this.mid, s = clamp(this.cam.s * f, 0.02, 1.4), k = 1 / this.cam.s - 1 / s;
+    this.cam = this.limit({ x: this.cam.x + (px - mx) * k, y: this.cam.y + (py - my) * k, s });
+    this.stale = true; this.kick();
+  }
+  zoomBy(f: number) { this.go({ ...this.cam, s: this.cam.s * f }, 260); }
+
+  private readonly kick = () => { if (!this.raf && !this.dead) this.raf = requestAnimationFrame(this.frame); };
+
+  private readonly frame = (now: number) => {
+    this.raf = 0;
+    if (this.dead || document.hidden || !this.visible || !this.w) return;
+    const moving = !!this.fly || this.bursts.size > 0 || this.stale;
+    // Rain alone runs at 30 frames a second; a phone in the cold has better uses for its battery.
+    if (!moving && now - this.last < 32) { this.kick(); return; }
+    const dt = Math.min(60, now - this.last); this.last = now;
+    if (this.fly) {
+      const { from, to, t0, ms } = this.fly, t = clamp((now - t0) / ms, 0, 1), e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      const s = from.s * (to.s / from.s) ** e;
+      // Keep the pan in step with the zoom, so flying out of a street doesn't slide sideways first.
+      const k = Math.abs(to.s - from.s) < 1e-6 ? e : (1 / from.s - 1 / s) / (1 / from.s - 1 / to.s);
+      this.cam = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, s };
+      if (t >= 1) this.fly = null;
+      this.stale = true;
+    }
+    for (const [id, t0] of this.bursts) { if (now - t0 > BURST_MS) this.bursts.delete(id); this.stale = true; }
+    if (this.stale) { this.compose(now); this.stale = this.bursts.size > 0; }
+    this.paint(now, dt);
+    if (!this.still && !this.scene.over) this.kick(); else if (this.fly || this.bursts.size) this.kick();
+  };
+
+  /** One print of the city on its own canvas. */
+  private print(c: HTMLCanvasElement, p: Print, storm: boolean) {
+    const g = c.getContext('2d')!, { s } = this.cam, [ox, oy] = this.screen(0, 0), d = this.dpr;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = p.sea; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(d * s, 0, 0, d * s, d * ox, d * oy);
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    g.fillStyle = p.land; g.fill(this.paths.land);
+    if (storm) { g.fillStyle = p.hood; for (const h of this.hoodPaths) if (this.scene.hoods.has(h.name)) g.fill(h.path); }
+    g.save(); g.clip(this.paths.land);
+    g.fillStyle = p.park; g.fill(this.paths.park);
+    g.restore();
+    g.fillStyle = p.water; g.fill(this.paths.water);
+    const line = (path: Path2D, color: string, px: number, m: number) => { g.strokeStyle = color; g.lineWidth = Math.max(px / s, m); g.stroke(path); };
+    line(this.paths.river, p.water, 1.6, 12);
+    g.save(); g.clip(this.paths.land);
+    if (s > 0.05) line(this.paths.minor, p.minor, s > 0.12 ? 1.4 : 0.7, 7);
+    else { g.globalAlpha = 0.55; line(this.paths.minor, p.minor, 0.45, 0); g.globalAlpha = 1; }
+    if (s > 0.09) { g.setLineDash([5 / s, 4 / s]); line(this.paths.path, p.major, 1, 0); g.setLineDash([]); }
+    line(this.paths.major, p.major, s > 0.06 ? 1.8 : 0.9, 11);
+    line(this.paths.rail, p.rail, 0.8, 4);
+    line(this.paths.highway, p.highway, s > 0.06 ? 2.4 : 1.4, 14);
+    g.restore();
+    line(this.paths.land, p.line, storm ? 1.2 : 0.8, 0);
+    // Neighborhood names, biggest gaps first; the ones that would overlap are left out.
+    g.setTransform(d, 0, 0, d, 0, 0);
+    if (s < 0.045 && !this.scene.route && s * this.cw < 300) return;
+    const size = clamp(9 + s * 26, 10, 15);
+    g.font = `800 ${size}px "Bricolage Grotesque", "Bricolage Fallback", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const used: [number, number, number, number][] = [];
+    for (const h of this.hoodPaths) {
+      const [x, y] = this.screen(h.cx, h.cy), tw = g.measureText(h.name).width / 2 + 5, th = size * 0.75;
+      if (x < -tw || x > this.w + tw || y < 0 || y > this.h) continue;
+      if (used.some(([a, b, c2, e]) => x - tw < c2 && x + tw > a && y - th < e && y + th > b)) continue;
+      used.push([x - tw, y - th, x + tw, y + th]);
+      g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = p.land; g.globalAlpha = 0.85; g.strokeText(h.name, x, y);
+      g.fillStyle = p.text; g.globalAlpha = storm ? 0.8 : 1; g.fillText(h.name, x, y); g.globalAlpha = 1;
+    }
+  }
+
+  private compose(now: number) {
+    if (this.scene.over) { this.print(this.light, CLEAR, false); return; }
+    this.print(this.dark, STORM, true);
+    const holes: { x: number; y: number; r: number }[] = [];
+    for (const f of this.scene.finds) {
+      const [x, y] = this.screen(...this.xy(f.lat, f.lng)), t0 = this.bursts.get(f.id);
+      const r = Math.max(OPEN_MIN_PX, OPEN_M[f.kind] * this.cam.s) * (t0 == null ? 1 : pop(clamp((now - t0) / (BURST_MS * 0.7), 0, 1)));
+      if (r > 0.5 && x > -r * 1.4 && x < this.w + r * 1.4 && y > -r * 1.4 && y < this.h + r * 1.4) holes.push({ x, y, r });
+    }
+    const m = this.mask.getContext('2d')!;
+    m.setTransform(1, 0, 0, 1, 0, 0); m.clearRect(0, 0, this.mask.width, this.mask.height);
+    if (!holes.length) return;
+    m.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); m.fillStyle = '#000';
+    const [ox, oy] = this.screen(0, 0), gx = ((ox % DOT) + DOT) % DOT, gy = ((oy % DOT) + DOT) % DOT;
+    m.beginPath();
+    for (const { x, y, r } of holes) {
+      const core = r * 0.8, rim = r * 1.18;
+      m.moveTo(x + core, y); m.arc(x, y, core, 0, 7);
+      for (let row = Math.floor((y - rim - gy) / DOT); row <= (y + rim - gy) / DOT; row++) {
+        const py = gy + row * DOT, shift = row & 1 ? DOT / 2 : 0;
+        for (let col = Math.floor((x - rim - gx) / DOT); col <= (x + rim - gx) / DOT; col++) {
+          const px = gx + col * DOT + shift, dist = Math.hypot(px - x, py - y);
+          if (dist < core - DOT || dist > rim) continue;
+          const q = DOT * 0.78 * Math.sqrt(1 - clamp((dist - core) / (rim - core), 0, 1));
+          if (q > 0.5) { m.moveTo(px + q, py); m.arc(px, py, q, 0, 7); }
+        }
+      }
+    }
+    m.fill();
+    this.print(this.light, CLEAR, false);
+    const l = this.light.getContext('2d')!;
+    l.setTransform(1, 0, 0, 1, 0, 0); l.globalCompositeOperation = 'destination-in'; l.drawImage(this.mask, 0, 0); l.globalCompositeOperation = 'source-over';
+  }
+
+  private paint(now: number, dt: number) {
+    const g = this.ctx, { w, h, dpr: d, scene } = this;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (scene.over) g.drawImage(this.light, 0, 0);
+    else {
+      g.drawImage(this.dark, 0, 0);
+      g.setTransform(d, 0, 0, d, 0, 0);
+      this.corners(g);
+      if (!this.still) {
+        // Clouds, printed in dots like the rest, sliding over the city.
+        const cw = Math.max(w, 420), chh = cw * 0.5;
+        for (let i = 0; i < 3; i++) g.drawImage(this.cloud, ((now * (0.008 + i * 0.003) + i * cw * 0.9) % (w + cw * 1.3)) - cw * 1.1, h * [0.02, 0.5, 0.24][i] - chh * 0.3, cw, chh);
+      }
+      g.strokeStyle = 'rgba(176, 205, 228, 0.55)'; g.lineWidth = 1.3; g.lineCap = 'round'; g.beginPath();
+      const n = Math.round(clamp((w * h) / 1500, 70, 200));
+      for (let i = 0; i < n; i++) {
+        const r = this.drops[i];
+        if (!this.still) { r.y += (r.v * dt) / 900; if (r.y > 1.03) { r.y = -0.05; r.x = Math.random() * 1.1; } }
+        const x = r.x * (w + 40) - r.y * 40, y = r.y * h;
+        g.moveTo(x, y); g.lineTo(x - r.l * 0.24, y + r.l);
+      }
+      g.stroke();
+      if (scene.finds.length) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.light, 0, 0); }
+    }
+    g.setTransform(d, 0, 0, d, 0, 0);
+    this.route(g, now);
+    this.marks(g, now);
+  }
+
+  /** The corners worth a look: rain drops, the wettest ones bigger. */
+  private corners(g: CanvasRenderingContext2D) {
+    const { s } = this.cam;
+    if (this.scene.route) return;
+    for (const c of this.scene.corners) {
+      const [x, y] = this.screen(...this.xy(c.lat, c.lng));
+      if (x < -10 || x > this.w + 10 || y < -10 || y > this.h + 10) continue;
+      if (s < 0.09) { g.fillStyle = SKY; g.globalAlpha = c.k === 2 ? 0.95 : 0.5; g.beginPath(); g.arc(x, y, c.k === 2 ? 1.8 : 1.1, 0, 7); g.fill(); g.globalAlpha = 1; continue; }
+      drop(g, x, y, clamp(s * 26, 4.5, 9) * (c.k === 2 ? 1.3 : c.k === 1 ? 1 : 0.8), c.k === 0 ? null : SKY, SKY);
+    }
+  }
+
+  private route(g: CanvasRenderingContext2D, now: number) {
+    const { route, stops, start } = this.scene;
+    if (route && route.length > 1) {
+      const p = new Path2D();
+      route.forEach(([lat, lng], i) => { const [x, y] = this.screen(...this.xy(lat, lng)); if (i) p.lineTo(x, y); else p.moveTo(x, y); });
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.strokeStyle = INK; g.lineWidth = 7.5; g.stroke(p);
+      g.strokeStyle = PAPER; g.lineWidth = 4.5; g.stroke(p);
+      g.strokeStyle = EMBER; g.lineWidth = 4.5; g.setLineDash([9, 7]); g.lineDashOffset = this.still ? 0 : -(now / 45) % 16; g.stroke(p); g.setLineDash([]);
+    }
+    stops.forEach((q, i) => {
+      const [x, y] = this.screen(...this.xy(q.lat, q.lng));
+      g.beginPath(); g.arc(x, y, 9.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
+      g.fillStyle = INK; g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x, y + 0.5);
+    });
+    if (start) {
+      const [x, y] = this.screen(...this.xy(start.lat, start.lng));
+      g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = EMBER; g.fill(); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.beginPath(); g.arc(x, y, 9.8, 0, 7); g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();
+    }
+  }
+
+  private marks(g: CanvasRenderingContext2D, now: number) {
+    const small = this.cam.s < 0.07;
+    for (const f of this.scene.finds) {
+      const [x, y] = this.screen(...this.xy(f.lat, f.lng)), t0 = this.bursts.get(f.id), t = t0 == null ? 1 : clamp((now - t0) / BURST_MS, 0, 1);
+      if (t < 1) { // one ring runs out from the find
+        g.beginPath(); g.arc(x, y, ease(t) * Math.max(60, OPEN_M[f.kind] * this.cam.s * 1.6), 0, 7); g.lineWidth = 3 * (1 - t) + 0.5; g.globalAlpha = 1 - t; g.strokeStyle = f.kind === 'clear' ? SKY : EMBER; g.stroke(); g.globalAlpha = 1;
+      }
+      const r = (small ? 4 : 7.5) * pop(clamp(t * 1.6, 0, 1));
+      if (r <= 0) continue;
+      g.lineWidth = small ? 1.4 : 2; g.strokeStyle = INK;
+      if (f.kind === 'clear') drop(g, x, y, r * 0.95, '#5C93BE', INK);
+      else { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = f.kind === 'sent' ? EMBER : PAPER; g.fill(); g.strokeStyle = f.kind === 'sent' ? INK : EMBER; g.lineWidth = small ? 1.8 : 3; g.stroke(); }
+    }
+  }
+}
+
+function drop(g: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string | null, stroke: string) {
+  g.beginPath(); g.moveTo(x, y - r * 1.7); g.bezierCurveTo(x + r * 0.5, y - r * 0.9, x + r, y - r * 0.4, x + r, y + r * 0.2); g.arc(x, y + r * 0.2, r, 0, Math.PI); g.bezierCurveTo(x - r, y - r * 0.4, x - r * 0.5, y - r * 0.9, x, y - r * 1.7); g.closePath();
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  g.strokeStyle = stroke; g.lineWidth = Math.max(1, r * 0.22); g.stroke();
+}
+
+/** One cloud, once, as halftone dots: big and touching in the middle, thinning to nothing at the edge. */
+function cloudSprite(): HTMLCanvasElement {
+  const c = document.createElement('canvas'), W = 840, H = 420, step = 11;
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  if (!g) return c;
+  const puffs = [[190, 250, 110], [330, 180, 140], [500, 200, 150], [640, 260, 105], [420, 280, 150], [280, 290, 110], [560, 290, 110]];
+  g.fillStyle = 'rgba(9, 15, 31, 0.46)'; g.beginPath();
+  for (let row = 0; row * step < H; row++) for (let x = row & 1 ? step / 2 : 0, y = row * step; x < W; x += step) {
+    let d = 0;
+    for (const [a, b, r] of puffs) d = Math.max(d, 1 - Math.hypot(x - a, y - b) / r);
+    const q = step * 0.62 * Math.sqrt(clamp(d * 1.7, 0, 1));
+    if (q > 0.8) { g.moveTo(x + q, y); g.arc(x, y, q, 0, 7); }
+  }
+  g.fill();
+  return c;
+}

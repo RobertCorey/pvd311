@@ -186,6 +186,7 @@ A walker's photo of a storm drain they say is clear (worker/src/storm.ts; dates 
 **`POST /api/storm/check`** — `multipart/form-data`:
 | field | rules |
 |---|---|
+| `day` | optional, `YYYY-MM-DD`: the day the photo was taken; one of the walk's days, not in the future |
 | `photo` | JPEG, ≤ 400 KB. 1024 px on the long side is plenty and costs about half of 1280 px wide |
 | `corner` | the spot's id, ≤ 24 chars (optional) |
 | `lat`, `lng` | both or neither; inside the city line. Kept to 4 decimals (about 10 m) |
@@ -197,9 +198,9 @@ At least one of `corner` and `lat`+`lng`. Send both when known: a corner without
 - `verdict`: `clear` | `problem` | `not_a_drain` | `unclear_photo` | `refused`. `problem`: a few English words on what is wrong, only with verdict `problem`, else null.
 - `points`: what this photo just added: 10 for a new clear drain, else 0. The total is `stormScore({ checks, reports })` over `GET /api/storm/me` and `GET /api/me/reports`, never a sum of `points`.
 - `reason`: null, or why it added nothing: `same_photo` (this account already sent it; also a retry after a lost answer), `same_place` (that place is already clear today: same `corner`, or within 40 m unless both name a corner), `photo_used` (someone else scored with this very file; verdict `refused`). For the first two the AI isn't asked, nothing new is kept, and `verdict` and `check` are the earlier check's.
-- `check`: `{ corner, lat, lng, day, verdict, at }`, the item as `GET /api/storm/me` lists it; `at` is unique per account, so merge by it. `day` = the New York day the photo reached the server.
+- `check`: `{ corner, lat, lng, day, verdict, at }`, the item as `GET /api/storm/me` lists it; `at` is unique per account, so merge by it. `day` = the New York day the photo was taken if the client says it, else the day it reached the server.
 
-Errors: 403 `storm_closed`; 400 `multipart_required`, `photo_required`, `invalid_photo` (not a JPEG, too big, or unreadable), `invalid_corner`, `lat_lng_pair`, `invalid_coords`, `outside_providence`, `place_required`, `invalid_dhash`; 429 `rate_limited` with `reason: 'day'|'ip'`; 503 `busy` (the day's ceiling, until midnight; or 5 s when this account's photos collide); 503 `ai_unavailable` (nothing kept: send the same photo again). 429 and 503 carry `retryAfterSec` and a `retry-after` header. Limits: docs/quota.md.
+Errors: 403 `storm_closed` (before the walk, or after Monday, January 4: people get a day to add their photos); 400 `invalid_day`, `multipart_required`, `photo_required`, `invalid_photo` (not a JPEG, too big, or unreadable), `invalid_corner`, `lat_lng_pair`, `invalid_coords`, `outside_providence`, `place_required`, `invalid_dhash`; 429 `rate_limited` with `reason: 'day'|'ip'`; 503 `busy` (the day's ceiling, until midnight; or 5 s when this account's photos collide); 503 `ai_unavailable` (nothing kept: send the same photo again). 429 and 503 carry `retryAfterSec` and a `retry-after` header. Limits: docs/quota.md.
 
 **`GET /api/storm/me`** → `{ checks: [{ corner, lat, lng, day, verdict, at }] }`, oldest first. Open after the event too.
 

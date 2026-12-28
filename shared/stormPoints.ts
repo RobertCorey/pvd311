@@ -5,7 +5,7 @@
  *   One score per place, person and New York day; a report beats a clear check there. The same photo never counts twice.
  *   No cap, and nothing compares people.
  */
-import { inStorm } from './storm.js';
+import { stormPhotosOpen } from './storm.js';
 
 export const CLEAR_POINTS = 10;
 export const PROBLEM_POINTS = 20;
@@ -51,8 +51,8 @@ export function samePhoto(a: string | null, b: string | null): boolean {
 export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[] }): { points: number; clears: number; problems: number } {
   const sent: (StormReport & { day: string })[] = [];
   for (const r of [...o.reports].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
-    if (r.status !== 'sent' || !inStorm(r.createdAt)) continue;
-    const day = etDay(Date.parse(r.createdAt!));
+    if (r.status !== 'sent' || !r.createdAt || !stormPhotosOpen(Date.parse(r.createdAt))) continue;
+    const day = etDay(Date.parse(r.createdAt));
     if (!sent.some((s) => s.day === day && near(s, r))) sent.push({ ...r, day });
   }
   const clear: StormCheck[] = [];

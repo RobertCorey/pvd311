@@ -1,0 +1,154 @@
+/* /storm, the After-Storm Walk game (StormGame.tsx): the map stays at the top while the panel under it changes. */
+.storm-vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* Busy with a walk or a roll: the rest of the page and the tab bar step aside, as they do for a report. */
+.storm:has(.storm-game.is-busy) .storm-guide, .app:has(.storm-game.is-busy) .tabbar, .app:has(.storm-game.is-busy) .app-footer { display: none; }
+.storm-game { margin: 0 -16px; scroll-margin-top: 0; }
+.storm-stage { position: relative; z-index: 3; height: clamp(230px, 50dvh, 480px); overflow: hidden; background: #0E1629; border-block: 2px solid var(--ink); transition: height 0.35s var(--ease-out); }
+.storm-game.is-pick .storm-stage, .storm-game.is-roll .storm-stage { height: clamp(190px, 36dvh, 380px); }
+.storm-game.is-done .storm-stage { height: clamp(240px, 50dvh, 480px); }
+.storm-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.storm-stage.is-picking canvas { cursor: crosshair; }
+/* Only while there is something to watch it do: pages of stamps under a fixed map would be a keyhole. */
+.storm-game.is-busy .storm-stage { position: sticky; top: 0; }
+/* On the home view one finger scrolls the page (the map is a poster there); two fingers still zoom. */
+.storm-game.is-home canvas, .storm-game.is-done canvas { touch-action: pan-y; }
+.storm-poster { position: absolute; left: 16px; right: 16px; top: 14px; pointer-events: none; color: #F7F1E6; opacity: 0; transition: opacity 0.25s; }
+.storm-game.is-home .storm-poster { opacity: 1; }
+.storm-poster h1 { margin: 0; color: inherit; font-size: clamp(2rem, 10.4vw, 3rem); font-weight: 800; line-height: 0.92; letter-spacing: -0.04em; max-width: 7.5em; text-shadow: 0 0 14px #16213A, 0 0 5px #16213A; }
+.storm-poster p { margin: 8px 0 0; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; color: #FF8A57; text-shadow: 0 0 8px #16213A, 0 0 3px #16213A; }
+.storm-taphint { position: absolute; left: 12px; top: 12px; margin: 0; padding: 5px 11px; border-radius: 999px; background: var(--surface); border: 2px solid var(--ink); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
+.is-home .storm-zoom { display: none; }
+.storm-zoom { position: absolute; right: 10px; bottom: 12px; display: grid; gap: 6px; }
+.storm-zoom button { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1; cursor: pointer; }
+.storm-osm { position: absolute; left: 0; bottom: 0; padding: 3px 8px; font-size: 0.72rem; color: #C4D3E4; background: rgba(14, 22, 41, 0.72); text-decoration: none; }
+
+.storm-panel { overflow-x: clip; padding: 16px 16px 8px; display: grid; gap: 12px; min-width: 0; }
+.storm-panel > * { min-width: 0; margin: 0; }
+.storm-panel .btn { width: 100%; text-decoration: none; text-align: center; }
+.storm-lede { font-size: 1.08rem; line-height: 1.45; text-wrap: pretty; }
+.storm-note { padding: 10px 14px; border-radius: var(--radius); background: var(--ink-soft); font-weight: 600; line-height: 1.45; }
+.storm-how { line-height: 1.45; max-width: 60ch; margin: 0; }
+.storm-small { font-size: 0.84rem; line-height: 1.4; color: var(--muted); margin: 0; }
+.storm-msg { min-height: 1.4em; font-weight: 600; line-height: 1.4; margin: 0; }
+.storm-h { font-size: 1.3rem; margin: 18px 0 6px; }
+.storm-h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 6px 0 0; }
+.storm-steps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 12px; counter-reset: s; }
+.storm-steps li { counter-increment: s; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; line-height: 1.4; }
+.storm-steps li::before { content: counter(s); grid-row: span 2; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: var(--ink); color: var(--bg); font-family: var(--font-display); font-weight: 800; }
+.storm-steps b { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; }
+.storm-steps span { grid-column: 2; }
+
+.storm-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.storm-bar h2 { margin: 0; font-size: 1.45rem; }
+.storm-x { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--link); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.storm-where { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.storm-where .btn-secondary { grid-column: 1 / -1; min-height: 48px; padding: 10px; }
+.storm-where .btn-ghost { width: auto; }
+.storm-mins { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 2px solid var(--ink); border-radius: var(--radius); overflow: hidden; }
+.storm-mins label { min-height: 44px; display: grid; place-items: center; font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; cursor: pointer; background: var(--surface); }
+.storm-mins label + label { border-left: 2px solid var(--ink); }
+.storm-mins label.is-on { background: var(--ink); color: var(--bg); }
+.storm-mins input { position: absolute; opacity: 0; pointer-events: none; }
+.storm-mins label:has(:focus-visible) { outline: 3px solid var(--ember); outline-offset: -3px; }
+
+.storm-from { display: flex; align-items: center; justify-content: space-between; gap: 12px; line-height: 1.35; }
+.storm-offers { list-style: none; margin: 0 -16px; padding: 0 16px 5px; display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 16px; scrollbar-width: none; }
+.storm-offers li { flex: 0 0 min(82%, 330px); scroll-snap-align: center; display: grid; grid-template-rows: 1fr auto; border: 2px solid #B9AE9A; border-radius: var(--radius-lg); background: var(--surface); }
+.storm-offers li.is-on { border-color: var(--ink); box-shadow: 0 3px 0 rgba(22, 33, 58, 0.22); }
+.storm-offers li > .btn { width: calc(100% - 24px); margin: 0 12px 12px; min-height: 48px; padding: 10px; }
+.storm-offer { display: grid; align-content: start; gap: 4px; width: 100%; padding: 12px 14px; border: 0; background: none; text-align: left; cursor: pointer; }
+.storm-kind { font-size: 0.86rem; font-weight: 600; color: var(--ember-text); }
+.storm-offer strong { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; line-height: 1.12; }
+.storm-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; font-family: var(--font-display); font-size: 1rem; }
+.storm-nice { display: flex; align-items: center; gap: 8px; font-size: 0.9rem; }
+.storm-pips { display: inline-flex; gap: 3px; }
+.storm-pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); }
+.storm-pips i.on { background: var(--ember); }
+.storm-worth { font-size: 0.9rem; color: var(--muted); }
+
+.storm-acts { display: grid; gap: 10px; }
+.storm-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.btn:has(> .storm-file:focus-visible) { outline: 3px solid var(--ember); outline-offset: 2px; }
+.storm-stops { list-style: none; counter-reset: n; margin: 0; padding: 0; border-top: 2px solid var(--line); }
+.storm-stops li { counter-increment: n; display: grid; grid-template-columns: 30px 1fr; padding: 10px 0; border-bottom: 2px solid var(--line); line-height: 1.35; }
+.storm-stops li::before { content: counter(n); grid-row: span 2; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--ink); font-family: var(--font-display); font-weight: 800; font-size: 0.75rem; }
+.storm-stops li.is-done::before { content: '✓'; background: var(--ink); color: var(--bg); }
+.storm-stops b { font-family: var(--font-display); font-weight: 800; }
+.storm-stops span { grid-column: 2; font-size: 0.88rem; color: var(--muted); }
+.storm-turns summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--link); cursor: pointer; }
+.storm-turns ol { margin: 0; padding-left: 1.4rem; line-height: 1.7; }
+.storm-turns span { color: var(--muted); font-size: 0.86rem; }
+
+/* A print drying on the line. */
+.storm-print { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; align-items: center; animation: storm-in 0.4s var(--ease-out); }
+.storm-photo { justify-self: center; position: relative; padding: 8px 8px 30px; background: #FFFCF7; border: 2px solid var(--ink); box-shadow: 0 4px 0 rgba(22, 33, 58, 0.2); rotate: -1.2deg; transition: transform 0.6s var(--ease-out) 0.3s, opacity 0.5s 0.4s; }
+.storm-photo img { display: block; width: clamp(104px, 34vw, 190px); height: clamp(112px, 20dvh, 220px); object-fit: cover; animation: storm-dev 1.3s ease-out; }
+.storm-photo span { position: absolute; left: 12px; bottom: 7px; font-size: 0.84rem; color: var(--muted); }
+.storm-print.is-done .storm-photo { transform: translateY(-46dvh) scale(0.2); opacity: 0; }
+.storm-ask { grid-column: 1 / -1; }
+.storm-ask, .storm-at { display: grid; gap: 8px; min-width: 0; }
+.storm-ask > *, .storm-at > * { margin: 0; }
+.storm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.storm-two .btn { flex-direction: column; gap: 1px; min-height: 66px; padding: 8px; line-height: 1.15; }
+.storm-two small { font-size: 0.86rem; }
+.storm-at.is-empty .select { border-color: var(--ember); }
+.storm-clear[aria-disabled="true"] { background: var(--disabled-bg); border-color: var(--disabled-bg); color: var(--disabled-ink); }
+.storm-clear { background: #9DBBD3; border-color: var(--ink); color: var(--ink); }
+.storm-panel .storm-skip { width: auto; justify-self: center; border-color: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.storm-what { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.storm-what button { width: 100%; min-height: 54px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: var(--radius); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 0.95rem; line-height: 1.15; text-align: left; cursor: pointer; }
+.storm-what svg { flex: none; }
+@keyframes storm-in { from { opacity: 0; transform: translateY(26px); } }
+@keyframes storm-dev { from { filter: brightness(2.6) saturate(0) contrast(0.4); } }
+
+.storm-score { padding: 12px 16px; border-radius: var(--radius-lg); background: var(--ink); color: var(--bg); }
+.storm-score p { margin: 0; line-height: 1.4; }
+.storm-score-n { font-family: var(--font-display); font-weight: 800; font-size: 2.6rem; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.storm-level { float: right; margin-top: 12px; font-family: var(--font-display); font-weight: 800; color: #FF8A57; }
+.storm-next { font-size: 0.92rem; color: #C4D3E4; }
+.storm-big { font-size: clamp(1.7rem, 8vw, 2.3rem); line-height: 1; letter-spacing: -0.03em; }
+.storm-todo ul, .storm-nos, .storm-new ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.storm-todo li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.storm-todo img, .storm-nos img { object-fit: cover; border: 2px solid var(--ink); border-radius: 8px; }
+.storm-todo span { font-size: 0.9rem; line-height: 1.35; }
+.storm-todo b { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1.02rem; }
+.storm-todo em { display: block; font-style: normal; color: var(--muted); }
+.storm-todo .btn { width: auto; min-height: 44px; padding: 8px 14px; font-size: 0.95rem; }
+.storm-nos li { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; line-height: 1.4; }
+
+.storm-days { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.storm-days li { position: relative; display: grid; justify-items: center; padding: 6px 2px; border: 2px dashed #B9AE9A; border-radius: 10px; font-size: 0.8rem; line-height: 1.2; color: var(--muted); text-transform: capitalize; }
+.storm-days b { font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; }
+.storm-days li.is-earned { border: 2px solid var(--ink); background: var(--ember); color: var(--ink); rotate: -3deg; }
+.storm-days li.is-earned:nth-child(even) { rotate: 2deg; }
+.storm-stamps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; align-items: start; }
+.storm-stamps button { width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: center; border-radius: 6px; }
+.storm-stamp { margin: 0; }
+/* The perforated edge: a row of holes punched along each side. */
+.storm-stamp-paper { padding: 8px; background: #FFFCF7; --p: radial-gradient(circle at 5px 5px, #0000 2.6px, #000 3px); filter: drop-shadow(0 1px 1px rgba(22, 33, 58, 0.35)); mask: conic-gradient(#000 0 0) content-box, radial-gradient(circle, #0000 2.4px, #000 2.9px) -5px -5px / 10px 10px round; -webkit-mask: conic-gradient(#000 0 0) content-box, radial-gradient(circle, #0000 2.4px, #000 2.9px) -5px -5px / 10px 10px round; }
+.storm-stamp svg { display: block; width: 100%; height: auto; }
+.storm-stamp:not(.is-earned) .storm-stamp-paper { filter: none; opacity: 0.34; }
+.storm-stamp:not(.is-earned) svg { filter: grayscale(1) contrast(0.7); }
+.storm-stamp figcaption { margin-top: 5px; font-size: 0.86rem; line-height: 1.25; display: grid; gap: 2px; overflow-wrap: break-word; }
+.storm-stamp figcaption b { font-family: var(--font-display); font-weight: 800; }
+.storm-stamp-fact { color: var(--muted); font-size: 0.84rem; }
+.storm-new ul { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.storm-new li { animation: storm-thump 0.45s var(--ease-bounce) both; }
+.storm-new .storm-stamp { text-align: center; }
+@keyframes storm-thump { from { opacity: 0; transform: scale(1.7) rotate(-7deg); } }
+.storm-card { display: grid; gap: 10px; }
+.storm-card > * { margin: 0; }
+.storm-card-img { width: min(100%, 340px); justify-self: center; border-radius: 6px; box-shadow: var(--shadow); }
+
+@media (max-width: 340px) { .storm-stamps { grid-template-columns: 1fr 1fr; } }
+/* Side by side on wide screens: the map stays, the panel scrolls with the page. */
+@media (min-width: 900px) {
+  .app:has(.storm-game) { max-width: 1120px; }
+  .storm-game { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 28px; align-items: start; }
+  .storm-game .storm-stage, .storm-game.is-pick .storm-stage, .storm-game.is-roll .storm-stage, .storm-game.is-done .storm-stage { position: sticky; top: 12px; height: min(82vh, 760px); border: 2px solid var(--ink); border-radius: var(--radius-lg); }
+  .storm-panel { padding: 0; }
+  .storm-poster h1 { font-size: 3.4rem; }
+  .storm-guide { max-width: 640px; }
+  .storm-offers { flex-direction: column; margin: 0; padding: 0; overflow: visible; }
+  .storm-offers li { flex: none; }
+}

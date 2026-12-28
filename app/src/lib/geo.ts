@@ -81,6 +81,7 @@ export async function readExifGps(file: Blob): Promise<{ lat: number; lng: numbe
       }
       if (!lat || !lng) return null;
       const dms = ([d, mi, s]: number[]) => d + mi / 60 + s / 3600;
+      if (!dms(lat) && !dms(lng)) return null; // Android blanks the location to 0, 0 when it hands a photo to a web page
       return { lat: dms(lat) * (latRef === 'S' ? -1 : 1), lng: dms(lng) * (lngRef === 'W' ? -1 : 1) };
     }
     off += 2 + len;

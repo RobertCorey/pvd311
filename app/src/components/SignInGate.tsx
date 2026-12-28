@@ -25,11 +25,13 @@ export interface SignInGateProps {
   onBack?: () => void;
   /** Called once a Google sign-in completes in place (email links complete on /account and navigate to returnTo). */
   onSignedIn?: () => void;
+  /** On /storm the gate keeps a walk's points, not a report: other words, and it doesn't pull the page to itself. */
+  storm?: boolean;
 }
 
 type Phase = 'idle' | 'busy' | 'sent' | 'error';
 
-export default function SignInGate({ category, returnTo, onBack, onSignedIn }: SignInGateProps) {
+export default function SignInGate({ category, returnTo, onBack, onSignedIn, storm }: SignInGateProps) {
   const t = useT();
   const [email, setEmail] = useState(pendingEmail() ?? '');
   const [phase, setPhase] = useState<Phase>('idle');
@@ -37,7 +39,7 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn }: S
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Bring the card into view (it appears where the Send bar was) and focus the email field.
-  useEffect(() => { inputRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); inputRef.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (storm) return; inputRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); inputRef.current?.focus({ preventScroll: true }); }, [storm]);
 
   const fail = useCallback((err: unknown) => { setPhase('error'); setError(authErrorKey(err)); }, []);
 
@@ -67,13 +69,13 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn }: S
             </span>
             <h2 id="gate-title">{t('gate.sent.title')}</h2>
             <p className="gate-sub">{t('gate.sent.body', { email: email.trim() })}</p>
-            <p className="hint">{t('gate.sent.hint')}</p>
+            <p className="hint">{t(storm ? 'storm.gate.sent.hint' : 'gate.sent.hint')}</p>
             <button type="button" className="btn btn-ghost" onClick={() => setPhase('idle')}>{t('gate.sent.again')}</button>
           </div>
         ) : (
           <>
-            <h2 id="gate-title">{t('gate.title')}</h2>
-            <p className="gate-sub">{t('gate.why')}</p>
+            <h2 id="gate-title">{t(storm ? 'storm.gate.title' : 'gate.title')}</h2>
+            <p className="gate-sub">{t(storm ? 'storm.gate.why' : 'gate.why')}</p>
 
             <div className="gate-form" role="group" aria-labelledby="gate-title">
               <label className="label" htmlFor="gate-email">{t('gate.email.label')}</label>
@@ -83,7 +85,7 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn }: S
               <button type="button" className="btn btn-primary" disabled={!email.trim() || phase === 'busy'} onClick={() => { void onSend(); }}>
                 {phase === 'busy' ? t('gate.email.sending') : t('gate.email.submit')}
               </button>
-              <p className="hint gate-next">{t('gate.email.next')}</p>
+              <p className="hint gate-next">{t(storm ? 'storm.gate.email.next' : 'gate.email.next')}</p>
               {error && <div className="notice notice-error" role="alert">{t(`gate.error.${error}`)}</div>}
             </div>
 

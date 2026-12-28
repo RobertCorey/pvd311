@@ -101,10 +101,10 @@ describe('POST /api/storm/check', () => {
     expect((await check(s, 'ann')).body.points).toBe(10);
   });
 
-  it('only while the walk is on; /me stays open after it', async () => {
+  it('only while the walk is on, and the Monday after; /me stays open after it', async () => {
     const s = memStore();
     await check(s, 'ann');
-    for (const t of ['2026-12-29T11:59:59Z', '2027-01-04T05:00:00Z']) {
+    for (const t of ['2026-12-29T11:59:59Z', '2027-01-05T05:00:00Z']) {
       vi.setSystemTime(new Date(t));
       expect(await check(s, 'ann')).toMatchObject({ status: 403, body: { error: 'storm_closed' } });
     }
@@ -176,6 +176,16 @@ describe('POST /api/storm/check', () => {
     expect(all).toHaveLength(4);
     expect(new Set(all.map((c) => c.at)).size).toBe(4);
     expect(stormScore({ checks: all, reports: [] })).toEqual({ points: 40, clears: 4, problems: 0 });
+  });
+
+  it('a photo added the next morning, or on the Monday after, counts for the day it was taken', async () => {
+    const s = memStore();
+    vi.setSystemTime(new Date('2027-01-04T15:00:00Z'));
+    expect((await check(s, 'ann', { ...A, day: '2027-01-03' })).body).toMatchObject({ points: 10, check: { day: '2027-01-03' } });
+    expect((await check(s, 'bob')).body).toMatchObject({ check: { day: '2027-01-03' } }); // no day given: the walk's last
+    for (const day of ['2027-01-04', '2026-12-28', 'today']) expect(await check(s, 'ann', { ...A, day })).toMatchObject({ status: 400, body: { error: 'invalid_day' } });
+    vi.setSystemTime(new Date('2027-01-05T05:00:00Z'));
+    expect((await check(s, 'cat', { ...A, day: '2027-01-03' })).body).toMatchObject({ error: 'storm_closed' });
   });
 
   it('60 photos a day per person, until midnight', async () => {

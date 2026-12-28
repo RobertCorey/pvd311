@@ -18,7 +18,7 @@ import { toBase64 } from './moderation.js';
 import { markError } from './health.js';
 import { etDate, etMidnight } from './quota.js';
 import { inCity } from '../../shared/neighborhoods.js';
-import { stormPhase } from '../../shared/storm.js';
+import { STORM_END, inStorm, stormPhotosOpen } from '../../shared/storm.js';
 import { CLEAR_POINTS, samePhoto, sameSpot, type StormCheck, type StormVerdict } from '../../shared/stormPoints.js';
 
 /**
@@ -109,7 +109,7 @@ const full = new Set<string>();
 
 export async function checkDrain(request: Request, env: Env, store: Store, auth: AuthUser, ip: string): Promise<Response> {
   const now = Date.now();
-  if (stormPhase(now) !== 'on') return json({ error: 'storm_closed' }, 403);
+  if (!stormPhotosOpen(now)) return json({ error: 'storm_closed' }, 403);
   if (!(request.headers.get('content-type') ?? '').includes('multipart/form-data')) return json({ error: 'multipart_required' }, 400);
   if (Number(request.headers.get('content-length')) > MAX_PHOTO + 8192) return json({ error: 'invalid_photo', field: 'photo' }, 400);
   const form = await request.formData().catch(() => null);
@@ -135,24 +135,27 @@ export async function checkDrain(request: Request, env: Env, store: Store, auth:
   const photo = new Uint8Array(await file.arrayBuffer());
   if (photo[0] !== 0xff || photo[1] !== 0xd8 || photo[2] !== 0xff) return json({ error: 'invalid_photo', field: 'photo' }, 400); // a JPEG, whatever it says it is
 
-  const day = etDate(now);
-  const tomorrow = Math.max(1, Math.ceil((etMidnight(etDate(etMidnight(day) + 30 * 3_600_000)) - now) / 1000));
+  // The day it was taken, when the photo says (photos are often added the next morning); never one outside the walk.
+  const today = etDate(now), asked = f('day');
+  if (asked && !(/^\d{4}-\d\d-\d\d$/.test(asked) && asked <= today && inStorm(`${asked}T12:00:00-05:00`))) return json({ error: 'invalid_day', field: 'day' }, 400);
+  const day = asked || (inStorm(new Date(now).toISOString()) ? today : etDate(Date.parse(STORM_END) - 1));
+  const tomorrow = Math.max(1, Math.ceil((etMidnight(etDate(etMidnight(today) + 30 * 3_600_000)) - now) / 1000));
   const c = { corner, lat, lng, day, sha: await sha256(photo), dhash };
 
   let walk = await store.getStormWalk(auth.uid);
   const before = known(walk.checks, c);
   if (before) return answer(before.check, 0, before.reason);
-  if (walk.checks.filter((x) => x.day === day).length >= LIMITS.person) return later(429, 'rate_limited', tomorrow, 'day');
+  if (walk.checks.filter((x) => etDate(Date.parse(x.at)) === today).length >= LIMITS.person) return later(429, 'rate_limited', tomorrow, 'day');
 
   // Count the photo before paying for it. Two photos at once can't both take the last place.
   const ipId = `h${(await sha256(new TextEncoder().encode(ip))).slice(0, 16)}`;
-  const allFull = `${day}|all`, ipFull = `${day}|${ipId}`;
+  const allFull = `${today}|all`, ipFull = `${today}|${ipId}`;
   const busy = () => later(503, 'busy', tomorrow);
   const ipBusy = () => later(429, 'rate_limited', tomorrow, 'ip');
   if (full.has(allFull)) return busy();
   if (full.has(ipFull)) return ipBusy();
-  const count = await store.bumpStormDay(day, ipId, 1);
-  const giveBack = () => store.bumpStormDay(day, ipId, -1).catch((e) => { console.error('[storm] give back failed', e); });
+  const count = await store.bumpStormDay(today, ipId, 1);
+  const giveBack = () => store.bumpStormDay(today, ipId, -1).catch((e) => { console.error('[storm] give back failed', e); });
   if (count.ip > LIMITS.ip) { full.add(ipFull); await giveBack(); return ipBusy(); }
   if (count.total > LIMITS.all) { full.add(allFull); await giveBack(); return busy(); }
 

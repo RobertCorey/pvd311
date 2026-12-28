@@ -1,64 +1,55 @@
-import { useEffect, useState } from 'react';
+import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { STORM_KINDS, inStorm, stormPhase } from '@shared/storm';
-import { myReports } from '../api/me';
+import { STORM_KINDS, stormPhase } from '@shared/storm';
 import CategoryIcon from '../components/CategoryIcon';
 import Skyline from '../components/Skyline';
-import { useI18n } from '../i18n';
+import { useT } from '../i18n';
 import { track } from '../lib/analytics';
-import { useSession } from '../lib/auth';
+import { env } from '../storm/env';
 import './Storm.css';
+
+const StormGame = lazy(() => import('../storm/StormGame'));
 
 /** Rhode Island Energy's outage and downed-wire line (rienergy.com, providenceri.gov/pema; checked 2026-12-28). */
 const RIE_PHONE = '1-855-743-1102';
 
-/** /storm, "The After-Storm Walk": what to look for, what makes a good report and the walker's own count. Dates and
- *  kinds: shared/storm.ts. Only a report that was sent to the city adds to the count. No points, no ranking of people. */
+/** The game is a bonus on this page: if anything in it breaks, the page goes on without it. */
+class Quiet extends Component<{ onFail: () => void; children: ReactNode }> {
+  componentDidCatch() { this.props.onFail(); }
+  static getDerivedStateFromError() { return { failed: true }; }
+  state = { failed: false };
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+/** /storm, "The After-Storm Walk": the storm map (src/storm/StormGame.tsx), and under it what to look for, how to stay safe
+ *  and what makes a good report. Dates and kinds: shared/storm.ts. Without the map the page still does its job. */
 export default function Storm() {
-  const { t, lang } = useI18n();
-  const session = useSession();
-  const phase = stormPhase(Date.now());
-  /** Null until loaded, and when it can't be: the count is a bonus, so the page just leaves it out. */
-  const [mine, setMine] = useState<{ sent: number; waiting: number } | null>(null);
-  const uid = session?.uid;
-
-  useEffect(() => {
-    if (!uid || phase === 'before') return;
-    let live = true;
-    myReports().then(({ items }) => {
-      const walk = items.filter((r) => inStorm(r.createdAt) && r.status !== 'rejected');
-      const sent = walk.filter((r) => r.status === 'sent').length;
-      if (live) setMine({ sent, waiting: walk.length - sent });
-    }).catch(() => {});
-    return () => { live = false; };
-  }, [uid, phase]);
-
-  const num = (n: number) => n.toLocaleString(lang === 'es' ? 'es' : 'en-US');
+  const t = useT();
+  const phase = stormPhase(env.now());
+  const [plain, setPlain] = useState(false);
 
   return (
     <section className="section storm">
-      <header className="storm-hero">
-        <h1>{t('storm.title')}</h1>
-        <p className="storm-dates">{t('storm.dates')}</p>
-        <p className="storm-lede">{t(phase === 'after' ? 'storm.after' : 'storm.lede')}</p>
-        {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
-        <Skyline className="storm-skyline" />
-      </header>
-
-      {mine && mine.sent + mine.waiting > 0 && (
-        <p className="storm-mine" role="status">
-          <b className="storm-mine-n">{num(mine.sent)}</b> {t(mine.sent === 1 ? 'storm.mine.sentOne' : 'storm.mine.sent')}
-          {mine.waiting > 0 && <span className="storm-mine-wait">{t('storm.mine.waiting', { n: num(mine.waiting) })}</span>}
-        </p>
+      {plain ? (
+        <header className="storm-hero">
+          <h1>{t('storm.title')}</h1>
+          <p className="storm-dates">{t('storm.dates')}</p>
+          <p className="storm-lede">{t(phase === 'after' ? 'storm.after' : 'storm.lede')}</p>
+          {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
+          <Skyline className="storm-skyline" />
+        </header>
+      ) : (
+        <Quiet onFail={() => setPlain(true)}><Suspense fallback={<div className="storm-wait" aria-hidden="true" />}><StormGame onFail={() => setPlain(true)} /></Suspense></Quiet>
       )}
 
-      {phase !== 'after' && (
+      <div className="storm-guide">
+      {plain && phase !== 'after' && (
         <>
           <h2 className="storm-h">{t('storm.how.title')}</h2>
           <p className="storm-how">{t('storm.how.body')}</p>
         </>
       )}
-      {phase !== 'before' && <Link to="/" className="btn btn-primary" onClick={() => track('storm_pick', { category: 'any' })}>{t('storm.report')}</Link>}
+      {(plain ? phase !== 'before' : phase === 'after') && <Link to="/" className="btn btn-primary" onClick={() => track('storm_pick', { category: 'any' })}>{t('storm.report')}</Link>}
 
       {phase !== 'after' && (
         <>
@@ -96,6 +87,7 @@ export default function Storm() {
           </ul>
         </>
       )}
+      </div>
     </section>
   );
 }
