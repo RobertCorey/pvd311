@@ -13,15 +13,15 @@ import { getAccessToken } from './firestore.js';
 
 const PER_EMAIL = { n: 3, windowMs: 15 * 60_000 };
 const PER_IP = { n: 12, windowMs: 60 * 60_000 };
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-async function sha(s: string): Promise<string> {
+export async function sha(s: string): Promise<string> {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return [...new Uint8Array(d)].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Sliding-window counter in meta/. Returns false when over the limit; commits the hit otherwise. */
-async function allow(store: Store, key: string, lim: { n: number; windowMs: number }): Promise<boolean> {
+export async function allow(store: Store, key: string, lim: { n: number; windowMs: number }): Promise<boolean> {
   const id = `authlink_${key}`;
   const now = Date.now();
   const rec = (await store.getMeta<{ hits?: number[] }>(id)) ?? {};

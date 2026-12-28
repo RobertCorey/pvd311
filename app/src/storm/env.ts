@@ -42,6 +42,14 @@ async function crew(): Promise<CrewCount> {
     return (await r.json()) as CrewCount;
   } finally { t.done(); }
 }
+/** One email when the event opens (POST /api/storm/notify). */
+async function notify(email: string, lang: string): Promise<void> {
+  const t = withTimeout(15_000);
+  try {
+    const r = await apiFetch('/api/storm/notify', { method: 'POST', body: JSON.stringify({ email, lang }), signal: t.signal, headers: { 'content-type': 'application/json' } });
+    if (!r.ok) throw await parseError(r);
+  } finally { t.done(); }
+}
 /** Something already on the city's public list. */
 export interface Before { id: string; lat: number; lng: number; category: string; at: string; open: boolean }
 /** Problems of the street itself. Kinds that point at a household or a car stay out. */
@@ -85,7 +93,7 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  check, checks, crew, before, locate, watch, toForm,
+  check, checks, crew, notify, before, locate, watch, toForm,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
   preview: null as null | { label: string; photo: () => Promise<File> },

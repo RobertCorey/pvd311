@@ -9,7 +9,7 @@
  */
 import { TERMINAL_PORTAL_STATUS } from './contracts.js';
 import type { Report, ReportStatus } from '../../shared/types.js';
-import type { Store, AuthStore, Env, ReportDoc, PortalDraft, StoredCheck, UserDoc } from './contracts.js';
+import type { Store, AuthStore, Env, ReportDoc, PortalDraft, StoredCheck, StormNotify, UserDoc } from './contracts.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailRecord } from './emaillog.js';
 
@@ -568,6 +568,19 @@ export function createStore(env: Env): Store {
 
     async setMeta(docId, data): Promise<void> {
       await patchDoc(env, `meta/${docId}`, data);
+    },
+
+    async putStormNotify(id, who): Promise<void> {
+      await patchDoc(env, `stormNotify/${id}`, { ...who });
+    },
+    async listStormNotify(limit) {
+      const docs = await runQuery(env, { from: [{ collectionId: 'stormNotify' }], limit });
+      return docs.map((d) => ({ ...(decodeFields(d.fields ?? {}) as unknown as StormNotify), id: d.name.split('/').pop() as string }));
+    },
+    async dropStormNotify(id): Promise<void> {
+      const token = await getAccessToken(env);
+      const resp = await fetch(`${docBase(env)}/stormNotify/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
+      if (!resp.ok && resp.status !== 404) throw new Error(`dropStormNotify: ${resp.status}`);
     },
 
     async putPhoto(id, bytes, contentType): Promise<void> {
