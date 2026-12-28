@@ -15,7 +15,7 @@ export default function PostcardView({ home, places, sent }: { home: Home; place
     setBusy(true); track('storm_postcard');
     try {
       const b = await postcard({ title: t('storm.title'), dates: t('storm.card.dates'), lines, home, foot: 'fixmypvd.org/storm' });
-      setImg({ url: URL.createObjectURL(b), file: new File([b], 'after-storm-walk.png', { type: 'image/png' }) });
+      setImg({ url: URL.createObjectURL(b), file: new File([b], 'storm-cleanup-crew.png', { type: 'image/png' }) });
     } catch { /* no canvas: the page still has it all in words */ }
     setBusy(false);
   };
@@ -28,7 +28,7 @@ export default function PostcardView({ home, places, sent }: { home: Home; place
         <>
           <img className="storm-card-img" src={img.url} alt={`${t('storm.title')}. ${lines.join(' ')} ${home.hood}`} />
           {can ? <button type="button" className="btn btn-primary" onClick={() => { void navigator.share({ files: [img.file] }).catch(() => {}); }}>{t('storm.card.share')}</button>
-            : env.preview ? <p className="storm-small">{t('storm.card.hold')}</p> : <a className="btn btn-primary" href={img.url} download="after-storm-walk.png">{t('storm.card.save')}</a>}
+            : env.preview ? <p className="storm-small">{t('storm.card.hold')}</p> : <a className="btn btn-primary" href={img.url} download="storm-cleanup-crew.png">{t('storm.card.save')}</a>}
         </>
       )}
     </section>

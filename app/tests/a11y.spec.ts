@@ -65,7 +65,7 @@ const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['home', (p) => p.goto('/')],
   ['storm', async (p) => { await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); await p.locator('.storm-pass').waitFor(); }],
   // The walk's other views: out walking, three routes to choose from, and one photo waiting for its answer.
-  ['storm-walk', async (p) => { await stormWalk(p); await p.locator('.storm-spotted').scrollIntoViewIfNeeded(); }],
+  ['storm-walk', async (p) => { await stormWalk(p); }],
   ['storm-offers', async (p) => { await stormWalk(p); await p.getByRole('button', { name: 'Suggest a route' }).click(); await p.locator('.storm-offers').waitFor(); }],
   ['storm-shot', async (p) => {
     await stormWalk(p);
