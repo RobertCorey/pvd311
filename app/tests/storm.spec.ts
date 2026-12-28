@@ -184,6 +184,18 @@ test('the opening film plays once, can be skipped, and is a tap away after that'
   await expect(film).toBeVisible();
 });
 
+test('the film leaves its buttons off the picture, and does not start for people who saw it on Reddit', async ({ page }) => {
+  await page.route('**/storm/film.mp4', () => {});
+  await open(page, '/storm?utm_source=reddit_storm', DURING, { film: true });
+  await expect(page.locator('.storm-mission')).toBeVisible();
+  const film = page.locator('.storm-film');
+  await expect(film).toHaveCount(0);
+  await page.getByRole('button', { name: 'Watch the film' }).click();
+  const picture = (await film.locator('video').boundingBox())!, skip = (await film.getByRole('button', { name: 'Skip' }).boundingBox())!;
+  expect(skip.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+  expect(skip.y + skip.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+});
+
 test('nobody walks before the pictures or the video: no Skip, once per phone, then a tap away', async ({ page }) => {
   await open(page, '/storm', DURING, { film: true });
   await page.locator('.storm-film').getByRole('button', { name: 'Skip' }).click();

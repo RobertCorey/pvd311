@@ -204,8 +204,10 @@
 
 /* The opening film. */
 .storm-film { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #1C1838; }
-.storm-film video { width: 100%; height: 100%; object-fit: contain; }
-.storm-film div { position: absolute; inset: auto 12px calc(12px + env(safe-area-inset-bottom)); display: flex; justify-content: space-between; }
+.storm-film[open] { display: flex; flex-direction: column; }
+.storm-film video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+/* Under the film, never on it: its words run to the bottom edge. */
+.storm-film div { flex: none; display: flex; justify-content: space-between; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
 .storm-film button { min-height: 48px; padding: 0 18px; border: 2px solid var(--ink); border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 600; font-size: 1rem; cursor: pointer; }
 
 /* The others on the crew. */
