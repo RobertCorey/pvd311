@@ -542,8 +542,9 @@ test('the /street landing sheet shows the week link above Most reported', async 
 const hoodRows = (page: Page) => page.locator('.week-hoods .week-row');
 const hoodHrefs = (page: Page) => hoodRows(page).evaluateAll((els) => els.map((e) => e.getAttribute('href')));
 const TOP8 = ['elmhurst', 'west-end', 'downtown', 'fox-point', 'upper-south-providence', 'mount-pleasant', 'silver-lake', 'washington-park'].map((n) => `/street?n=${n}${D}`);
-/** Whether the page fetched the neighborhood rings chunk (lib/neighborhoods' lazy import of shared/neighborhoods). */
-const ringsLoaded = (page: Page) => page.evaluate(() => performance.getEntriesByType('resource').some((e) => /\/assets\/neighborhoods-[^/]*\.js$/.test(e.name)));
+/** Whether the page fetched the neighborhood rings chunk (lib/neighborhoods' lazy import of shared/neighborhoods).
+ *  The small helpers of lib/neighborhoods are a chunk of the same name: told apart by size. */
+const ringsLoaded = (page: Page) => page.evaluate(() => performance.getEntriesByType('resource').some((e) => /\/assets\/neighborhoods-[^/]*\.js$/.test(e.name) && (e as PerformanceResourceTiming).decodedBodySize > 5000));
 
 test('neighborhoods: Show all 10 / Show fewer opens and closes the rest — aria-expanded, a 44 px target, focus stays on the button; the singular line', async ({ page }) => {
   await open(page);
