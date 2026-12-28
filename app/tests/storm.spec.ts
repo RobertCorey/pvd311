@@ -207,8 +207,11 @@ test('a second problem sent too soon goes out from the storm map, and only then 
   await expect(page.locator('.storm-news')).toHaveCount(0);
   await expect(page.locator('.storm-todo')).toHaveCount(0);
   await expect.poll(() => n).toBe(2);
-  await page.clock.fastForward(45_000);
-  await expect(page.locator('.storm-news')).toContainText('Your report is on its way');
+  // The wait starts once the phone has read the answer, which may be after this line: move the clock until it is over.
+  await expect(async () => {
+    await page.clock.fastForward(45_000);
+    await expect(page.locator('.storm-news')).toContainText('Your report is on its way', { timeout: 1000 });
+  }).toPass({ timeout: 10_000 });
   await expect(page.getByText('One report is saved on this phone')).toHaveCount(0);
 });
 
@@ -264,6 +267,13 @@ test("the phone's Back button goes back to the map, not off the site", async ({ 
   await page.getByRole('button', { name: 'Start walking' }).click();
   await expect(page.getByRole('heading', { name: 'Your walk' })).toBeVisible();
   await page.goBack();
+  await expect(page).toHaveURL(/\/storm$/);
+  await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
+});
+
+test('Back pressed the moment the walk opens still returns to the map', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await page.getByRole('button', { name: 'Start walking' }).evaluate((b: HTMLElement) => { b.click(); window.history.back(); });
   await expect(page).toHaveURL(/\/storm$/);
   await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
 });

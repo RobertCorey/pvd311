@@ -120,6 +120,12 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   };
   const wasDeep = useRef(deep);
   useEffect(() => { if (wasDeep.current && !deep) show('home'); wasDeep.current = deep; }, [deep, show]);
+  // Back pressed before the router has drawn the step it just took: `deep` never turned true, so listen to the browser too.
+  useEffect(() => {
+    const back = () => { if (!(window.history.state as { usr?: { storm?: boolean } } | null)?.usr?.storm) show('home'); };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [show]);
   /** Said out loud to screen readers, from a line that never leaves the page. */
   const [said, setSaid] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
