@@ -16,7 +16,7 @@ async function open(page: Page, path: string, at: string, o: { items?: object[];
 }
 const item = (n: number, status: string, createdAt = '2026-12-29T17:00:00Z', category = 'graffiti') => ({ id: `r${n}`, category, categoryLabel: 'x', address: 'x', createdAt, status });
 
-test('the home banner shows only during the walk and opens /storm; a kind opens the report form', async ({ page }) => {
+test('the home banner opens /storm; a kind opens the report form', async ({ page }) => {
   await open(page, '/', DURING);
   await page.locator('.storm-banner').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Providence Storm Cleanup Crew');
@@ -27,14 +27,33 @@ test('the home banner shows only during the walk and opens /storm; a kind opens 
   await expect(page.locator('#address')).toBeVisible();
 });
 
-test('no banner before or after; the page says when it starts and thanks people afterwards', async ({ page }) => {
-  await open(page, '/', '2026-12-28T20:00:00-05:00');
+test('before it opens: locked, one email address to be told, and it opens by itself at 7 AM', async ({ page }) => {
+  await open(page, '/', '2026-12-29T06:40:00-05:00');
+  const asked: object[] = [];
+  await page.route(`${API}/api/storm/notify`, (r) => { if (r.request().method() === 'POST') asked.push(r.request().postDataJSON() as object); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{"ok":true}' }); });
+  await expect(page.locator('.storm-banner')).toContainText('Opens Tuesday at 7 AM');
+  await page.locator('.storm-banner').click();
+  const lock = page.locator('.storm-lock');
+  await expect(lock).toContainText('20 min to go');
+  await expect(page.getByRole('button', { name: 'Start walking' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Watch the film' })).toBeVisible();
+  await expect(page.locator('a.storm-row')).toHaveCount(0);
+  await page.getByLabel('Email me when it opens').fill('sal@');
+  await page.getByRole('button', { name: 'Sign me up' }).click();
+  await expect(lock.getByRole('alert')).toBeVisible();
+  await page.getByLabel('Email me when it opens').fill('sal@example.com');
+  await page.keyboard.press('Enter');
+  await expect(lock.getByRole('status')).toContainText('sal@example.com');
+  expect(asked).toEqual([{ email: 'sal@example.com', lang: 'en' }]);
+  await page.clock.fastForward('21:00');
+  await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
+  await expect(lock).toHaveCount(0);
+});
+
+test('afterwards: no banner, and the page thanks people', async ({ page }) => {
+  await open(page, '/', '2027-01-04T08:00:00-05:00');
   await expect(page.locator('.cat-tile').first()).toBeVisible();
   await expect(page.locator('.storm-banner')).toHaveCount(0);
-  await page.goto('/storm');
-  await expect(page.locator('.storm-note').first()).toContainText('Starts Tuesday at 7 AM');
-  await expect(page.locator('a.storm-row')).toHaveCount(0);
-  await page.clock.setFixedTime(new Date('2027-01-04T08:00:00-05:00'));
   await page.goto('/storm');
   await expect(page.locator('.storm-lede')).toContainText('The crew is off the clock');
   await expect(page.locator('.storm-list')).toHaveCount(0);

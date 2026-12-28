@@ -27,11 +27,13 @@ import { relayEmail } from './relay.js';
 import { syncEmailLog } from './adminapi.js';
 import { handleResendWebhook } from './emaillog.js';
 import { logEvent } from './health.js';
+import { sendStormOpen } from './stormopen.js';
 
 export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     switch (controller.cron) {
       case '* * * * *':
+        ctx.waitUntil(sendStormOpen(env, createStore(env)).catch((e) => console.error('[stormopen]', e)));
         await runTick(env, ctx);
         break;
       case '*/30 * * * *':

@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
  *  and canonical link, so a shared /week or /street link previews as that page, not as the report pitch (2026-10-28
  *  audit). Firebase Hosting serves them at /week and /street (firebase.json trailingSlash: false); the app sets the
  *  same titles at run time (components/Layout.tsx). */
-const PAGE_HEADS: Record<string, { title: string; description: string }> = {
+const PAGE_HEADS: Record<string, { title: string; description: string; image?: string }> = {
   week: { title: 'This week in Providence · FixMyPVD', description: "A week of Providence 311 requests: what was reported, what the city closed and the busiest neighborhoods, from the city's public list." },
   street: { title: 'Map · FixMyPVD', description: "Every request on Providence 311's public list, on a map: what's open on your street and what the city closed." },
-  storm: { title: 'The After-Storm Walk · FixMyPVD', description: 'December 29 to January 3: go for a walk, photograph the storm drains you pass, and clear the storm off the map of Providence.' },
+  storm: { title: 'Providence Storm Cleanup Crew', description: "Storm chasers get the glory. We get what's left. A walking game, Tuesday, December 29 to Sunday, January 3.", image: 'https://fixmypvd.org/storm/share.jpg' },
 };
 function pageHeads(): Plugin {
   return {
@@ -29,6 +29,7 @@ function pageHeads(): Plugin {
         swap(/(<meta name="description" content=")[^"]*/, head.description);
         swap(/(<meta property="og:title" content=")[^"]*/, head.title);
         swap(/(<meta property="og:description" content=")[^"]*/, head.description);
+        if (head.image) swap(/(<meta property="og:image" content=")[^"]*/, head.image);
         swap(/(<link rel="canonical" href=")[^"]*/, `https://fixmypvd.org/${path}`);
         this.emitFile({ type: 'asset', fileName: `${path}/index.html`, source: html });
       }
