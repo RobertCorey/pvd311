@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { PATCHES, earned, nextPatch, open, type Tally } from '../src/storm/patches';
+import { PATCHES, earned, nextPatch, open, type Tally } from '../src/storm/patchList';
 
 const none: Tally = { places: 0, days: 0, daysLeft: 6, stamp: false, found: new Set(), city: new Set(), reports: 0, crew: 0 };
 const have = (t: Partial<Tally>) => PATCHES.filter((p) => earned(p, { ...none, ...t })).map((p) => p.id);

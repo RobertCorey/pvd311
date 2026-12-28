@@ -41,6 +41,8 @@ export function useSavedReports(signedIn: boolean, onSent: () => void) {
       waiting: ids(false),
       /** Refused three times: it never goes by itself, so it is offered again as something to look over. */
       stuck: ids(true),
+      /** Something was just added to the outbox. */
+      reload: read,
       /** The server said no to one: nothing more goes until `again`. */
       refused, again,
       find: (clientId: string) => items?.find((i) => i.clientId === clientId) ?? null,
