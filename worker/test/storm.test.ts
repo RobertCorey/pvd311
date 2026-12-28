@@ -8,7 +8,7 @@ vi.mock('../src/auth', async (orig) => ({
 }));
 
 import { handleApi } from '../src/api';
-import { LIMITS, STORM_AI_MODEL, _test } from '../src/storm';
+import { LIMITS, STORM_AI_MODEL, _test, stormReported } from '../src/storm';
 import { etDate } from '../src/quota';
 import { aiJson } from '../src/ai';
 import { createStore } from '../src/firestore';
@@ -44,6 +44,12 @@ function memStore() {
       d.total += n; d.ips[ip] = (d.ips[ip] ?? 0) + n; d.people[person] = (d.people[person] ?? 0) + n;
       return { total: d.total, ip: d.ips[ip], person: d.people[person] };
     },
+    bumpStormCrew: async (day: string, person: string, n: number) => {
+      io.writes++;
+      const d = ((meta.get('stormCrew') ?? meta.set('stormCrew', { days: {} }).get('stormCrew')).days[`d${day.replaceAll('-', '')}`] ??= {});
+      d[person] = (d[person] ?? 0) + n;
+    },
+    countSubmittedSince: async () => { io.reads++; return 4; },
     getMeta: async (id: string) => { io.reads++; return meta.get(id) ?? null; },
     setMeta: async (id: string, v: unknown) => { io.writes++; meta.set(id, v); },
   };
@@ -70,18 +76,18 @@ const mine = async (s: Mem, who: string) => (await (await handleApi(new Request(
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOON));
-  _test.full.clear(); ai.mockReset(); verdict('clear'); vi.stubGlobal('fetch', ai);
+  _test.full.clear(); _test.forgetCrew(); ai.mockReset(); verdict('clear'); vi.stubGlobal('fetch', ai);
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('POST /api/storm/check', () => {
-  it('a clear drain: 10 points, 1 read and 3 writes, and only the place, day, verdict and fingerprints are kept', async () => {
+  it('a clear drain: 10 points, 1 read and 4 writes, and only the place, day, verdict and fingerprints are kept', async () => {
     const s = memStore();
     const r = await check(s, 'ann', { corner: 'c-101', lat: 41.826812, lng: -71.402549, dhash: 'F0E1D2C3B4A59687' });
     expect(r.status).toBe(200);
     const kept = { corner: 'c-101', lat: 41.8268, lng: -71.4025, day: '2026-12-29', verdict: 'clear', at: '2026-12-29T17:00:00.000Z' };
     expect(r.body).toEqual({ verdict: 'clear', problem: null, points: 10, reason: null, check: kept });
-    expect(s.io).toEqual({ reads: 1, writes: 3 });
+    expect(s.io).toEqual({ reads: 1, writes: 4 });
     expect(s.walks.get('ann')!.checks).toEqual([{ ...kept, sha: expect.stringMatching(/^[0-9a-f]{64}$/), dhash: 'f0e1d2c3b4a59687' }]);
     expect(await mine(s, 'ann')).toEqual([kept]); // no fingerprints on the wire
     expect(s.io.reads).toBe(2);
@@ -91,12 +97,12 @@ describe('POST /api/storm/check', () => {
     expect(JSON.stringify(sent)).not.toContain('41.82'); // the AI gets the picture, not the place
   });
 
-  it.each(['problem', 'not_a_drain', 'unclear_photo', 'refused'])('%s: no points, one write fewer, and the place can still be scored', async (v) => {
+  it.each(['problem', 'not_a_drain', 'unclear_photo', 'refused'])('%s: no points, fewer writes, and the place can still be scored', async (v) => {
     const s = memStore();
     verdict(v, 'Leaves cover the grate');
     const r = await check(s, 'ann');
     expect(r.body).toMatchObject({ verdict: v, points: 0, reason: null, problem: v === 'problem' ? 'Leaves cover the grate' : null });
-    expect(s.io).toEqual({ reads: 1, writes: 2 });
+    expect(s.io).toEqual({ reads: 1, writes: v === 'problem' ? 3 : 2 }); // a blocked drain: they were out
     verdict('clear');
     expect((await check(s, 'ann')).body.points).toBe(10);
   });
@@ -248,6 +254,38 @@ describe('POST /api/storm/check', () => {
   });
 });
 
+describe('GET /api/storm/crew', () => {
+  const crew = async (s: Mem) => { const r = (await handleApi(new Request('https://api.test/api/storm/crew'), env, { store: s.store }))!; return { status: r.status, text: await r.text() }; };
+
+  it('counts people and clear drains for the whole city, once per person a day, and never says who or where', async () => {
+    const s = memStore();
+    await check(s, 'ann'); await check(s, 'ann', north(200));
+    verdict('problem', 'covered in leaves'); await check(s, 'bob', north(400)); // out, though the drain was blocked
+    verdict('not_a_drain'); await check(s, 'cat', north(600));
+    const { status, text } = await crew(s);
+    expect(status).toBe(200); // no account needed
+    expect(JSON.parse(text)).toEqual({ day: '2026-12-29', today: 2, yesterday: 0, people: 2, clears: 2, sent: 4 });
+    vi.setSystemTime(new Date('2026-12-30T17:00:00Z'));
+    expect(JSON.parse((await crew(s)).text)).toMatchObject({ today: 0, yesterday: 2, people: 2 });
+  });
+
+  it('is read once a minute, and a count that fails does not cost anyone their check', async () => {
+    const s = memStore();
+    await crew(s); await crew(s);
+    expect(s.io.reads).toBe(2);
+    s.store.bumpStormCrew = async () => { throw new Error('down'); };
+    expect((await check(s, 'ann')).body).toMatchObject({ verdict: 'clear', points: 10 });
+  });
+
+  it('a storm report puts its reporter on the crew; another kind, or one before the start, does not', async () => {
+    const s = memStore();
+    await stormReported(s.store, 'dee', 'tree', Date.now());
+    await stormReported(s.store, 'eve', 'parking', Date.now());
+    await stormReported(s.store, 'fay', 'tree', Date.parse('2026-12-29T11:00:00Z'));
+    expect(JSON.parse((await crew(s)).text)).toMatchObject({ today: 1, people: 1, clears: 0 });
+  });
+});
+
 describe('Firestore requests (firestore.ts)', () => {
   it('a save is one atomic commit with both preconditions; a conflict is false, any other failure throws', async () => {
     const { privateKey } = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
@@ -264,6 +302,8 @@ describe('Firestore requests (firestore.ts)', () => {
     expect(await store.bumpStormDay('2026-12-29', 'habc', 'hann', 1)).toEqual({ total: 5, ip: 2, person: 1 });
     expect(sent.writes).toHaveLength(1);
     expect(sent.writes[0].updateMask).toEqual({ fieldPaths: [] }); // without it the commit would empty the document
+    await store.bumpStormCrew('2026-12-29', 'hann', 0);
+    expect(sent.writes).toMatchObject([{ updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'days.d20261229.hann', increment: { integerValue: '0' } }] }]);
     expect(await store.saveStormWalk('ann', [], 'rev1', 'sha1')).toBe(true);
     expect(sent.writes.map((w: any) => [w.update.name.split('/').slice(-2).join('/'), w.currentDocument])).toEqual([['stormWalks/ann', { updateTime: 'rev1' }], ['stormPhotos/sha1', { exists: false }]]);
     for (const status of ['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED']) {

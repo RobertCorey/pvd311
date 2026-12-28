@@ -16,6 +16,7 @@
  *   POST /api/reports/:id/answer → the owner's answer to the city's request for more information (cityask.ts)
  *   /api/admin/*          → adminapi.ts (ID token + ADMIN_EMAILS allowlist, Google provider; or GET with x-admin-token = ADMIN_READ_TOKEN)
  *   POST /api/storm/check, GET /api/storm/me → the After-Storm Walk's photo checks (storm.ts; ID token required)
+ *   GET  /api/storm/crew  → the crew's citywide numbers (public)
  *   POST /api/ui          → first-party usage event (ui.ts; no auth, always 204)
  */
 import { CATEGORIES } from '../../shared/categories.js';
@@ -35,7 +36,7 @@ import { answerCityAsk, askState, asksOf, cityText, mailInfo, sentAnswers } from
 import { createMailer } from './email.js';
 import { handleStreet, handleStreetCase, handleStreetCity, handleStreetMap } from './street.js';
 import { handleWeek } from './week.js';
-import { checkDrain, myStorm } from './storm.js';
+import { checkDrain, myStorm, stormCrew, stormReported } from './storm.js';
 import type { Mailer } from './contracts.js';
 
 const DEFAULT_ORIGINS = ['https://fixmypvd.org', 'https://www.fixmypvd.org', 'https://fixmypvd.com', 'https://pvdsnow.org', 'https://www.pvdsnow.org', 'https://pvd-snow-report.web.app', 'https://pvd-snow-report.firebaseapp.com'];
@@ -71,7 +72,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     let resp: Response;
     const reportId = /^\/api\/reports\/([A-Za-z0-9_-]{10,64})(\/cancel|\/answer)?$/.exec(url.pathname);
     const isCreate = request.method === 'POST' && url.pathname === '/api/report';
-    const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || url.pathname.startsWith('/api/storm/') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
+    const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || (url.pathname.startsWith('/api/storm/') && url.pathname !== '/api/storm/crew') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
     const auth = needsAuth || isCreate || request.headers.has('authorization') ? await userFromRequest(env, request) : null;
     if (request.method === 'POST' && url.pathname === '/api/ui') resp = await recordUi(request, env, (o) => originOk(env, o));
     else if (isCreate && !auth) resp = json({ error: 'auth_required' }, 401);
@@ -83,6 +84,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'POST' && reportId?.[2] === '/answer') resp = await answerCity(reportId[1], request, env, deps, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/storm/check') resp = await checkDrain(request, env, deps.store, auth!, clientIp(request));
     else if (request.method === 'GET' && url.pathname === '/api/storm/me') resp = await myStorm(deps.store, auth!);
+    else if (request.method === 'GET' && url.pathname === '/api/storm/crew') resp = await stormCrew(deps.store);
     else if (isCreate) resp = await createReport(request, env, deps, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/auth/link') resp = await sendSignInLink(request, env, deps.store);
     else if (request.method === 'POST' && url.pathname === '/api/intake') resp = await intake(request, env, deps);
@@ -217,6 +219,7 @@ async function createReport(request: Request, env: Env, { store }: ApiDeps, auth
   mark('report');
   await logEvent(store, { level: 'info', kind: 'report.created', msg: `${cat.label} @ ${address}${intakeFlags?.length ? ` (client flags: ${intakeFlags.join(',')})` : ''}`, reportId: id, data: { category, hasPhoto, appVersion: f('appVersion').slice(0, 40) || null, stages } });
   if (Date.now() - t0 > 10_000) await logEvent(store, { level: 'warn', kind: 'report.slow', msg: `Report create took ${Math.round((Date.now() - t0) / 1000)} s`, reportId: id, data: { stages } });
+  await stormReported(store, account.uid, category, now.getTime());
   await markOk(store, 'api', `report ${category}`);
   return json({ id, trackingUrl: `/r/${id}`, category, createdAt: now.toISOString() }, 201);
 }
