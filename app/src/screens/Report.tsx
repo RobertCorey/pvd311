@@ -517,7 +517,8 @@ export default function Report() {
             idle → results: a remount would blur the input and dismiss the phone keyboard mid-word. */}
         {!openGroup && <StormBanner />}
         {!openGroup && (
-          <div className="home-hero">
+          <div className="home-hero home-hero--front">
+            <img className="home-bird" src="/art/turkey.svg" alt="" width={72} height={54} />
             <h1>{t('report.whatsWrong')}</h1>
           </div>
         )}
@@ -617,12 +618,12 @@ export default function Report() {
             <div className="cat-grid" role="group" aria-label={t('report.whatsWrong')}>
               {GROUPS.map((g) => (
                 <button key={g.key} type="button" className="cat-tile" data-group={g.key} onClick={() => setGroup(g.key)}>
-                  <span className="cat-icon"><CategoryIcon k={g.icon} size={46} /></span>
+                  <img className="cat-pic" src={`/art/${g.key}.svg`} alt="" width={204} height={82} />
                   <span className="cat-text">{t(`group.${g.key}`)}<span className="cat-sub">{t(`group.${g.key}.sub`)}</span></span>
                 </button>
               ))}
               <button type="button" className="cat-tile cat-tile--wide" data-group="other" data-category="unsure" onClick={() => pick('unsure')}>
-                <span className="cat-icon"><CategoryIcon k="unsure" size={46} /></span>
+                <img className="cat-pic cat-pic--round" src="/art/other.svg" alt="" width={56} height={56} />
                 <span className="cat-text">{t('report.notSure')}<span className="cat-sub">{t('report.notSure.sub')}</span></span>
               </button>
             </div>

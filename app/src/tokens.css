@@ -1,28 +1,35 @@
 /* FixMyPVD tokens — docs/design-direction.md ("Ember & Harbor"): two inks (harbor navy + ember) on paper.
    Light on :root; dark overrides guarded both ways so a manual toggle wins. */
 :root {
-  --bg: #F7F1E6;             /* paper */
-  --surface: #FFFCF7;
-  --ink: #16213A;            /* harbor */
-  --ember: #F4652A;          /* the action ink */
-  --ember-ink: #16213A;      /* text on --ember (never white) */
-  --ember-text: #BD3F12;     /* ember used as text on paper */
-  --link: #1D5C99;           /* river — inline links only */
-  --muted: #5A6275;
-  --line: #E3DACB;
-  --disabled-bg: #E3DACB;     /* a primary action that can't run yet (Send with a reason underneath) */
-  --disabled-ink: #4A5163;    /* on --disabled-bg: 5.7:1, AA for normal text */
-  --success: #1B6B45;
-  --warn: #9A4B00;
-  --danger: #B42318;
-  --ember-soft: rgba(244, 101, 42, 0.14);
-  --ink-soft: rgba(22, 33, 58, 0.07);
+  --bg: #F4EAD3;             /* paper */
+  --surface: #FFFAEE;
+  --ink: #1C1838;            /* harbor */
+  --ember: #FF5B1F;          /* the action ink */
+  --ember-ink: #1C1838;      /* text on --ember (never white) */
+  --ember-text: #B83A0B;     /* ember used as text on paper */
+  --link: #0B665C;           /* river — inline links only */
+  --muted: #5A5372;
+  --line: #DDD0B4;
+  --disabled-bg: #DDD0B4;     /* a primary action that can't run yet (Send with a reason underneath) */
+  --disabled-ink: #4A4463;    /* on --disabled-bg: 5.7:1, AA for normal text */
+  --success: #17694A;
+  --warn: #8F4A00;
+  --danger: #B3202E;
+  --ember-soft: rgba(255, 91, 31, 0.14);
+  --ink-soft: rgba(28, 24, 56, 0.07);
   --danger-soft: rgba(180, 35, 24, 0.09);
   --warn-soft: rgba(154, 75, 0, 0.1);
   --success-soft: rgba(27, 107, 69, 0.1);
-  --shadow: 0 1px 0 rgba(22, 33, 58, 0.06), 0 6px 18px rgba(22, 33, 58, 0.07);
+  --shadow: 0 1px 0 rgba(28, 24, 56, 0.06), 0 6px 18px rgba(28, 24, 56, 0.07);
+  --sky: #A9DDD6;
+  --mustard: #F3B61F;
+  --teal: #25B3A0;
+  --pink: #FF7F9C;
+  --hot: #E8336D;
+  --lilac: #8C7BD0;
   --radius: 12px;
   --radius-lg: 18px;
+  --font-cut: 'PVD Cut', 'Bricolage Grotesque', 'Bricolage Fallback', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque', 'Bricolage Fallback', system-ui, sans-serif;
   --font-body: 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
