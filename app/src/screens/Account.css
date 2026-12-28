@@ -5,8 +5,6 @@
 .account-perks li { margin: .15rem 0; }
 .account-form { display: grid; gap: .6rem; }
 .account-form .btn { width: 100%; }
-.account-or { display: grid; justify-items: center; gap: .6rem; margin: 1rem 0; }
-.account-google { min-height: 44px; }
 .account-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin: .75rem 0 .4rem; }
 .account-actions a.btn { text-decoration: none; }
 .account-inline { display: grid; gap: .4rem; }

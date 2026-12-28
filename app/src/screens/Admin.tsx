@@ -161,7 +161,7 @@ export default function Admin() {
       <section className="section admin admin-gate">
         <h1 className="admin-h1">{t('admin.title')}</h1>
         <p className="muted">{t('admin.signIn')}</p>
-        <GoogleSignInButton className="account-google" label={t('account.google')} width={280} />
+        <GoogleSignInButton label={t('account.google')} />
       </section>
     );
   }

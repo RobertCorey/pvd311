@@ -13,10 +13,9 @@
 .gate-form .label { margin-bottom: 0; }
 .gate-form .btn-primary { min-height: 56px; }
 .gate-next { margin: 0; }
-.gate-or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; margin: 14px 0 4px; }
-.gate-or-line { height: 2px; background: var(--line); }
-.gate-or .muted { font-family: var(--font-display); font-weight: 800; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
-.gate-google { grid-column: 1 / -1; justify-self: center; min-height: 44px; margin-top: 6px; }
+.gate h2:focus { outline: none; }
+.gate-else { margin-top: 14px; }
+.gate-else .hint { margin: 0 0 8px; }
 .gate-fine { margin: 14px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.4; text-wrap: pretty; }
 .gate-back { align-self: center; width: auto; }
 /* sent state */

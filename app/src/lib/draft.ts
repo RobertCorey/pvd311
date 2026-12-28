@@ -35,7 +35,9 @@ export const sentDrafts = {
 
 const tx = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => idbTx<T>(SPEC, mode, fn);
 
-const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A report someone tapped Send on and couldn't sign in for is worth keeping longer than one still being written. */
+const maxAge = (d: Draft) => (d.reason === 'sign_in' ? 7 * DAY_MS : DAY_MS);
 
 export const draftStore = {
   /** Resolves true when the draft is durably stored; false when IndexedDB is unavailable (private mode, quota). */
@@ -44,7 +46,7 @@ export const draftStore = {
     try {
       const d = await tx<Draft | undefined>('readonly', (s) => s.get(KEY));
       if (!d) return null;
-      if (Date.now() - d.savedAt > MAX_AGE_MS) { await draftStore.clear(); return null; }
+      if (Date.now() - d.savedAt > maxAge(d)) { await draftStore.clear(); return null; }
       return d;
     } catch { return null; }
   },
