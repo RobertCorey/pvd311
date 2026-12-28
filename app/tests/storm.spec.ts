@@ -53,10 +53,10 @@ const box = (page: Page) => page.locator('.storm-stage canvas');
 async function roll(page: Page, n: number) {
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 41.8443, longitude: -71.3915 });
-  await page.getByRole('button', { name: 'Pick a walk' }).click();
+  await page.getByRole('button', { name: 'Suggest a route' }).click();
   await page.getByRole('button', { name: 'Use my location' }).click();
   await page.locator('.storm-offers .btn').first().click();
-  await expect(page.getByRole('heading', { name: 'Go. Any drain counts' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Go. It all counts' })).toBeFocused();
   await page.locator('.storm-acts input[type=file]:not([capture])').setInputFiles(await pictures(page, n));
   await expect(page.locator('.storm-print')).toBeVisible();
 }
@@ -78,7 +78,7 @@ test('a walk, signed out: three offers, photos sorted at home, reload keeps the 
   await expect(page.locator('#gate-title')).toHaveText('Keep your points');
   await expect(page.locator('.storm-score')).toContainText('30 points waiting');
   await page.getByRole('button', { name: 'Done' }).click(); // the next walk needs one tap, not the address again
-  await page.getByRole('button', { name: 'Pick the next walk' }).click();
+  await page.getByRole('button', { name: 'Suggest a route' }).click();
   await page.getByRole('button', { name: 'Start where I did last time' }).click();
   await expect(page.locator('.storm-offers')).toBeVisible();
 });
@@ -142,7 +142,7 @@ test('on the spot: one drain checked mid-walk is kept, a problem opens the repor
   await open(page, '/storm', DURING);
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 41.8443, longitude: -71.3915, accuracy: 8 });
-  await page.getByRole('button', { name: 'Pick a walk' }).click();
+  await page.getByRole('button', { name: 'Suggest a route' }).click();
   await page.getByRole('button', { name: 'Use my location' }).click();
   await page.locator('.storm-offers .btn').first().click();
   const camera = page.locator('.storm-acts input[capture]'), [a, b] = await pictures(page, 2);
@@ -159,6 +159,30 @@ test('on the spot: one drain checked mid-walk is kept, a problem opens the repor
   await page.locator('.storm-what').getByRole('button', { name: 'Pothole' }).click();
   await expect(page.locator('#address')).not.toHaveValue('');
   expect((await saved(page)).map((p) => [p.kind, p.state])).toEqual([['clear', 'new'], ['problem', 'todo']]);
+});
+
+test('free roam: no route, the closest corner, and a clear drain and a broken sign on one corner both count', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 41.84333, longitude: -71.39262, accuracy: 8 });
+  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: "Show what's near me" }).or(page.locator('.storm-going')).first().waitFor();
+  const near = page.getByRole('button', { name: "Show what's near me" });
+  if (await near.count()) await near.click();
+  await expect(page.locator('.storm-going')).toContainText('Closest to you');
+  const closest = await page.locator('.storm-going strong').innerText();
+  const camera = page.locator('.storm-acts input[capture]'), [a, b] = await pictures(page, 2);
+  await camera.setInputFiles(b);
+  await page.locator('.storm-two .btn-primary').click();
+  await page.locator('.storm-what').getByRole('button', { name: 'Broken street sign' }).click();
+  await expect(page.locator('#address')).not.toHaveValue('');
+  await page.goBack();
+  await page.getByRole('button', { name: 'Start walking' }).click();
+  await camera.setInputFiles(a);
+  await page.locator('.storm-clear').click();
+  await expect(page.locator('.storm-score')).toContainText('20 points waiting');
+  await expect(page.locator('.storm-spotted .is-found')).toContainText('Broken street sign');
+  await expect(page.locator('.storm-going strong')).not.toHaveText(closest); // checked, so the next one is up
 });
 
 test('a second problem sent too soon goes out from the storm map, and only then is it on its way', async ({ page }) => {
@@ -237,11 +261,11 @@ test('a report refused three times comes back as it was written', async ({ page 
 
 test("the phone's Back button goes back to the map, not off the site", async ({ page }) => {
   await open(page, '/storm', DURING);
-  await page.getByRole('button', { name: 'Pick a walk' }).click();
+  await page.getByRole('button', { name: 'Suggest a route' }).click();
   await expect(page.locator('.storm-where')).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/storm$/);
-  await expect(page.getByRole('button', { name: 'Pick a walk' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Suggest a route' })).toBeVisible();
 });
 
 test('without the map the page still says what to look for', async ({ page }) => {

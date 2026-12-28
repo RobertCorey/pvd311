@@ -3,7 +3,8 @@
  * second score, the app to show the total. Pure: no clock, no network.
  *   Every place checked: 10, a clear drain once its photo is checked, a problem as soon as it is marked. 10 more for the
  *   problem once the city has it (the report's status is 'sent'), so calling a clear drain a problem gains nothing.
- *   One score per place, person and New York day; a report beats a clear check there. The same photo never counts twice.
+ *   One score per place, kind of thing, person and New York day: a clear drain and a broken sign on one corner both count.
+ *   A drain reported there beats a clear check. The same photo never counts twice.
  *   No cap, and nothing compares people.
  */
 import { stormPhotosOpen } from './storm.js';
@@ -22,7 +23,12 @@ export interface StormPlace { corner: string | null; lat: number | null; lng: nu
 /** One checked photo, as GET /api/storm/me returns it. `at` is unique per person. */
 export interface StormCheck extends StormPlace { day: string; verdict: StormVerdict; at: string }
 /** What scoring needs of a GET /api/me/reports item. */
-export interface StormReport { lat: number | null; lng: number | null; createdAt: string | null; status: string }
+export interface StormReport { lat: number | null; lng: number | null; createdAt: string | null; status: string; category?: string }
+/** A problem marked on the phone. */
+export interface StormFound extends StormPlace { day: string; what?: string }
+const DRAIN = 'storm_drain';
+/** Blocked or broken, it is the same drain. No kind given means a drain. */
+export const drainKind = (k?: string): string => (!k || k.startsWith(DRAIN) ? DRAIN : k);
 
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 /** New York calendar date (YYYY-MM-DD) of an instant. */
@@ -51,20 +57,25 @@ export function samePhoto(a: string | null, b: string | null): boolean {
 }
 
 /** The whole event's score. Order of the lists doesn't matter; a check listed twice counts once. */
-export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[]; found?: readonly (StormPlace & { day: string })[] }): { points: number; clears: number; problems: number } {
+export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[]; found?: readonly StormFound[] }): { points: number; clears: number; problems: number } {
   const sent: (StormReport & { day: string })[] = [];
   for (const r of [...o.reports].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
     if (r.status !== 'sent' || !r.createdAt || !stormPhotosOpen(Date.parse(r.createdAt))) continue;
     const day = etDay(Date.parse(r.createdAt));
-    if (!sent.some((s) => s.day === day && near(s, r))) sent.push({ ...r, day });
+    if (!sent.some((s) => s.day === day && drainKind(s.category) === drainKind(r.category) && near(s, r))) sent.push({ ...r, day });
   }
   const clear: StormCheck[] = [];
   for (const c of [...o.checks].sort((a, b) => a.at.localeCompare(b.at))) {
-    if (c.verdict !== 'clear' || sent.some((s) => s.day === c.day && near(s, c))) continue;
+    if (c.verdict !== 'clear' || sent.some((s) => s.day === c.day && drainKind(s.category) === DRAIN && near(s, c))) continue;
     if (!clear.some((x) => x.day === c.day && (x.at === c.at || sameSpot(x, c)))) clear.push(c);
   }
-  const found: (StormPlace & { day: string })[] = [];
-  for (const f of o.found ?? []) if (![...clear, ...found].some((x) => x.day === f.day && sameSpot(x, f)) && !sent.some((x) => x.day === f.day && near(x, f))) found.push(f);
+  const found: StormFound[] = [];
+  for (const f of o.found ?? []) {
+    const kind = drainKind(f.what), here = (x: StormPlace & { day: string }) => x.day === f.day && sameSpot(x, f);
+    if (kind === DRAIN && clear.some(here)) continue;
+    if (found.some((x) => drainKind(x.what) === kind && here(x)) || sent.some((x) => x.day === f.day && drainKind(x.category) === kind && near(x, f))) continue;
+    found.push(f);
+  }
   return { points: clear.length * CLEAR_POINTS + found.length * FOUND_POINTS + sent.length * PROBLEM_POINTS, clears: clear.length, problems: sent.length };
 }
 

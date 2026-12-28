@@ -196,7 +196,7 @@ At least one of `corner` and `lat`+`lng`. Send both when known: a corner without
 
 200 → `{ verdict, problem, points, reason, check }`
 - `verdict`: `clear` | `problem` | `not_a_drain` | `unclear_photo` | `refused`. `problem`: a few English words on what is wrong, only with verdict `problem`, else null.
-- `points`: what this photo just added: 10 for a new clear drain, else 0. The total is `stormScore({ checks, reports, found })` (`found`: problems marked on this phone and not with the city yet, 10 each) over `GET /api/storm/me` and `GET /api/me/reports`, never a sum of `points`.
+- `points`: what this photo just added: 10 for a new clear drain, else 0. A place counts once per kind of thing, so a clear drain and a broken sign on one corner both score. The total is `stormScore({ checks, reports, found })` (`found`: problems marked on this phone and not with the city yet, 10 each) over `GET /api/storm/me` and `GET /api/me/reports`, never a sum of `points`.
 - `reason`: null, or why it added nothing: `same_photo` (this account already sent it; also a retry after a lost answer), `same_place` (that place is already clear today: same `corner`, or within 40 m unless both name a corner), `photo_used` (someone else scored with this very file; verdict `refused`). For the first two the AI isn't asked, nothing new is kept, and `verdict` and `check` are the earlier check's.
 - `check`: `{ corner, lat, lng, day, verdict, at }`, the item as `GET /api/storm/me` lists it; `at` is unique per account, so merge by it. `day` = the New York day the photo was taken if the client says it, else the day it reached the server.
 
