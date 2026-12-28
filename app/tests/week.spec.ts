@@ -436,6 +436,7 @@ test('the skeleton has the loaded page\'s geometry: tiles and rows land where th
 });
 
 test('while the Week chunk itself loads, /week (and /week/) shows a screen-tall blank so the footer stays below the fold; a link that will 400 gets none', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-25T16:00:00Z'));   // the dated link below must stay inside the 56-day archive
   for (const [path, tall] of [['/week', true], ['/week/', true], ['/week?until=2026-10-18', true], ['/week?until=2020-01-01', false], ['/week?until=garbage', false]] as const) {
     await setupWeek(page, { status: () => (tall ? 200 : 400), error: { error: 'too_old' } });
     let release: () => void = () => {};
