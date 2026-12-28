@@ -81,13 +81,21 @@ test('signed out: /account/updates (the mails\' footer link) asks you to sign in
   await page.route('https://api.fixmypvd.org/**', (r) => r.abort());
   await page.goto('/account/updates');
   await expect(page).toHaveURL(/\/account\?returnTo=%2Faccount%2Fupdates$/);
-  await expect(page.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Email me a code' })).toBeVisible();
   await expect(page.locator('.account-tabs')).toHaveCount(0);
   // Signed in with that returnTo (what the sign-in flow does) → straight to the tab.
   await account(page);
   await page.goto('/account?returnTo=%2Faccount%2Fupdates');
   await expect(page).toHaveURL(/\/account\/updates$/);
   await expect(page.getByRole('heading', { name: 'Your reports' })).toBeVisible();
+});
+
+test('the email link opened in another browser says where the walk is, and still signs in there', async ({ page }) => {
+  await page.route('https://api.fixmypvd.org/**', (r) => r.abort());
+  await page.goto('/account?returnTo=%2Fstorm&mode=signIn&oobCode=x');
+  await expect(page.getByText('still in the browser where you started')).toBeVisible();
+  await expect(page.getByLabel('Confirm your email')).toBeVisible();
+  await expect(page.locator('#sic-code')).toHaveCount(0);
 });
 
 test('tabs: "Account" | "Updates" are real links with aria-current; Account keeps the profile and no subscription controls; Updates has the sections in order, with no summary; one GET /api/me for both', async ({ page }) => {

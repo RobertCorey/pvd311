@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useT } from '../i18n';
-import { GOOGLE_CLIENT_ID, authErrorKey, completeSignInLink, isSignInLink, pendingEmail, sendSignInLink, signOut, takeReturnTo, useSession } from '../lib/auth';
+import { GOOGLE_CLIENT_ID, authErrorKey, codeSentTo, completeSignInLink, forgetCode, isSignInLink, pendingEmail, sendSignInLink, signOut, takeReturnTo, useSession } from '../lib/auth';
 import { getMe, updateMe, type Me } from '../api/me';
 import GoogleSignInButton from '../components/GoogleSignInButton';
+import SignInCode from '../components/SignInCode';
 import AccountUpdates from './AccountUpdates';
 import './Account.css';
 
@@ -28,7 +29,8 @@ function SignedOut() {
   const t = useT();
   const navigate = useNavigate();
   const [email, setEmail] = useState(pendingEmail() ?? '');
-  const [phase, setPhase] = useState<Phase>('idle');
+  const [phase, setPhase] = useState<Phase>(() => (!isSignInLink() && codeSentTo() ? 'sent' : 'idle'));
+  const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const finishing = isSignInLink();
   const [needEmail] = useState(() => finishing && !pendingEmail()); // link opened where it wasn't requested
@@ -55,7 +57,7 @@ function SignedOut() {
     setPhase('busy'); setError(null);
     try {
       if (finishing && needEmail) { if (completing.current) return; completing.current = true; await completeSignInLink(email); await afterSignIn(); return; }
-      await sendSignInLink(email, takeReturnTo('/my')); setPhase('sent');
+      await sendSignInLink(email, takeReturnTo('/my')); setAsked(true); setPhase('sent');
     } catch (err) { completing.current = false; fail(err); }
   }
 
@@ -66,6 +68,8 @@ function SignedOut() {
   return (
     <>
       <h1 className="account-h1">{t('account.title')}</h1>
+      {needEmail && <div className="notice account-note"><strong>{t('account.elsewhere.title')}</strong><p>{t('account.elsewhere.body')}</p></div>}
+      {phase !== 'sent' && !needEmail && <>
       <p className="muted">{t('account.why')}</p>
       <ul className="account-perks">
         <li>{t('account.perk.devices')}</li>
@@ -74,12 +78,14 @@ function SignedOut() {
         <li>{t('account.perk.addresses')}</li>
         <li>{t('account.perk.monday')}</li>
       </ul>
+      </>}
 
       {phase === 'sent' ? (
-        <div className="notice notice-ok" role="status">
-          <strong>{t('account.sent.title')}</strong>
+        <div className="card account-form">
+          <strong role="status">{t('account.sent.title')}</strong>
           <p>{t('account.sent.body', { email })}</p>
-          <button type="button" className="btn btn-ghost" onClick={() => setPhase('idle')}>{t('account.sent.again')}</button>
+          <SignInCode email={email} focus={asked} onSignedIn={() => { void afterSignIn(); }} />
+          <button type="button" className="btn btn-ghost" onClick={() => { forgetCode(); setPhase('idle'); }}>{t('account.sent.again')}</button>
         </div>
       ) : (
         <form className="card account-form" onSubmit={onSend} noValidate>
@@ -90,7 +96,7 @@ function SignedOut() {
           <button type="submit" className="btn btn-primary" disabled={!email.trim() || phase === 'busy'}>
             {phase === 'busy' ? t('account.email.sending') : needEmail ? t('account.confirmEmail.submit') : t('account.email.submit')}
           </button>
-          <p className="hint">{t('account.email.hint')}</p>
+          {!needEmail && <p className="hint">{t('account.email.hint')}</p>}
           {error && <div className="notice notice-error" role="alert">{t(`account.error.${error}`)}</div>}
         </form>
       )}

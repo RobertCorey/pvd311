@@ -328,6 +328,29 @@ test('a saved report: signed out it asks to sign in', async ({ page }) => {
   await expect(page.locator('#gate-title')).toBeVisible();
 });
 
+test('signing in with the code from the email: on this page, after the phone dropped it, and the saved report goes by itself', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await savedReport(page);
+  await page.route(`${API}/api/auth/link`, (r) => r.fulfill({ json: { sent: true } }));
+  await page.route(`${API}/api/auth/code`, (r) => (r.request().postDataJSON() as { code: string }).code === '204816' ? r.fulfill({ json: { oobCode: 'oob' } }) : r.fulfill({ status: 400, json: { error: 'invalid_code' } }));
+  await page.route(/identitytoolkit/, (r) => r.fulfill({ json: { localId: 'u1', email: 'wes@example.com', idToken: 'x', refreshToken: 'y', expiresIn: '3600' } }));
+  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
+  let sent = '';
+  await page.route(`${API}/api/report`, (r) => { sent = r.request().postData() ?? ''; return r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'pothole', createdAt: DURING } }); });
+  await page.reload();
+  await page.getByLabel('Email address').fill('wes@example.com');
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(page.getByLabel('Code from the email').last()).toBeVisible();
+  await page.reload(); // back from the mail app
+  const code = page.locator('#sic-code');
+  await code.fill('111111');
+  await expect(page.locator('.sic').getByRole('alert')).toContainText('not the newest code');
+  await code.fill('204 816');
+  await expect(page.locator('.storm-news')).toContainText('Your report is on its way');
+  expect(sent).toContain('99 Corrected St');
+  await expect(page.locator('#gate-title')).toHaveCount(0);
+});
+
 test('two tabs send a saved report once; a refusal says so', async ({ page, context }) => {
   await open(page, '/storm', DURING, { signedIn: true });
   await savedReport(page);

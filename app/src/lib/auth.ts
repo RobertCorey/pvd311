@@ -9,15 +9,17 @@ export const GOOGLE_CLIENT_ID: string = (import.meta.env.VITE_GOOGLE_CLIENT_ID a
 const IDP = 'https://identitytoolkit.googleapis.com/v1';
 const SESSION_KEY = 'fixmypvd.session';
 const PENDING_EMAIL_KEY = 'fixmypvd.pendingEmail';
+const CODE_AT_KEY = 'fixmypvd.codeAt';
 const RETURN_TO_KEY = 'fixmypvd.returnTo';
 
 export interface Session { uid: string; email: string | null; idToken: string; refreshToken: string; expiresAt: number; provider: 'email' | 'google' }
 
 export class AuthError extends Error { code: string; constructor(code: string) { super(code); this.code = code; } }
 /** Map an auth failure to the i18n suffix both sign-in surfaces use (`account.error.*` / `gate.error.*`). */
-export function authErrorKey(e: unknown): 'email' | 'link' | 'rate' | 'generic' {
+export function authErrorKey(e: unknown): 'email' | 'link' | 'code' | 'rate' | 'generic' {
   const code = e instanceof AuthError ? e.code : '';
   if (/INVALID_EMAIL|MISSING_EMAIL/.test(code)) return 'email';
+  if (code === 'INVALID_CODE') return 'code';
   if (/INVALID_OOB_CODE|EXPIRED_OOB_CODE|INVALID_LOGIN_CREDENTIALS/.test(code)) return 'link';
   if (/TOO_MANY_ATTEMPTS|QUOTA|RATE/.test(code)) return 'rate';
   return 'generic';
@@ -64,9 +66,23 @@ export async function sendSignInLink(email: string, returnTo = '/'): Promise<voi
     const d = (await resp.json().catch(() => ({}))) as { error?: string };
     throw new AuthError(resp.status === 429 ? 'TOO_MANY_ATTEMPTS' : d.error === 'invalid_email' ? 'INVALID_EMAIL' : 'SEND_FAILED');
   }
-  try { localStorage.setItem(PENDING_EMAIL_KEY, e); localStorage.setItem(RETURN_TO_KEY, returnTo); } catch { /* ignore */ }
+  try { localStorage.setItem(PENDING_EMAIL_KEY, e); localStorage.setItem(CODE_AT_KEY, String(Date.now())); localStorage.setItem(RETURN_TO_KEY, returnTo); } catch { /* ignore */ }
 }
 export function pendingEmail(): string | null { try { return localStorage.getItem(PENDING_EMAIL_KEY); } catch { return null; } }
+/** The address a code went to in the last 20 minutes (as long as it works): a phone often drops this page while they
+ *  read the mail, and coming back must show the box for the code, not the first step again. */
+export function codeSentTo(): string | null {
+  try { const age = Date.now() - Number(localStorage.getItem(CODE_AT_KEY)); return age >= 0 && age < 20 * 60_000 ? pendingEmail() : null; } catch { return null; }
+}
+export function forgetCode(): void { try { localStorage.removeItem(CODE_AT_KEY); } catch { /* ignore */ } }
+/** Finish here with the 6-digit code from the email, whatever browser the mail app opens links in. */
+export async function signInWithCode(email: string, code: string): Promise<Session> {
+  const { apiFetch } = await import('../api/client');
+  const resp = await apiFetch('/api/auth/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.trim().toLowerCase(), code }) });
+  const d = (await resp.json().catch(() => ({}))) as { oobCode?: string; error?: string };
+  if (!resp.ok || !d.oobCode) throw new AuthError(resp.status === 429 ? 'TOO_MANY_ATTEMPTS' : d.error === 'invalid_code' ? 'INVALID_CODE' : 'CODE_FAILED');
+  return finishEmail(email, d.oobCode, 'code');
+}
 /** A returnTo we will navigate to: a same-origin path (no scheme, no `//`) in URL characters. `+` (a space in a
  *  URLSearchParams query such as /street's `q=481+Angell+St`), `,` `:` `@` `*` `~` are allowed; anything else falls back. */
 export function isSafeReturnTo(v: string | null | undefined): v is string {
@@ -87,9 +103,13 @@ export function isSignInLink(url = location.href): boolean {
 export async function completeSignInLink(email: string, url = location.href): Promise<Session> {
   const oobCode = new URL(url).searchParams.get('oobCode');
   if (!oobCode) throw new AuthError('INVALID_OOB_CODE');
+  return finishEmail(email, oobCode, 'email');
+}
+async function finishEmail(email: string, oobCode: string, method: 'email' | 'code'): Promise<Session> {
   const d = await idp<{ localId: string; email: string; idToken: string; refreshToken: string; expiresIn: string }>('signInWithEmailLink', { oobCode, email: email.trim().toLowerCase() });
-  try { localStorage.removeItem(PENDING_EMAIL_KEY); } catch { /* ignore */ }
-  const s = fromTokens(d, 'email'); set(s); track('login', { method: 'email' }); return s;
+  try { localStorage.removeItem(PENDING_EMAIL_KEY); if (method === 'code') localStorage.removeItem(RETURN_TO_KEY); /* already there */ } catch { /* ignore */ }
+  forgetCode();
+  const s = fromTokens(d, 'email'); set(s); track('login', { method }); return s;
 }
 
 // ── Google (GIS) ──

@@ -570,6 +570,17 @@ export function createStore(env: Env): Store {
       await patchDoc(env, `meta/${docId}`, data);
     },
 
+    async bumpMeta(docId, fields) {
+      for (let i = 0; i < 3; i++) {
+        const r = await commit(env, [{
+          update: { name: docName(env, `meta/${docId}`), fields: {} }, updateMask: { fieldPaths: [] },
+          updateTransforms: fields.map((fieldPath) => ({ fieldPath, increment: { integerValue: '1' } })),
+        }]);
+        if (r) return (r[0]?.transformResults ?? []).map((v) => Number(decodeValue(v)));
+      }
+      throw new Error('firestore commit: meta counter contended');
+    },
+
     async putStormNotify(id, who): Promise<void> {
       await patchDoc(env, `stormNotify/${id}`, { ...who });
     },

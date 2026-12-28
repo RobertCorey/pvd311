@@ -66,3 +66,5 @@
 /* No bottom padding: the clamp clips at the padding edge, so any padding there would show a sliver of line three. */
 .followed-link .my-note { grid-area: note; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 4px; padding: 2px 8px 0; border-left: 3px solid var(--line); font-size: .85rem; line-height: 1.35; color: var(--ink); white-space: pre-wrap; }
 .followed-unfollow { justify-self: end; width: auto; padding: 6px 12px; font-size: .85rem; } /* min-height stays --tap (44 px) from .btn-ghost: the only destructive control here is not the smallest target */
+.account-note { display: grid; gap: 4px; margin: 0 0 16px; }
+.account-note p { margin: 0; }
