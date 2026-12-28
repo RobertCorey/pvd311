@@ -119,17 +119,17 @@ test('the crew: real numbers only, a word when someone else checks a drain, and 
   await page.route(`${API}/api/storm/crew`, (r) => r.fulfill({ json: crew }));
   const min = Date.parse('2026-12-12T15:00:00Z') / 60_000;
   await page.route(`${API}/api/street/map*`, (r) => r.fulfill({ json: { v: 1, days: 30, at: DURING, total: 2, located: 2, truncated: false, firstDay: null, types: [['Pothole', 'pothole'], ['Abandoned Vehicle', 'abandoned_vehicle']], statuses: ['Submitted'],
-    items: [['g1', 0, 0, min, 0, AT[0][0], AT[0][1] + 0.0002, 'Elmgrove Ave', null], ['g2', 1, 0, min, 0, AT[1][0], AT[1][1], 'Savoy St', null]] } }));
+    items: [['g1', 0, 0, min, 0, AT[0][0], AT[0][1] + 0.0002, 'Elmgrove Ave', null], ['g2', 1, 0, min, 0, AT[1][0], AT[1][1], 'Savoy St', null], ['g3', 0, 0, Date.parse('2026-12-29T17:30:00Z') / 60_000, 0, AT[1][0], AT[1][1], 'Savoy St', null]] } }));
   await page.reload();
   await expect(page.locator('.storm-crewcard')).toContainText("Nobody's boots are muddy yet today");
   await expect(page.locator('.storm-crewsum')).toHaveCount(0); // no row of zeros
   await walk(page);
   await expect(page.locator('.storm-been')).toContainText('Pothole, reported December 12. The city has it');
   await stand(page, 1);
-  await expect(page.locator('.storm-been')).toHaveCount(0); // a car is somebody's: not shown
+  await expect(page.locator('.storm-been')).toHaveCount(0); // a car is somebody's, and a report from today could be a player's: neither is shown
   crew = { ...crew, today: 2, people: 2, clears: 3 };
   await page.clock.fastForward(91_000);
-  await expect(page.locator('.storm-cheer')).toContainText('Others on the crew just checked 3 drains');
+  await expect(page.locator('.storm-cheer')).toContainText('Somewhere in the city, the crew just checked 3 more drains');
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-crewcard')).toContainText('2 pairs are muddy already');
 });

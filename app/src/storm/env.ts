@@ -5,6 +5,7 @@ import type { ReportSubmission } from '../api/types';
 import { authHeaders } from '../lib/auth';
 import { draftStore } from '../lib/draft';
 import { reverseGeocode } from '../lib/geo';
+import { STORM_START } from '@shared/storm';
 import type { StormCheck, StormReport, StormVerdict } from '@shared/stormPoints';
 import type { Print } from './roll';
 
@@ -45,10 +46,11 @@ async function crew(): Promise<CrewCount> {
 export interface Before { id: string; lat: number; lng: number; category: string; at: string; open: boolean }
 /** Problems of the street itself. Kinds that point at a household or a car stay out. */
 const STREET = new Set(['pothole', 'street_light', 'graffiti', 'sidewalk_repair', 'tree', 'street_flooding', 'traffic_signal', 'storm_drain', 'storm_drain_damaged', 'traffic_sign', 'sinkhole', 'street_repair', 'sidewalk_tree', 'crosswalk_striping', 'manhole_damaged']);
-/** The last 30 days of them. One request a visit. */
+/** The month before the event. Nothing reported since it began: with a few people out, today's reports on one map would
+ *  draw somebody's walk. One request a visit. */
 async function before(): Promise<Before[]> {
   const { getStreetMap } = await import('../api/street');
-  return (await getStreetMap(30)).cases.filter((c) => c.lat != null && c.lng != null && c.createdAt && STREET.has(c.category))
+  return (await getStreetMap(30)).cases.filter((c) => c.lat != null && c.lng != null && c.createdAt && Date.parse(c.createdAt) < Date.parse(STORM_START) && STREET.has(c.category))
     .map((c) => ({ id: c.id, lat: c.lat!, lng: c.lng!, category: c.category, at: c.createdAt!, open: c.open }));
 }
 /** A place this phone is sure of to about a corner, and when (this device's clock). */
