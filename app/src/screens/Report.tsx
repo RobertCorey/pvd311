@@ -3,10 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { EXTRA_QUESTIONS, GROUPS, byKey, catchAllFor, facetLabel, groupRows, inSeason, lastCategory, rememberCategory, rowFor, rowLabel, searchTypes, shortLabel, type GroupKey } from '../lib/categories';
 import { compressImage, decodeImage, forwardGeocode, inProvidence, readExifGps, reverseGeocode } from '../lib/geo';
 import { getNearby, intake, submitReport } from '../api/client';
-import { signOut, useSession } from '../lib/auth';
+import { signOut, signedIn, useSession } from '../lib/auth';
 import { track } from '../lib/analytics';
 import { useLocation } from 'react-router-dom';
-import { draftStore, sentDrafts } from '../lib/draft';
+import { draftStore, sentDrafts, type Draft } from '../lib/draft';
 import { ApiError, type IntakeResult, type NearbyItem, type Quota, type ReportSubmission } from '../api/types';
 import { getMe } from '../api/me';
 import { flushOutbox, isOutboxPaused, outbox, resumeOutbox, retryIn } from '../lib/outbox';
@@ -153,7 +153,26 @@ export default function Report() {
   const [resumeSend, setResumeSend] = useState(false);
   const [draftUnsaved, setDraftUnsaved] = useState(false);
   const [restored, setRestored] = useState(false); // reload restored an autosaved draft (#11)
+  const [parked, setParked] = useState<Draft | null>(null); // Send was tapped, sign-in never finished: offered on the grid
   const hydratedRef = useRef(false);
+  const restoreDraft = useCallback(async (d: Draft, resume: boolean) => {
+    // Copy the photo out of IndexedDB into memory first. On WebKit (iOS Safari) a Blob read from IDB stays
+    // backed by the stored record, and the compose autosave below rewrites that record
+    // ~800 ms later — after which that Blob can be unreadable and Send fails with a bare TypeError ("Load failed").
+    // Lost report 2026-10-20. Unreadable already → drop it; the photo step re-asks.
+    const photoBytes = d.photo ? await d.photo.arrayBuffer().catch(() => null) : null;
+    if (d.clientId) { draftId.current = d.clientId; keepId.current = true; }
+    setCategory(d.category, { replace: true }); setAddress(d.address); setLoc(d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
+    setExtra(d.extra); setDescription(d.description);
+    if (d.descriptionOriginal != null) setWordingApplied(d.descriptionOriginal);
+    if (d.photo && photoBytes) { const f = new File([photoBytes], 'photo.jpg', { type: d.photo.type || 'image/jpeg' }); setPhoto(f); setPhotoUrl(URL.createObjectURL(f)); }
+    geocodedFor.current = d.address;
+    // They had tapped Send and were signing in when the page went away (reading the code in the mail app): open the
+    // sign-in card again, at the code. Signed in by now → they just tap Send once more (no auto-submit: intent).
+    if (d.reason === 'sign_in' && !signedIn()) setGated(true);
+    else if (resume || d.reason === 'sign_in') setResumeSend(true);
+    else setRestored(true); // reload: tell the user we brought their draft back
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (hydratedRef.current) return;
     hydratedRef.current = true;
@@ -171,27 +190,18 @@ export default function Report() {
     const composing = !!q.get('c');
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
     const isReload = nav?.type === 'reload';
-    // Restore only on the sign-in round trip (email link → /account → '/?resume=1')
-    // or an accidental reload mid-compose (?c= still in the URL). Any other entry —
-    // a fresh visit, or a reload of the bare grid — starts clean and drops the draft.
-    if (!resume && !(isReload && composing)) { void draftStore.clear(); return; }
-    draftStore.load().then(async (d) => {
+    // Restore on the sign-in round trip (email link → /account → '/?resume=1'), on an accidental reload mid-compose
+    // (?c= still in the URL), and on any way back to a report that was waiting for its sign-in: a phone that dropped the
+    // page, or Back from a sign-in page that led nowhere. On the bare grid that report is offered, not opened.
+    // Any other entry — a fresh visit, or a reload of the bare grid — starts clean and drops the draft.
+    void draftStore.load().then((d) => {
       if (!d) return;
-      // Copy the photo out of IndexedDB into memory first. On WebKit (iOS Safari) a Blob read from IDB stays
-      // backed by the stored record, and the compose autosave below rewrites that record
-      // ~800 ms later — after which that Blob can be unreadable and Send fails with a bare TypeError ("Load failed").
-      // Lost report 2026-10-20. Unreadable already → drop it; the photo step re-asks.
-      const photoBytes = d.photo ? await d.photo.arrayBuffer().catch(() => null) : null;
-      if (d.clientId) { draftId.current = d.clientId; keepId.current = true; }
-      setCategory(d.category, { replace: true }); setAddress(d.address); setLoc(d.lat != null && d.lng != null ? { lat: d.lat, lng: d.lng } : null);
-      setExtra(d.extra); setDescription(d.description);
-      if (d.descriptionOriginal != null) setWordingApplied(d.descriptionOriginal);
-      if (d.photo && photoBytes) { const f = new File([photoBytes], 'photo.jpg', { type: d.photo.type || 'image/jpeg' }); setPhoto(f); setPhotoUrl(URL.createObjectURL(f)); }
-      geocodedFor.current = d.address;
-      if (resume) setResumeSend(true); // signed in now? the user just taps Send once more (no auto-submit: intent)
-      else setRestored(true); // reload: tell the user we brought their draft back
+      const waiting = d.reason === 'sign_in';
+      if (resume || (composing && (isReload || (waiting && d.category === q.get('c'))))) return restoreDraft(d, resume);
+      if (waiting && !composing) setParked(d);
+      else if (!waiting) void draftStore.clear();
     });
-  }, []);
+  }, [restoreDraft]);
   // Autosave the in-progress report while composing, so an accidental reload doesn't
   // lose it (#11) — photo included (already compressed to ≤300 KB). Stops while gated/queued so it can't clobber the sign-in
   // park (which keeps the photo) or resurrect an already-queued report.
@@ -208,8 +218,10 @@ export default function Report() {
     }, delay);
     return () => window.clearTimeout(id);
   }, [cat, gated, queued, photo, address, loc, extra, description, wordingApplied]);
-  useEffect(() => { if (session && gated) setGated(false); }, [session, gated]);
+  useEffect(() => { if (session && gated) { setGated(false); setResumeSend(true); } }, [session, gated]);
   const closeGate = useCallback(() => { setGated(false); void draftStore.clear(); }, []);
+  // Signed in on this page: the report is still a tap away from being sent, so say so.
+  const signedInHere = useCallback(() => { setResumeSend(true); closeGate(); }, [closeGate]);
 
   // --- online state + offline outbox ---
   const [online, setOnline] = useState(() => navigator.onLine);
@@ -389,7 +401,7 @@ export default function Report() {
   }, []);
   useEffect(() => {
     if (!cat) return;
-    compose.current = { key: cat.key, at: Date.now(), done: false, blocked: '' };
+    compose.current = { key: cat.key, at: Date.now(), done: gated, blocked: '' }; // gated: a restored report that Send was already tapped on
     return () => endCompose('closed'); // back to the grid, another type, or another route
   }, [cat?.key, endCompose]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -511,6 +523,13 @@ export default function Report() {
                 <Link className="btn btn-ghost" to="/account?returnTo=%2F">{t('report.outbox.signIn')}</Link>
               </>
             )}
+          </div>
+        )}
+        {parked && !openGroup && (
+          <div className="card outbox-card" role="status">
+            <p><strong>{t('report.parked.title')}</strong> {shortLabel(byKey(parked.category)?.key ?? parked.category, t)}{parked.address && `, ${parked.address}`}</p>
+            <button type="button" className="btn btn-primary" onClick={() => { const d = parked; setParked(null); void restoreDraft(d, false); }}>{t('report.parked.go')}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => { void draftStore.clear().then(() => setParked(null)); }}>{t('report.parked.drop')}</button>
           </div>
         )}
         {/* The level-1 hero and the search box sit OUTSIDE the branch below so their DOM nodes persist across
@@ -774,7 +793,7 @@ export default function Report() {
         <section className="section gate-slot" aria-live="polite">
           {draftUnsaved && <div className="notice notice-warn" role="alert">{t('report.gate.unsaved')}</div>}
           <Suspense fallback={<p className="hint">{t('report.gate.loading')}</p>}>
-            <SignInGate category={cat.key} returnTo="/?resume=1" onBack={closeGate} onSignedIn={closeGate} />
+            <SignInGate category={cat.key} returnTo="/?resume=1" onBack={closeGate} onSignedIn={signedInHere} />
           </Suspense>
         </section>
       ) : null}

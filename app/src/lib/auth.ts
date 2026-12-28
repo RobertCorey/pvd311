@@ -16,27 +16,44 @@ export interface Session { uid: string; email: string | null; idToken: string; r
 
 export class AuthError extends Error { code: string; constructor(code: string) { super(code); this.code = code; } }
 /** Map an auth failure to the i18n suffix both sign-in surfaces use (`account.error.*` / `gate.error.*`). */
-export function authErrorKey(e: unknown): 'email' | 'link' | 'code' | 'rate' | 'generic' {
+export function authErrorKey(e: unknown): 'email' | 'link' | 'code' | 'rate' | 'limit' | 'useEmail' | 'generic' {
   const code = e instanceof AuthError ? e.code : '';
   if (/INVALID_EMAIL|MISSING_EMAIL/.test(code)) return 'email';
   if (code === 'INVALID_CODE') return 'code';
+  if (code === 'EMAIL_LIMIT') return 'limit'; // the day's emails are used up: trying again won't help
+  if (code === 'NEED_CONFIRMATION') return 'useEmail';
   if (/INVALID_OOB_CODE|EXPIRED_OOB_CODE|INVALID_LOGIN_CREDENTIALS/.test(code)) return 'link';
   if (/TOO_MANY_ATTEMPTS|QUOTA|RATE/.test(code)) return 'rate';
   return 'generic';
 }
 
 let session: Session | null = load();
+let stored = !!session; // the session we hold is the one in localStorage (it can't be in private mode)
 const listeners = new Set<(s: Session | null) => void>();
 function load(): Session | null {
   try { const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null; return s && s.refreshToken ? s : null; } catch { return null; }
 }
 function set(s: Session | null) {
-  session = s;
-  try { if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s)); else localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+  session = s; stored = false;
+  try { if (s) { localStorage.setItem(SESSION_KEY, JSON.stringify(s)); stored = true; } else localStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
   listeners.forEach((fn) => fn(s));
 }
 
+/** The email's link signs in on a tab of its own; the tab with the report or the walk must notice, at once or when it is
+ *  looked at again (a phone freezes the tabs behind). */
+function syncTabs() {
+  const s = load();
+  if (s ? s.refreshToken === session?.refreshToken && s.idToken === session?.idToken : !session || !stored) return;
+  session = s; stored = !!s;
+  listeners.forEach((fn) => fn(s));
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => { if (e.key === SESSION_KEY || e.key === null) syncTabs(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTabs(); });
+}
+
 export function onAuthChange(fn: (s: Session | null) => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
+export const signedIn = (): boolean => !!session;
 export function useSession(): Session | null {
   const [s, setS] = useState(session);
   useEffect(() => onAuthChange(setS), []);
@@ -64,7 +81,7 @@ export async function sendSignInLink(email: string, returnTo = '/'): Promise<voi
   const resp = await apiFetch('/api/auth/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: e, returnTo, lang: document.documentElement.lang || 'en' }) });
   if (!resp.ok) {
     const d = (await resp.json().catch(() => ({}))) as { error?: string };
-    throw new AuthError(resp.status === 429 ? 'TOO_MANY_ATTEMPTS' : d.error === 'invalid_email' ? 'INVALID_EMAIL' : 'SEND_FAILED');
+    throw new AuthError(resp.status === 429 ? 'TOO_MANY_ATTEMPTS' : d.error === 'invalid_email' ? 'INVALID_EMAIL' : d.error === 'email_limit' ? 'EMAIL_LIMIT' : 'SEND_FAILED');
   }
   try { localStorage.setItem(PENDING_EMAIL_KEY, e); localStorage.setItem(CODE_AT_KEY, String(Date.now())); localStorage.setItem(RETURN_TO_KEY, returnTo); } catch { /* ignore */ }
 }
@@ -132,6 +149,9 @@ export async function signInWithGoogleCredential(credential: string): Promise<Se
   const d = await idp<{ localId: string; email: string; idToken: string; refreshToken: string; expiresIn: string }>('signInWithIdp', {
     postBody: `id_token=${encodeURIComponent(credential)}&providerId=google.com`, requestUri: location.origin, returnSecureToken: true, returnIdpCredential: false,
   });
+  // No tokens: the address already belongs to an account that Google alone can't vouch for.
+  if (!d.idToken || !d.refreshToken) throw new AuthError('NEED_CONFIRMATION');
+  forgetCode();
   const s = fromTokens(d, 'google'); set(s); track('login', { method: 'google' }); return s;
 }
 

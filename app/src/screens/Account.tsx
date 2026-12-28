@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useT } from '../i18n';
-import { GOOGLE_CLIENT_ID, authErrorKey, codeSentTo, completeSignInLink, forgetCode, isSignInLink, pendingEmail, sendSignInLink, signOut, takeReturnTo, useSession } from '../lib/auth';
+import { authErrorKey, codeSentTo, completeSignInLink, forgetCode, isSignInLink, pendingEmail, sendSignInLink, signOut, takeReturnTo, useSession } from '../lib/auth';
 import { getMe, updateMe, type Me } from '../api/me';
-import GoogleSignInButton from '../components/GoogleSignInButton';
+import GoogleSignInButton, { googleOffered } from '../components/GoogleSignInButton';
 import SignInCode from '../components/SignInCode';
 import AccountUpdates from './AccountUpdates';
 import './Account.css';
@@ -32,6 +32,7 @@ function SignedOut() {
   const [phase, setPhase] = useState<Phase>(() => (!isSignInLink() && codeSentTo() ? 'sent' : 'idle'));
   const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [google, setGoogle] = useState(googleOffered);
   const finishing = isSignInLink();
   const [needEmail] = useState(() => finishing && !pendingEmail()); // link opened where it wasn't requested
   const completing = useRef(false); // oobCodes are single-use: never call signInWithEmailLink twice (StrictMode/remount)
@@ -65,6 +66,9 @@ function SignedOut() {
     return <p className="muted" aria-live="polite" aria-busy="true">{t('account.finishing')}</p>;
   }
 
+  const errorBox = error && <div className="notice notice-error" role="alert">{t(error === 'limit' && !google ? 'account.error.limitNoGoogle' : `account.error.${error}`)}</div>;
+  const googleButton = (or?: string) => <GoogleSignInButton label={t('account.google')} or={or} onSignedIn={() => { void afterSignIn(); }} onError={(e) => setError(authErrorKey(e))} onUnavailable={() => setGoogle(false)} />;
+
   return (
     <>
       <h1 className="account-h1">{t('account.title')}</h1>
@@ -85,10 +89,13 @@ function SignedOut() {
           <strong role="status">{t('account.sent.title')}</strong>
           <p>{t('account.sent.body', { email })}</p>
           <SignInCode email={email} focus={asked} onSignedIn={() => { void afterSignIn(); }} />
-          <button type="button" className="btn btn-ghost" onClick={() => { forgetCode(); setPhase('idle'); }}>{t('account.sent.again')}</button>
+          <button type="button" className="btn btn-ghost" onClick={() => { forgetCode(); setError(null); setPhase('idle'); }}>{t('account.sent.again')}</button>
+          {google && <><p className="hint">{t('gate.sent.google')}</p>{googleButton()}</>}
+          {errorBox}
         </div>
       ) : (
         <form className="card account-form" onSubmit={onSend} noValidate>
+          {!finishing && googleButton(t('account.or'))}
           <label className="label" htmlFor="account-email">{needEmail ? t('account.confirmEmail.label') : t('account.email.label')}</label>
           {needEmail && <p className="hint">{t('account.confirmEmail.hint')}</p>}
           <input id="account-email" className="input" type="email" inputMode="email" autoComplete="email" placeholder={t('account.email.placeholder')}
@@ -97,16 +104,10 @@ function SignedOut() {
             {phase === 'busy' ? t('account.email.sending') : needEmail ? t('account.confirmEmail.submit') : t('account.email.submit')}
           </button>
           {!needEmail && <p className="hint">{t('account.email.hint')}</p>}
-          {error && <div className="notice notice-error" role="alert">{t(`account.error.${error}`)}</div>}
+          {errorBox}
         </form>
       )}
 
-      {GOOGLE_CLIENT_ID && !finishing && (
-        <div className="account-or">
-          <span className="muted">{t('account.or')}</span>
-          <GoogleSignInButton className="account-google" label={t('account.google')} width={280} onBusy={() => setPhase('busy')} onSignedIn={() => { void afterSignIn(); }} onError={fail} />
-        </div>
-      )}
     </>
   );
 }

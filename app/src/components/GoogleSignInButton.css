@@ -1,0 +1,6 @@
+/* Google's own button (an iframe we can't style), first wherever people sign in, with the "or" line under it. */
+.gsi { display: grid; gap: 14px; margin: 0 0 12px; min-width: 0; }
+.gsi-btn { min-height: 44px; min-width: 0; display: flex; justify-content: center; }
+.gsi-btn[aria-busy="true"] { opacity: 0.5; pointer-events: none; }
+.gsi-or { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; color: var(--muted); font-family: var(--font-display); font-weight: 800; font-size: 0.75rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.gsi-or::before, .gsi-or::after { content: ''; height: 2px; background: var(--line); }
