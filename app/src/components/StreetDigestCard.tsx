@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n';
 import { saveAddress, setAddressDigest, type Me } from '../api/me';
-import { useSession } from '../lib/auth';
+import { useAccount } from '../lib/auth';
 import { track } from '../lib/analytics';
 import { metersBetween } from '../lib/streetMap';
 import './StreetParts.css';
@@ -35,7 +35,7 @@ export interface StreetDigestCardProps {
 
 export default function StreetDigestCard({ lat, lng, address, returnTo, me, onMe }: StreetDigestCardProps) {
   const t = useT();
-  const session = useSession();
+  const session = useAccount();
   const [pending, setPending] = useState<boolean | null>(null); // the optimistic value while the PUT is in flight
   const [error, setError] = useState(false);
 

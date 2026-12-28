@@ -26,20 +26,23 @@ export interface SignInGateProps {
   onBack?: () => void;
   /** Called once a sign-in completes in place, by code or Google (email links complete on /account and navigate to returnTo). */
   onSignedIn?: () => void;
-  /** On /storm the gate keeps a walk's points ('send': the report they just sent): other
+  /** On /storm the gate keeps a walk's points ('send': the report they just sent; 'claim': what a guest did, here or on a report's page): other
    *  words, and it doesn't pull the page to itself. */
-  storm?: boolean | 'send';
+  storm?: boolean | 'send' | 'claim';
+  /** "Send as a guest": resolves once it is on its way, rejects when this phone can't be a guest. Omitted → not offered. */
+  onGuest?: () => Promise<unknown>;
 }
 
 type Phase = 'idle' | 'busy' | 'sent' | 'error';
 
-export default function SignInGate({ category, returnTo, onBack, onSignedIn, storm }: SignInGateProps) {
+export default function SignInGate({ category, returnTo, onBack, onSignedIn, storm, onGuest }: SignInGateProps) {
   const t = useT();
   const [email, setEmail] = useState(pendingEmail() ?? '');
   const [phase, setPhase] = useState<Phase>(() => (codeSentTo() ? 'sent' : 'idle'));
   const [asked, setAsked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [google, setGoogle] = useState(googleOffered);
+  const [guestBusy, setGuestBusy] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -58,11 +61,11 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn, sto
     try { await sendSignInLink(email, returnTo); setAsked(true); setPhase('sent'); track('sign_in_link_sent'); } catch (err) { fail(err); }
   }
 
-  const errorBox = error && <div className="notice notice-error" role="alert">{t(error === 'limit' && !google ? 'gate.error.limitNoGoogle' : `gate.error.${error}`)}</div>;
+  const errorBox = error && <div className="notice notice-error" role="alert">{t(error === 'limit' && onGuest ? 'gate.error.limitGuest' : error === 'limit' && !google ? 'gate.error.limitNoGoogle' : `gate.error.${error}`)}</div>;
   const googleButton = (or?: string) => <GoogleSignInButton label={t('gate.google')} or={or} onSignedIn={() => onSignedIn?.()} onError={(e) => setError(authErrorKey(e))} onUnavailable={() => setGoogle(false)} />;
 
   return (
-    <section className="gate rise" aria-labelledby="gate-title">
+    <section className={`gate rise${storm === 'claim' ? ' gate-claim' : ''}`} aria-labelledby="gate-title">
       <div className="gate-card" ref={cardRef}>
         {category && (
           <div className="gate-step">
@@ -86,8 +89,8 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn, sto
           </div>
         ) : (
           <>
-            <h2 id="gate-title" ref={titleRef} tabIndex={-1}>{t(storm === 'send' ? 'storm.gate.send.title' : storm ? 'storm.gate.title' : 'gate.title')}</h2>
-            <p className="gate-sub">{t(storm === 'send' ? 'storm.gate.send.why' : storm ? 'storm.gate.why' : 'gate.why')}</p>
+            <h2 id="gate-title" ref={titleRef} tabIndex={-1}>{t(typeof storm === 'string' ? `storm.gate.${storm}.title` : storm ? 'storm.gate.title' : 'gate.title')}</h2>
+            <p className="gate-sub">{t(typeof storm === 'string' ? `storm.gate.${storm}.why` : storm ? 'storm.gate.why' : 'gate.why')}</p>
 
             {googleButton(t('gate.or'))}
             <div className="gate-form" role="group" aria-labelledby="gate-title">
@@ -103,6 +106,13 @@ export default function SignInGate({ category, returnTo, onBack, onSignedIn, sto
             </div>
 
           </>
+        )}
+
+        {onGuest && (
+          <div className="gate-guest">
+            <button type="button" className="btn btn-secondary" disabled={guestBusy} onClick={() => { setGuestBusy(true); setError(null); onGuest().catch((e: unknown) => setError(authErrorKey(e))).finally(() => setGuestBusy(false)); }}>{t(guestBusy ? 'gate.guest.busy' : 'gate.guest')}</button>
+            <p className="hint">{t('gate.guest.hint')}</p>
+          </div>
         )}
 
         <p className="gate-fine">{t('gate.fine')} <Link to="/privacy">{t('nav.privacy')}</Link></p>

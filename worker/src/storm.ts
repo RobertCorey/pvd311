@@ -69,6 +69,27 @@ export async function checkIn(request: Request, store: Store, auth: AuthUser): P
   return r;
 }
 
+/** A guest signed in (guest.ts): their corners join the account's, each once a day. The crew's count keeps knowing them
+ *  as the guest for the days before, so someone out again after claiming can count as two people. */
+export async function mergeStormWalk(store: Store, from: string, to: string): Promise<void> {
+  const theirs = (await store.getStormWalk(from)).checks;
+  if (!theirs.length) return;
+  for (let i = 0; i < 6; i++) {
+    const walk = await store.getStormWalk(to), mine = new Set(walk.checks.map((c) => `${c.day} ${c.corner}`));
+    const news = theirs.filter((c) => !mine.has(`${c.day} ${c.corner}`));
+    if (!news.length) return;
+    const ats = new Set<string>();
+    const checks = [...walk.checks, ...news].sort((a, b) => a.at.localeCompare(b.at)).map((c) => {
+      let at = c.at;
+      while (ats.has(at)) at = new Date(Date.parse(at) + 1).toISOString(); // `at` stays unique
+      ats.add(at);
+      return { ...c, at };
+    });
+    if (await store.saveStormWalk(to, checks, walk.rev)) return;
+  }
+  throw new Error('storm walk busy');
+}
+
 // ── GET /api/storm/me ───────────────────────────────────────
 
 /** Open after the event too, for the postcard. */

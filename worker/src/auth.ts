@@ -3,8 +3,8 @@
  * Worker is the only thing that trusts the result). RS256 against Google's securetoken JWKS, cached in
  * module scope per the response's max-age. No Firebase SDK anywhere.
  *
- * Accounts are mandatory to report; tracking reads stay public. Anonymous-provider tokens
- * are rejected — an "account" means a verified email (email link) or a Google identity.
+ * An account is a verified email (email link) or a Google identity. An anonymous login is a guest: it comes back with
+ * provider 'anonymous', and every route has to ask guest.ts before treating it as anyone.
  */
 import type { Env } from './contracts.js';
 
@@ -13,7 +13,7 @@ export interface AuthUser {
   email: string | null;
   emailVerified: boolean;
   name: string | null;
-  provider: string;      // 'password' (email link) | 'google.com' | …
+  provider: string;      // 'password' (email link) | 'google.com' | 'anonymous' (a guest, guest.ts) | …
 }
 
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -52,7 +52,7 @@ interface Claims {
   firebase?: { sign_in_provider?: string };
 }
 
-/** Verify a Firebase ID token. Returns null for any invalid/expired/anonymous token (never throws). */
+/** Verify a Firebase ID token. Returns null for any invalid or expired token (never throws). */
 export async function verifyIdToken(env: Env, token: string | null | undefined): Promise<AuthUser | null> {
   if (!token) return null;
   const parts = token.split('.');
@@ -74,7 +74,8 @@ export async function verifyIdToken(env: Env, token: string | null | undefined):
     if (typeof c.iat !== 'number' || c.iat - CLOCK_SKEW_SEC > now) return null;
     if (!c.sub || c.sub.length > 128) return null;
     const provider = c.firebase?.sign_in_provider ?? 'unknown';
-    if (provider === 'anonymous') return null;
+    // An address nobody proved is theirs is not an account.
+    if (provider !== 'anonymous' && c.email_verified !== true) return null;
     return {
       uid: c.sub,
       email: typeof c.email === 'string' ? c.email.toLowerCase() : null,

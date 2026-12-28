@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { getWeek, resetWeekCache, WEEK_OUTCOMES, type WeekHood, type WeekSummary } from '../api/week';
 import { getMe, placedAddresses, updateMe, type Me } from '../api/me';
 import { ApiError } from '../api/types';
-import { useSession } from '../lib/auth';
+import { useAccount } from '../lib/auth';
 import { track } from '../lib/analytics';
 import { useI18n } from '../i18n';
 import { GROUP_ICON, groupOf } from '../lib/categories';
@@ -66,7 +66,7 @@ async function copyText(text: string): Promise<boolean> {
 
 export default function Week() {
   const { t, lang } = useI18n();
-  const session = useSession();
+  const session = useAccount();
   const locale = lang === 'es' ? 'es' : 'en-US';
   const num = (n: number) => n.toLocaleString(locale);
   const [params] = useSearchParams();

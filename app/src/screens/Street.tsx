@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import type L from 'leaflet';
 import { getStreetCase, getStreetCaseFull, getStreetMap, peekStreetCase, peekStreetMap, type CaseDetail, type MapCase, type MapDays, type StreetMap } from '../api/street';
 import { followCity, getMe, placedAddresses, unfollowCity, type Me } from '../api/me';
-import { isSafeReturnTo, useSession } from '../lib/auth';
+import { isSafeReturnTo, useAccount } from '../lib/auth';
 import { forwardGeocode, inProvidence, reverseGeocode } from '../lib/geo';
 import { track } from '../lib/analytics';
 import { useI18n } from '../i18n';
@@ -93,7 +93,7 @@ const ShareIcon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 
 export default function Street() {
   const { t, lang, setLang } = useI18n();
-  const session = useSession();
+  const session = useAccount();
   const location = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();

@@ -260,5 +260,5 @@ export async function accountStanding(store: Store, uid: string, n: number): Pro
   const sent = mine.filter((r) => r.status === 'submitted').length;
   const rejected = mine.filter((r) => r.status === 'rejected' && !r.cancelledByReporter).length;
   if (rejected > 0) return 'rejected';
-  return sent >= n ? 'trusted' : 'new';
+  return sent >= n && u?.provider !== 'anonymous' ? 'trusted' : 'new'; // a guest never outgrows the check for reports that look off
 }
