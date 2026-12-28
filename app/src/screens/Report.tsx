@@ -518,7 +518,7 @@ export default function Report() {
         {!openGroup && <StormBanner />}
         {!openGroup && (
           <div className="home-hero home-hero--front">
-            <img className="home-gull" src="/art/gull.svg" alt="" width={66} height={44} />
+            <img className="home-bird" src="/art/turkey.svg" alt="" width={72} height={54} />
             <h1>{t('report.whatsWrong')}</h1>
           </div>
         )}

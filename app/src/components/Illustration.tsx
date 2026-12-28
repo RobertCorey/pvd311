@@ -188,7 +188,7 @@ export default function Illustration({
   kind: 'street' | 'empty' | 'lost' | 'resolved';
   className?: string;
 }) {
-  if (kind === 'empty') return <img src="/art/gull-wire.webp" className={className} alt="" width={640} height={405} loading="lazy" />;
+  if (kind === 'empty') return <img src="/art/empty.svg" className={className} alt="" width={640} height={400} loading="lazy" />;
   return (
     <svg viewBox="0 0 260 160" className={className} aria-hidden="true" fill="none">
       {scene(kind)}

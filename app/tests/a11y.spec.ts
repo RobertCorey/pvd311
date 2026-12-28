@@ -46,6 +46,8 @@ async function signedIn(page: Page, over: Record<string, unknown> = {}) {
 }
 
 async function violations(page: Page): Promise<string[]> {
+  // Measure the settled page: a step still fading in reads as low contrast.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
   await page.addScriptTag({ content: axeSource });
   return page.evaluate(async () => {
     const r = await (window as unknown as { axe: { run: (c: Document, o: object) => Promise<{ violations: Array<{ id: string; impact: string; nodes: Array<{ target: string[] }> }> }> } }).axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'] });

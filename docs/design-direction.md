@@ -3,6 +3,17 @@
 > Owner: design lead (2026-08-22). Supersedes `product-spec.md` §2 (brand) wherever they differ. Decided, not optioned. Product name: **FixMyPVD** (spec §1).
 > Constraint set (unchanged): AA / Lighthouse 100 a11y, perf ≥ 90 (target 99), ≤ 2 font families, en/es strings in `src/i18n`, category-first flow, < 45 s happy path, no AI category guessing.
 
+## Screenprint pass (2026-12-28, live look; wins over everything below where they differ)
+
+Rob liked the storm event's art and asked for it across the app. All public screens now look cut and printed by hand: uneven ink outlines, flat color slightly off its outline, speckled paper. Reporting stays as quick as before: same layout, same words, and labels, buttons and body text keep the plain faces.
+
+- **Where it lives:** `app/src/print.css` (the skin, loaded after `index.css`, every rule under `:root`), `app/src/print-frames.css` (generated 9-slice SVG frames `--f-*`, discs `--d-*`, `--rule`, `--speck`), pictures in `app/public/art/`. Screens' own CSS still sets layout.
+- **Palette:** ink `#1C1838`, paper `#F4EAD3`, surface `#FFFAEE`, orange `#FF5B1F` (still the only action color, always with ink text), plus picture and tile colors teal `#25B3A0`, mustard `#F3B61F`, pink `#FF7F9C`, hot pink `#E8336D`, sky `#A9DDD6`, lilac `#8C7BD0`. Those six are never used for text or status.
+- **Frames:** a component takes its frame from `--frame`; the fill is painted by `border-image`, so `background-color` is transparent. A selected or disabled state must set `--frame`, not `background`, or its text can vanish.
+- **Headings** use "PVD Cut" (`app/public/fonts/pvd-cut-800-latin.woff2`), Bricolage Grotesque 800 with roughened outlines, under the same OFL license and renamed as that license asks.
+- **/admin** keeps plain boxes. It takes the colors only.
+- **The bird is a male turkey, never a seagull** (Rob, 2026-12-28: a gull is more coastal Rhode Island).
+
 ## The idea in one line
 
 **A two-ink Providence screen print.** Harbor navy + WaterFire ember on cream paper (dark mode: the same two inks on harbor night). Providence is an art-school town with a poster-board culture — AS220, RISD, WaterFire braziers on black water, Benefit Street clapboard. That's the feel: *community-printed*, warm, a little hand-set. Not a SaaS dashboard, not a city seal.

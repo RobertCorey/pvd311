@@ -2166,10 +2166,10 @@ test('follow, account not loaded: the toggle reads off (aria-disabled) with "Loa
   await expect(card.locator('.street-follow-hint')).toHaveText('Loading your account…');
   await expect(toggle).toHaveAttribute('aria-disabled', 'true');
   expect(await toggle.evaluate((el) => (el as HTMLButtonElement).disabled)).toBe(false); // aria-disabled, never disabled: focusable, tappable
-  const off = await toggle.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const off = await toggle.evaluate((el) => getComputedStyle(el).borderImageSource);
   await expect(toggle).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 });
   await expect(card.locator('.street-follow-hint')).toHaveCount(0);
-  expect(await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(off); // the off state looked different
+  expect(await toggle.evaluate((el) => getComputedStyle(el).borderImageSource)).not.toBe(off); // the off state looked different
 
   const calls = await point(page, { signedIn: true, meStatus: (n) => (n === 1 ? 500 : 200) });
   const meGets = () => calls.filter((c) => c.method === 'GET' && c.url.endsWith('/api/me')).length;
@@ -2488,8 +2488,8 @@ test.describe('desktop', () => {
     expect(wide[1].control.y + wide[1].control.h).toBeLessThanOrEqual(wide[2].control.y);
     // Selected = filled ink with paper text; the others outlined surface.
     const faceBg = (k: string) => page.locator(`.street-panel .street-seg-opt[data-show="${k}"] .street-seg-face`).evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(await faceBg('all')).toBe('rgb(22, 33, 58)');
-    expect(await faceBg('open')).not.toBe('rgb(22, 33, 58)');
+    expect(await faceBg('all')).toBe('rgb(28, 24, 56)');
+    expect(await faceBg('open')).not.toBe('rgb(28, 24, 56)');
     // Clear: only off the defaults, a small text button under the rows at the right.
     await expect(clearBtn(page)).toHaveCount(0);
     await radio(page, /^Open, 2$/).click();
@@ -2497,7 +2497,7 @@ test.describe('desktop', () => {
     const c = (await clearBtn(page).boundingBox())!, typeRow = wide[2].control;
     expect(c.y).toBeGreaterThanOrEqual(typeRow.y + typeRow.h);
     expect(Math.abs(c.x + c.width - (typeRow.x + typeRow.w))).toBeLessThanOrEqual(2);
-    await expect.poll(() => faceBg('open')).toBe('rgb(22, 33, 58)'); // after the .15 s fill transition
+    await expect.poll(() => faceBg('open')).toBe('rgb(28, 24, 56)'); // after the .15 s fill transition
     await clearBtn(page).click();
     await expect(clearBtn(page)).toHaveCount(0);
     await expect(radio(page, /^All, 3$/)).toBeChecked();

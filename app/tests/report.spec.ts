@@ -28,16 +28,17 @@ async function pickType(page: import('@playwright/test').Page, group: string, ke
 async function expectSendLooksDisabled(page: Page, disabled: boolean) {
   const send = page.locator('.submit-bar button[type="submit"]');
   await expect(send).toHaveAttribute('aria-disabled', String(disabled));
-  await expect(async () => { // the colours transition (0.15 s): poll until settled
+  await expect(async () => { // the colours transition (0.15 s): poll until settled. The fill is the first path of the printed frame (print-frames.css), not background-color.
     const st = await send.evaluate((el) => {
       const cs = getComputedStyle(el);
       const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
       const lum = ([r, g, b]: number[]) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-      const [a, b] = [lum(rgb(cs.backgroundColor)), lum(rgb(cs.color))];
-      return { bg: cs.backgroundColor, shadow: cs.boxShadow, cursor: cs.cursor, opacity: cs.opacity, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
+      const fill = cs.borderImageSource.match(/fill='(?:%23|#)([0-9A-F]{6})'/i)?.[1] ?? '';
+      const [a, b] = [lum([0, 2, 4].map((i) => parseInt(fill.slice(i, i + 2), 16))), lum(rgb(cs.color))];
+      return { fill, cursor: cs.cursor, opacity: cs.opacity, ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
     });
-    if (disabled) expect(st).toMatchObject({ bg: 'rgb(227, 218, 203)', shadow: 'none', cursor: 'not-allowed', opacity: '1' });
-    else { expect(st.bg).toBe('rgb(244, 101, 42)'); expect(st.cursor).toBe('pointer'); expect(st.shadow).not.toBe('none'); }
+    if (disabled) expect(st).toMatchObject({ fill: 'DDD0B4', cursor: 'not-allowed', opacity: '1' });
+    else { expect(st.fill).toBe('FF5B1F'); expect(st.cursor).toBe('pointer'); }
     expect(st.ratio).toBeGreaterThanOrEqual(4.5); // WCAG AA, normal-size text
   }).toPass({ timeout: 3000 });
 }
@@ -48,7 +49,7 @@ test('picker: title + search + groups first (no chips on a fresh visit); a group
   await expect(page.locator('.quick-chip')).toHaveCount(0); // nothing above the grid until there is a last-used type
   await expect(page.locator('.hero-sub, .trust-line')).toHaveCount(0); // entry point = title, search, tiles
   await expect(page.locator('.cat-tile[data-group]')).toHaveCount(10); // 9 groups + the wide Not-sure tile (snow types fold into Streets in season)
-  await expect(page.locator('.cat-tile .cat-icon svg')).toHaveCount(10); // icons live on the tiles only
+  await expect(page.locator('.cat-tile .cat-pic')).toHaveCount(10); // pictures live on the tiles only
   await page.click('.cat-tile[data-group="trash"]');
   await expect(page.locator('.type-row[data-category="missed_trash"]')).toBeVisible();
   await expect(page.locator('.type-row[data-object="trash_ground"]')).toBeVisible(); // private/public collapse into one row
@@ -131,12 +132,12 @@ test('home strip: the week\'s counts and both links under the grid; one fetch; g
   const look = await strip.evaluate((el) => {
     const cs = getComputedStyle(el);
     const links = [...el.querySelectorAll('a')].map((a) => ({ h: a.getBoundingClientRect().height, color: getComputedStyle(a).color }));
-    return { bg: cs.backgroundColor, shadow: cs.boxShadow, line: getComputedStyle(el.querySelector('.home-week-line')!).color, links };
+    return { frame: cs.borderImageSource, shadow: cs.boxShadow, line: getComputedStyle(el.querySelector('.home-week-line')!).color, links };
   });
-  expect(look.bg).toBe('rgb(255, 252, 247)'); // --surface
+  expect(look.frame).toMatch(/fill='(%23|#)FFFAEE'/); // the plain paper frame (--surface)
   expect(look.shadow).toBe('none');
-  expect(look.line).toBe('rgb(90, 98, 117)'); // --muted
-  for (const l of look.links) { expect(l.h).toBeGreaterThanOrEqual(44); expect(l.color).toBe('rgb(22, 33, 58)'); } // --ink, not ember
+  expect(look.line).toBe('rgb(90, 83, 114)'); // --muted
+  for (const l of look.links) { expect(l.h).toBeGreaterThanOrEqual(44); expect(l.color).toBe('rgb(28, 24, 56)'); } // --ink, not ember
   // Not in a group, not over search results.
   await page.click('.cat-tile[data-group="trash"]');
   await expect(page.locator('.type-row[data-category="missed_trash"]')).toBeVisible();
