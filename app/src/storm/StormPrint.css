@@ -44,9 +44,6 @@ body:has(.storm-game) { background: var(--bg) var(--specks-ink); background-blen
 .storm-game .storm-news h2, .storm-cheer b { text-shadow: 2px 2px 0 #FFF9EA; }
 .storm-poster h1 { text-shadow: 3px 3px 0 var(--hot), 0 0 14px var(--ink); }
 .storm-game.is-fresh .storm-poster h1 { text-shadow: 3px 3px 0 #FFF9EA; }
-.storm-steps li::before { border-radius: 46% 54% 50% 50% / 54% 48% 52% 46%; box-shadow: 3px 3px 0 var(--pink); }
-.storm-steps li:nth-child(2)::before { box-shadow: 3px 3px 0 var(--teal); }
-.storm-steps li:nth-child(3)::before { box-shadow: 3px 3px 0 var(--mustard); }
 
 /* Over the map: thick ink, and the specks. */
 .storm-stage { border-block-width: 3px; background-color: var(--ink); }

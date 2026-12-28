@@ -65,7 +65,6 @@ export default function Patches({ tally, over }: { tally: Tally; over: boolean }
   return (
     <section className="storm-patches" aria-labelledby="storm-patches-h">
       <h2 id="storm-patches-h" className="storm-h">{t('storm.patch.title')}<span>{t('storm.patch.count', { n: have.length, of: PATCHES.length })}</span></h2>
-      {!over && <p className="storm-how">{t('storm.patch.body')}</p>}
       <ul>{have.map((p) => card(p, true))}{rest.map((p) => card(p, false))}</ul>
     </section>
   );
