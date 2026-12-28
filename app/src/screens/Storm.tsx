@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { STORM_KINDS, stormPhase } from '@shared/storm';
 import CategoryIcon from '../components/CategoryIcon';
@@ -24,6 +24,13 @@ const Part = ({ plain, title, children }: { plain: boolean; title: string; child
 export default function Storm() {
   const t = useT();
   const phase = stormPhase(env.now());
+  // Someone waiting on the page at 7 AM sees it open by itself.
+  const [, setTurn] = useState(0);
+  useEffect(() => {
+    if (phase !== 'before') return;
+    const id = setInterval(() => { if (stormPhase(env.now()) !== 'before') setTurn((n) => n + 1); }, 2000);
+    return () => clearInterval(id);
+  }, [phase]);
   const [plain, setPlain] = useState(false);
 
   const wires = (

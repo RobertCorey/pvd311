@@ -67,6 +67,8 @@ export interface UserDoc {
   trusted?: boolean;                       // admin override for the per-account trust ramp
 }
 /** One check in stormWalks/{uid}.checks (storm.ts): never the photo, only its fingerprints. */
+export interface StormNotify { email: string; lang: 'en' | 'es'; at: string }
+
 export interface StoredCheck extends StormCheck { sha: string; dhash: string | null }
 export type PortalDraft = NonNullable<Report['portalDraft']>;
 
@@ -88,6 +90,10 @@ export interface Store {
   findByPortalCaseIdCandidate(caseId: string): Promise<ReportDoc | null>; // relay: a report still mid-submit (portalCaseIdCandidate / portalDraft.caseId), before portalCaseId is written
   getMeta<T>(docId: string): Promise<T | null>;                  // collection 'meta'
   setMeta(docId: string, data: Record<string, unknown>): Promise<void>; // merge
+  /** Addresses waiting for the storm event's one opening email (stormopen.ts). collection 'stormNotify' */
+  putStormNotify(id: string, who: StormNotify): Promise<void>;
+  listStormNotify(limit: number): Promise<(StormNotify & { id: string })[]>;
+  dropStormNotify(id: string): Promise<void>;
   findReportsSince(hoursAgo: number, limit: number): Promise<ReportDoc[]>;      // public feed: any status except rejected
   /** Photos live in Firestore (photos/{id}) while the project is on Spark — no server-side bucket writes without billing. */
   putPhoto(id: string, bytes: Uint8Array, contentType: string): Promise<void>;

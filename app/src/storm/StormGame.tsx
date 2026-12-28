@@ -16,6 +16,7 @@ import { homeOf } from './home';
 import { hoodOfSync, loadNeighborhoods, type NeighborhoodTable } from '../lib/neighborhoods';
 import { env, type Before, type CrewCount, type Fix, type StormReportItem } from './env';
 import Film, { filmDue } from './Film';
+import Notify from './Notify';
 import type { CityJson, Corner, Find } from './map';
 import Patches, { PatchArt, usePatchText } from './Patches';
 import { PATCHES, earned, nextCrew, nextPatch, soFar, type Patch, type Tally } from './patches';
@@ -599,21 +600,21 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
         {view === 'home' && (
           <>
             {newsBox ?? ((todays > 0 && phase === 'on') || fresh ? null : <p className="storm-lede">{phase === 'on' && finds.length ? t(today === DAYS[5] ? 'storm.day.last' : 'storm.day.open', { day: dayName, n: num(DAYS.length - DAYS.indexOf(today)) }) : phase === 'after' && places > 0 ? thanks : t(phase === 'after' ? 'storm.after' : 'storm.game.soon')}</p>)}
-            {phase === 'before' && <p className="storm-note">{t('storm.before')}</p>}
+            {phase === 'before' && <Notify />}
             {msg && <p className="storm-msg" role="status">{msg}</p>}
             {undo}{todoList}{savedLine}
             {board}
             {phase === 'on' && !board && <p className="storm-mission">{upNext && <PatchArt id={upNext.id} size={56} />}<b>{t(places ? 'storm.goal.again' : 'storm.goal.today')}</b></p>}
-            {phase !== 'after' && <button type="button" className={`btn ${todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setView('walk')}>{t(phase === 'before' ? 'storm.game.look' : todays ? 'storm.walk.again' : 'storm.game.roam')}</button>}
-            {phase !== 'after' && !finds.length && <p className="storm-small storm-free">{t('storm.game.free')}</p>}
-            <button type="button" className="storm-x" onClick={() => setFilm(true)}>{t('storm.film.again')}</button>
+            {phase === 'on' && <button type="button" className={`btn ${todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={() => setView('walk')}>{t(todays ? 'storm.walk.again' : 'storm.game.roam')}</button>}
+            {phase === 'on' && !finds.length && <p className="storm-small storm-free">{t('storm.game.free')}</p>}
+            <button type="button" className={phase === 'before' ? 'btn btn-secondary' : 'storm-x'} onClick={() => setFilm(true)}>{t('storm.film.again')}</button>
             {fresh && <p className="storm-lede">{t(phase === 'before' ? 'storm.game.soon' : 'storm.game.lede')}</p>}
             {crewCard}
-            {fresh && <p className="storm-note">{t('storm.hands')}</p>}
+            {fresh && phase === 'on' && <p className="storm-note">{t('storm.hands')}</p>}
             {home && from !== null && home.n > from && <Quiet><Suspense fallback={null}><NewStamps home={home} from={from} /></Suspense></Quiet>}
             {gate}
             {phase !== 'after' && !finds.length && (
-              <section aria-labelledby="storm-howto-h"><h2 id="storm-howto-h" className="storm-h">{t('storm.howto')}</h2>
+              <section aria-labelledby="storm-howto-h"><h2 id="storm-howto-h" className="storm-h">{t(phase === 'before' ? 'storm.howto.soon' : 'storm.howto')}</h2>
               <video className="storm-howto" src={env.base + HOW_TO.src} poster={env.base + HOW_TO.poster} width="720" height="900" controls muted loop playsInline autoPlay={!calm()} preload={calm() ? 'none' : 'metadata'} />
               <ol className="storm-steps">
                 {[1, 2, 3].map((i) => <li key={i}><b>{t(`storm.step.${i}`)}</b><span>{t(`storm.step.${i}.body`)}</span></li>)}

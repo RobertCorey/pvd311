@@ -18,7 +18,7 @@ const TEXT_CAP = 20_000;
 
 export type EmailKind =
   // to reporters / followers
-  | 'signin_link' | 'filed' | 'status' | 'city_copy' | 'ask' | 'ask_reminder' | 'answer_receipt' | 'not_sent' | 'street_digest' | 'week_digest' | 'city_follow' | 'reporter_other'
+  | 'signin_link' | 'filed' | 'status' | 'city_copy' | 'ask' | 'ask_reminder' | 'answer_receipt' | 'not_sent' | 'street_digest' | 'week_digest' | 'city_follow' | 'storm_open' | 'reporter_other'
   // to the city
   | 'to_city'
   // to you
@@ -87,6 +87,7 @@ export function inferKind(subject: string, to: string[], env: Pick<Env, 'NOTIFY_
   const city = (env.CITY_SENDER_DOMAINS ?? 'providenceri.gov').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
   if (to.some((a) => city.some((d) => a.endsWith(`@${d}`) || a.endsWith(`.${d}`)))) return 'to_city';
   if (/sign-in link|enlace para entrar/.test(s)) return 'signin_link';
+  if (/^it's open: the providence storm|^ya abrió: la cuadrilla/.test(s)) return 'storm_open';
   if (s.startsWith('[fixmypvd] review:')) return 'admin_review';
   if (s.startsWith('[fixmypvd] daily digest')) return 'admin_digest';
   if (s.startsWith('[fixmypvd] your r/providence post')) return 'admin_digest'; // Monday: the week as a post (week.ts)
@@ -127,8 +128,9 @@ export function record(r: Omit<EmailRecord, 'addrs'> & { addrs?: string[] }): Em
   return { ...r, from, to, addrs: [...new Set([from, ...to].filter(Boolean))], text: r.text == null ? null : redact(r.text) };
 }
 
-/** Kinds the log leaves out entirely: sign-in link emails (Rob, 2026-10-17: "we don't need sign in link messages"). */
-export const UNLOGGED_KINDS: ReadonlySet<EmailKind> = new Set<EmailKind>(['signin_link']);
+/** Kinds the log leaves out entirely: sign-in link emails (Rob, 2026-10-17: "we don't need sign in link messages"), and the
+ *  storm event's opening email, whose addresses we promise to delete (stormopen.ts). */
+export const UNLOGGED_KINDS: ReadonlySet<EmailKind> = new Set<EmailKind>(['signin_link', 'storm_open']);
 
 /** Write one record (false: a kind the log leaves out). Never throws — a log write must never break a send. */
 export async function logEmail(store: Pick<Store, 'putEmail'> | null | undefined, r: EmailRecord): Promise<boolean> {
