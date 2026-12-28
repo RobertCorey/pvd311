@@ -1,7 +1,7 @@
-// Offline outbox: reports composed while offline are stored in IndexedDB (photo
-// Blob included) and sent from the Report screen when the app is next open
-// online and signed in.
-import type { ReportSubmission } from '../api/types';
+// Offline outbox: reports that can't go out yet (no signal, a send that timed out,
+// or too soon after the last one) are stored in IndexedDB (photo Blob included)
+// and sent from the Report screen while the app is open, online and signed in.
+import { ApiError, type ReportSubmission } from '../api/types';
 
 import { idbTx, type StoreSpec } from './idb';
 
@@ -20,7 +20,7 @@ export const MAX_ATTEMPTS = 3;
 const tx = <T,>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => idbTx<T>(SPEC, mode, fn);
 
 export const outbox = {
-  add: (report: OutboxItem['report']) => tx<IDBValidKey>('readwrite', (s) => s.add({ queuedAt: Date.now(), clientId: crypto.randomUUID(), attempts: 0, report } satisfies OutboxItem)),
+  add: (report: OutboxItem['report'], clientId: string = crypto.randomUUID()) => tx<IDBValidKey>('readwrite', (s) => s.add({ queuedAt: Date.now(), clientId, attempts: 0, report } satisfies OutboxItem)),
   put: (item: OutboxItem) => tx<IDBValidKey>('readwrite', (s) => s.put(item)),
   /** Items still eligible for sending. */
   pending: () => tx<OutboxItem[]>('readonly', (s) => s.getAll()).then((all) => all.filter((i) => (i.attempts ?? 0) < MAX_ATTEMPTS)),
@@ -28,6 +28,15 @@ export const outbox = {
   remove: (id: number) => tx<undefined>('readwrite', (s) => s.delete(id)),
   count: () => tx<number>('readonly', (s) => s.count()),
 };
+
+/** How long to wait before trying the same report again, or null when waiting won't fix it. A weak signal and the
+ *  60-second gap between reports are not the report's fault: they must never use up its attempts, or a walk with 20
+ *  saved reports would lose most of them. */
+export function retryIn(e: unknown): number | null {
+  if (e instanceof ApiError) return e.code === 'rate_limited' && e.reason === 'gap' ? ((e.retryAfterSec ?? 60) + 1) * 1000 : null;
+  const name = (e as Error | null)?.name;
+  return name === 'AbortError' || name === 'TypeError' ? 30_000 : null; // fetch(): timed out, or no connection
+}
 
 let flushing = false;
 // After a failed send we pause until the app explicitly resumes (next 'online'
@@ -38,9 +47,9 @@ export const isOutboxPaused = () => paused;
 /**
  * Send eligible items oldest-first (at most `max`); stops at the first failure and
  * records the attempt so a permanently-rejected item is retried at most MAX_ATTEMPTS
- * times (then it stays in the store, flagged, instead of looping).
+ * times (then it stays in the store, flagged, instead of looping). `waitMs` is set when the stop was only a wait.
  */
-export async function flushOutbox(send: (r: OutboxItem['report'], clientId: string) => Promise<unknown>, max = Infinity): Promise<{ sent: number; failed: number; remaining: number }> {
+export async function flushOutbox(send: (r: OutboxItem['report'], clientId: string) => Promise<unknown>, max = Infinity): Promise<{ sent: number; failed: number; remaining: number; waitMs?: number }> {
   if (flushing || paused) return { sent: 0, failed: 0, remaining: (await outbox.pending().catch(() => [])).length };
   flushing = true;
   let sent = 0, failed = 0;
@@ -53,6 +62,8 @@ export async function flushOutbox(send: (r: OutboxItem['report'], clientId: stri
         await outbox.remove(it.id!);
         sent++;
       } catch (e) {
+        const waitMs = retryIn(e);
+        if (waitMs !== null) return { sent, failed, remaining: (await outbox.pending()).length, waitMs };
         failed++;
         paused = true;
         await outbox.put({ ...it, attempts: (it.attempts ?? 0) + 1, lastError: (e as Error)?.message?.slice(0, 120) }).catch(() => {});

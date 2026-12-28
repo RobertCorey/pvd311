@@ -1,5 +1,5 @@
 /* A slim harbor-ink strip above the home title: reads as an event, and leaves ember to the Report actions. */
-.storm-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); padding: 9px 14px; border-radius: var(--radius); background: var(--ink); color: var(--bg); text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.storm-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--tap); margin-bottom: 18px; padding: 9px 14px; border-radius: var(--radius); background: var(--ink); color: var(--bg); text-decoration: none; -webkit-tap-highlight-color: transparent; }
 .storm-banner strong { display: block; font-family: var(--font-display); font-weight: 800; font-size: 1rem; letter-spacing: -0.01em; line-height: 1.2; }
 .storm-banner-sub { display: block; font-size: 0.84rem; line-height: 1.35; }
 .storm-banner-go { font-family: var(--font-display); font-size: 1.5rem; line-height: 1; color: var(--ember); }

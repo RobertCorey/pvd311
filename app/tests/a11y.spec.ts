@@ -55,6 +55,7 @@ async function violations(page: Page): Promise<string[]> {
 
 const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['home', (p) => p.goto('/')],
+  ['storm', async (p) => { await p.clock.setFixedTime(new Date('2026-12-29T13:00:00-05:00')); await p.goto('/storm'); }],
   ['details', async (p) => { await p.goto('/'); await p.click('.cat-tile[data-group="streets"]'); await p.click('.type-row[data-category="pothole"]'); }],
   ['rows', async (p) => { await p.goto('/?g=streets'); }],
   ['facet', async (p) => { await p.goto('/?g=streets&o=sidewalk'); }],

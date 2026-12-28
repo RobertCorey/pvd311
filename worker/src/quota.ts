@@ -4,7 +4,7 @@
  *
  *   Per mailbox (paceIdentity): 5/day + 15/week; 60 s minimum gap. Days reset 00:00 America/New_York, weeks Monday 00:00 ET.
  *   Per IP (loose backstop for shared networks): 30/day, no weekly limit, no gap.
- *   During the After-Storm Walk (shared/storm.ts dates): 25/day + 60/week, and 120/day per IP. Same 60 s gap.
+ *   During the After-Storm Walk (shared/storm.ts dates): 25/day + 60/week, and 60/day per IP. Same 60 s gap.
  *
  * Records live in Firestore meta `pace_<key>` (same ids as the old 3-min/5-per-UTC-day pacing, whose shape
  * `{ last, day, count }` is read tolerantly — see normalize()). Every accepted POST /api/report counts, including
@@ -21,7 +21,7 @@ export const QUOTA = {
 } as const;
 /** The walk's limits, for everyone, so one person can report 20 problems on one long walk. Its last day is a Sunday, so
  *  the week and the walk end together and nobody is left over the normal limit. */
-export const STORM_QUOTA = { day: 25, week: 60, ipDay: 120 } as const;
+export const STORM_QUOTA = { day: 25, week: 60, ipDay: 60 } as const;
 const limits = (now: number) => (stormPhase(now) === 'on' ? STORM_QUOTA : QUOTA);
 
 const TZ = 'America/New_York';

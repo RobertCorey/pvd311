@@ -11,7 +11,6 @@
  *   GET  /api/week        → "This week in Providence": the last 7 days citywide vs the 7 before (week.ts; public, cached)
  *   GET  /api/push/key    → { publicKey }: the VAPID public key for PushManager.subscribe (push.ts; minted into meta/vapid on first call; public, 1 h cache)
  *   GET  /api/stats       → { filed } public counter
- *   GET  /api/storm       → { sent, people, kinds } the After-Storm Walk's shared count (shared/storm.ts)
  *   GET  /api/photos/:id  → photo bytes
  *   /api/me/*, PATCH /api/reports/:id, POST /api/reports/:id/cancel → me.ts (Firebase ID token required; see auth.ts)
  *   POST /api/reports/:id/answer → the owner's answer to the city's request for more information (cityask.ts)
@@ -19,7 +18,6 @@
  *   POST /api/ui          → first-party usage event (ui.ts; no auth, always 204)
  */
 import { CATEGORIES } from '../../shared/categories.js';
-import { STORM_KINDS, STORM_START, inStorm, isStormKind, stormPhase, type StormKind, type StormTally } from '../../shared/storm.js';
 import type { Env, Store, ReportDoc } from './contracts.js';
 import { cityItemId, parseCityDate, type CityFeed } from './cityfeed.js';
 import { userFromRequest, type AuthUser } from './auth.js';
@@ -93,7 +91,6 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'GET' && url.pathname === '/api/week') resp = await handleWeek(url, deps.store);
     else if (request.method === 'GET' && url.pathname === '/api/push/key') resp = await handlePushKey(deps.store);
     else if (request.method === 'GET' && url.pathname === '/api/stats') resp = await stats(deps);
-    else if (request.method === 'GET' && url.pathname === '/api/storm') resp = await storm(deps);
     else if (request.method === 'GET' && /^\/api\/photos\/[A-Za-z0-9_-]{10,64}$/.test(url.pathname)) resp = await getPhoto(url.pathname.split('/').pop()!, deps);
     else resp = json({ error: 'not_found' }, 404);
     for (const [k, v] of Object.entries(cors)) resp.headers.set(k, v);
@@ -436,24 +433,6 @@ function cityFeedItem(it: CityFeed['items'][number]): FeedItem {
 async function stats({ store }: ApiDeps): Promise<Response> {
   const filed = await store.countByStatus('submitted').catch(() => 0);
   return json({ filed }, 200, { 'cache-control': 'public, max-age=300' });
-}
-
-// ── GET /api/storm — the After-Storm Walk's shared count (shared/storm.ts) ──
-// Only reports that reached the city count: one that is waiting, rejected or a duplicate adds nothing. No ids, no places.
-
-async function storm({ store }: ApiDeps): Promise<Response> {
-  const kinds = Object.fromEntries(STORM_KINDS.map((k) => [k, 0])) as Record<StormKind, number>;
-  const people = new Set<string>();
-  let sent = 0;
-  const now = Date.now();
-  if (stormPhase(now) !== 'before') {
-    for (const r of await store.findReportsSince(Math.ceil((now - Date.parse(STORM_START)) / 3_600_000), 500)) {
-      if (r.status !== 'submitted' || !isStormKind(r.category) || !inStorm(toIso(r.timestamp))) continue;
-      sent += 1; kinds[r.category] += 1;
-      if (r.ownerUid) people.add(r.ownerUid);
-    }
-  }
-  return json({ sent, people: people.size, kinds } satisfies StormTally, 200, { 'cache-control': 'public, max-age=60' });
 }
 
 // ── GET /api/nearby?lat=&lng=&category=&radiusM=75 (ours + city, last 14 days) ──

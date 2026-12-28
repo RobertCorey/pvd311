@@ -9,7 +9,7 @@ import { neighborhoodAt } from '../lib/neighborhoods';
 import { shortLabel } from '../lib/categories';
 import OwnerActions from '../components/OwnerActions';
 import CityAskCard from '../components/CityAskCard';
-import { inStorm, isStormKind } from '@shared/storm';
+import { inStorm } from '@shared/storm';
 import TrackNear from '../components/TrackNear';
 import { track } from '../lib/analytics';
 import './Track.css';
@@ -231,7 +231,7 @@ export default function Track() {
   return (
     <section className="track section">
       {justSubmitted && view.status !== 'rejected' && <ConfirmHeader trackUrl={trackUrl} />}
-      {justSubmitted && !cancelled && !notFiled && isStormKind(view.category) && inStorm(view.createdAt) && (
+      {justSubmitted && !cancelled && !notFiled && inStorm(view.createdAt) && (
         <Link to="/storm" className="card track-storm" onClick={() => track('storm_card')}>{t('storm.track')}<span aria-hidden="true">›</span></Link>
       )}
 

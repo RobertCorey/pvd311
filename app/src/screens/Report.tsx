@@ -7,9 +7,9 @@ import { signOut, useSession } from '../lib/auth';
 import { track } from '../lib/analytics';
 import { useLocation } from 'react-router-dom';
 import { draftStore } from '../lib/draft';
-import { ApiError, type IntakeResult, type NearbyItem, type Quota } from '../api/types';
+import { ApiError, type IntakeResult, type NearbyItem, type Quota, type ReportSubmission } from '../api/types';
 import { getMe } from '../api/me';
-import { flushOutbox, isOutboxPaused, outbox, resumeOutbox } from '../lib/outbox';
+import { flushOutbox, isOutboxPaused, outbox, resumeOutbox, retryIn } from '../lib/outbox';
 import { BRAND } from '../brand';
 import { useI18n, useT } from '../i18n';
 import CategoryIcon from '../components/CategoryIcon';
@@ -216,10 +216,17 @@ export default function Report() {
   // After a failed flush we stop until the next 'online' event / app open, so a
   // report the server keeps rejecting can't loop.
   const [flushPaused, setFlushPaused] = useState(false);
+  // Set while the next saved report only has to wait (the gap between reports, a weak signal): it goes by itself then.
+  const [waitMs, setWaitMs] = useState(0);
+  useEffect(() => {
+    if (!waitMs) return;
+    const id = setTimeout(() => setWaitMs(0), waitMs);
+    return () => clearTimeout(id);
+  }, [waitMs]);
   const refreshPending = useCallback(() => outbox.pending().then((p) => setPending(p.length)).catch(() => {}), []);
   useEffect(() => { refreshPending(); }, [refreshPending]);
   useEffect(() => {
-    if (!pending || !online || flushPaused || isOutboxPaused() || !session) return; // signed out: stay queued
+    if (!pending || !online || flushPaused || waitMs || isOutboxPaused() || !session) return; // signed out: stay queued
     // One queued item per pass; `pending` changing re-runs this for the next one. No cancellation flag: a report
     // that was sent must always get its notice, even when a dependency (the session object after a token
     // refresh) re-runs this effect mid-flush — a cancelled-guard would drop the "Sent a saved report" line in that
@@ -227,12 +234,13 @@ export default function Report() {
     // no-op in React 18+.
     flushOutbox(async (r, clientId) => {
       await submitReport(r, clientId);
-    }, 1).then(({ sent, failed, remaining }) => {
+    }, 1).then(({ sent, failed, remaining, waitMs: wait }) => {
+      if (wait) setWaitMs(wait);
       if (failed) setFlushPaused(true);
       setPending(remaining);
       if (sent) setOutboxNotice(t('report.outbox.sent'));
     }).catch(() => {});
-  }, [pending, online, flushPaused, session, t]);
+  }, [pending, online, flushPaused, waitMs, session, t]);
   useEffect(() => {
     const onOnline = () => { setOnline(true); resumeOutbox(); setFlushPaused(false); refreshPending(); };
     const onOffline = () => setOnline(false);
@@ -386,6 +394,16 @@ export default function Report() {
     return () => window.removeEventListener('pagehide', leave);
   }, [endCompose]);
 
+  /** Keep the report on the phone; the outbox effect above sends it. */
+  async function saveForLater(report: ReportSubmission) {
+    await outbox.add(report, draftId.current);
+    draftId.current = crypto.randomUUID();
+    setPending((n) => n + 1);
+    void draftStore.clear();
+    setSubmitting(false); setQueued(true); window.scrollTo({ top: 0 });
+    track('report_submitted', { category: report.category, has_photo: !!report.photo, queued: true });
+  }
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit || !cat) { if (blockKey) compose.current.blocked = blockKey; return; }
@@ -402,40 +420,28 @@ export default function Report() {
       track('sign_in_gate_shown', { category: cat.key });
       return;
     }
+    // Photos are decoded + compressed at selection, so the stored File is already
+    // ≤300 KB and upright — send it as-is.
+    const report: ReportSubmission = {
+      category: cat.key, description: description.trim(), address: address.trim(),
+      lat: loc?.lat ?? null, lng: loc?.lng ?? null, extra: Object.keys(extra).length ? extra : null,
+      descriptionOriginal: wordingApplied !== null && wordingApplied.trim() !== description.trim() ? wordingApplied.trim() : undefined,
+      intakeFlags: intakeRes?.flags.length ? intakeRes.flags : undefined, photo: photo ?? null,
+    };
     setSubmitting(true); setError(null);
     try {
-      // Photos are decoded + compressed at selection, so the stored File is already
-      // ≤300 KB and upright — send it as-is.
-      const blob: Blob | null = photo;
-      if (offline) {
-        await outbox.add({
-          category: cat.key, description: description.trim(), address: address.trim(),
-          lat: loc?.lat ?? null, lng: loc?.lng ?? null, extra: Object.keys(extra).length ? extra : null,
-          descriptionOriginal: wordingApplied !== null && wordingApplied.trim() !== description.trim() ? wordingApplied.trim() : undefined,
-          intakeFlags: intakeRes?.flags.length ? intakeRes.flags : undefined, photo: blob,
-        });
-        setPending((n) => n + 1);
-        void draftStore.clear();
-        setSubmitting(false); setQueued(true); window.scrollTo({ top: 0 });
-        track('report_submitted', { category: cat.key, has_photo: !!blob, queued: true });
-        return;
-      }
+      if (offline) { await saveForLater(report); return; }
       if (!session) { setSubmitting(false); return; }
-      const created = await submitReport({
-        category: cat.key,
-        description: description.trim(),
-        address: address.trim(),
-        lat: loc?.lat ?? null, lng: loc?.lng ?? null,
-        extra: Object.keys(extra).length ? extra : null,
-        descriptionOriginal: wordingApplied !== null && wordingApplied.trim() !== description.trim() ? wordingApplied.trim() : undefined,
-        intakeFlags: intakeRes?.flags.length ? intakeRes.flags : undefined,
-        photo: blob,
-      }, draftId.current);
-      track('report_submitted', { category: cat.key, has_photo: !!blob, queued: false });
+      const created = await submitReport(report, draftId.current);
+      track('report_submitted', { category: cat.key, has_photo: !!photo, queued: false });
       void draftStore.clear();
       draftId.current = crypto.randomUUID();
       navigate(`/r/${created.id}`, { state: { justSubmitted: true } });
     } catch (err) {
+      // Too soon after the last one, or the signal dropped: keep it and send it by itself. The same clientId means a
+      // report that did get through before the timeout is not filed twice.
+      const wait = retryIn(err);
+      if (wait !== null && await saveForLater(report).then(() => true, () => false)) { setWaitMs(wait); return; }
       setSubmitting(false);
       track('report_error', { code: err instanceof ApiError ? (err.code ?? String(err.status)) : ((err as Error)?.name ?? 'unknown') });
       if (err instanceof ApiError) {
@@ -471,7 +477,7 @@ export default function Report() {
       <section className="section queued" aria-live="polite">
         <div className="notice notice-ok"><strong>{t('report.queued.title')}</strong></div>
         {outboxNotice && <div className="notice notice-ok" role="status">{outboxNotice}</div>}
-        {!allSent && <p>{t('report.queued.body', { name: BRAND.name })}</p>}
+        {!allSent && <p>{t(session ? 'report.queued.auto' : 'report.queued.body', { name: BRAND.name })}</p>}
         <button type="button" className="btn btn-primary" onClick={() => window.location.assign('/')}>{t('report.queued.another')}</button>
       </section>
     );
