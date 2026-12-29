@@ -42,6 +42,9 @@ export interface CategoryConfig {
   fields?: Record<string, FieldSource>;
   /** Whether a photo is required before auto-submission (default true). */
   photoRequired?: boolean;
+  /** The type's name doesn't say what is wrong, so the report form asks for a few words: the city sent a tree report
+   *  back for having no description (PVD2026-92326, 2026-12-29). */
+  describe?: true;
   /** Seasonal categories are hidden from the picker out of season. */
   seasonal?: 'winter';
   /** Picker group (level 1). */
@@ -111,6 +114,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   parking: {
     group: 'traffic', demand: 15, synonyms: ['blocked driveway', 'parked on sidewalk', 'parked at hydrant', 'double parked'],
     label: 'Parking problem',
+    describe: true,
     portalCaseTypeName: 'Parking Issues to Report',
     portalCaseTypeGuid: '30e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Parking Issues*',
@@ -151,6 +155,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   tree: {
     group: 'trees', demand: 33, synonyms: ['fallen branch', 'dead tree', 'limb down', 'prune', 'stump'],
     label: 'Tree problem',
+    describe: true,
     portalCaseTypeName: 'Tree Related Issue(s)',
     portalCaseTypeGuid: '070b1e94-b7f3-ef11-be20-001dd804ed86',
     portalSearchTerm: '*Tree Related*',
@@ -231,6 +236,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   traffic_control: {
     group: 'traffic', demand: 8, synonyms: ['one way', 'speed bump', 'traffic pattern', 'turn restriction'],
     label: 'Traffic control issue (speeding, signage, striping)',
+    describe: true,
     portalCaseTypeName: 'Traffic Control Issues or Changes',
     portalCaseTypeGuid: '9ce8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Traffic Control*',
@@ -281,6 +287,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   hazardous_waste: {
     group: 'trash', demand: 0, synonyms: ['paint cans', 'chemicals', 'propane tank', 'oil', 'batteries'],
     label: 'Hazardous waste disposal',
+    describe: true,
     portalCaseTypeName: 'Hazardous Waste Disposal',
     portalCaseTypeGuid: 'f8e7b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Hazardous Waste*',
@@ -290,6 +297,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   street_sweeping: {
     group: 'trash', demand: 0, synonyms: ['sweeper', 'street cleaning', 'leaves in the gutter', 'dirty street'],
     label: 'Street sweeping issue',
+    describe: true,
     portalCaseTypeName: 'Street Sweeping Issue or Concern',
     portalCaseTypeGuid: '5ce8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Street Sweeping*',
@@ -306,6 +314,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   dpw_general: {
     group: 'streets', demand: 11, hidden: true, synonyms: ['public works', 'DPW'],
     label: 'Other streets / sanitation issue (DPW)',
+    describe: true,
     portalCaseTypeName: 'General Question or Concern DPW related',
     portalCaseTypeGuid: '63411634-181e-f011-9989-001dd80947ed',
     portalSearchTerm: '*DPW related*',
@@ -387,6 +396,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   bike_path: {
     group: 'streets', demand: 1, synonyms: ['bike lane', 'bike path', 'cycle lane', 'bollard'],
     label: 'Bike lane or bike path problem',
+    describe: true,
     portalCaseTypeName: 'Bike Path and Lane Issues or Concerns',
     portalCaseTypeGuid: '770b6122-fcee-ef11-be20-001dd8053af7',
     portalSearchTerm: '*Bike Path*',
@@ -394,6 +404,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   pedestrian_bridge: {
     group: 'streets', demand: 0, synonyms: ['pedestrian bridge', 'footbridge', 'river bridge'],
     label: 'Pedestrian bridge issue',
+    describe: true,
     portalCaseTypeName: 'Concerns or Issues on the Pedestrian Bridge',
     portalCaseTypeGuid: '02e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Pedestrian Bridge*',
@@ -419,6 +430,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   accessible_parking: {
     group: 'traffic', demand: 0, synonyms: ['handicapped parking', 'disabled parking', 'accessible space blocked'],
     label: 'Accessible (handicapped) parking issue',
+    describe: true,
     portalCaseTypeName: 'Accessible Parking Issues or Concerns',
     portalCaseTypeGuid: 'bee7b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Accessible Parking Issues*',
@@ -440,6 +452,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   traffic_sign_request: {
     group: 'traffic', object: 'sign_request', facet: { q: 'signKind', a: 'traffic' }, demand: 4, synonyms: ['new stop sign', 'need a sign', 'request sign', 'children at play sign'],
     label: 'Request a new traffic sign',
+    describe: true,
     portalCaseTypeName: 'Request a New Traffic Sign',
     portalCaseTypeGuid: '98e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*New Traffic Sign*',
@@ -449,6 +462,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   parking_sign_request: {
     group: 'traffic', object: 'sign_request', facet: { q: 'signKind', a: 'parking' }, demand: 1, synonyms: ['new parking sign', 'no parking sign request'],
     label: 'Request a new parking sign',
+    describe: true,
     portalCaseTypeName: 'Request a New Parking Sign',
     portalCaseTypeGuid: '34e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*New Parking Sign*',
@@ -467,6 +481,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   speeding: {
     group: 'traffic', demand: 2, synonyms: ['speeding cars', 'speed bump request', 'traffic calming', 'drag racing', 'cars going too fast'],
     label: 'Speeding or traffic calming request',
+    describe: true,
     portalCaseTypeName: 'Speeding and Traffic Calming Concerns',
     portalCaseTypeGuid: 'ef3410cc-cd3f-ef11-8409-001dd800f706',
     portalSearchTerm: '*Traffic Calming*',
@@ -475,6 +490,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   street_closure: {
     group: 'traffic', demand: 0, synonyms: ['block party', 'close the street', 'road closure permit'],
     label: 'Street closure request',
+    describe: true,
     portalCaseTypeName: 'Street Closure Request',
     portalCaseTypeGuid: '06e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Street Closure*',
@@ -493,6 +509,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   park_maintenance: {
     group: 'trees', demand: 0, synonyms: ['playground', 'park bench', 'ball field', 'park fence', 'park trash', 'dog park'],
     label: 'Problem in a city park',
+    describe: true,
     portalCaseTypeName: 'Maintenance Issue in a City Park',
     portalCaseTypeGuid: '50e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*City Park*',
@@ -526,6 +543,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   hydrant: {
     group: 'water', demand: 4, synonyms: ['fire hydrant', 'hydrant leaking', 'hydrant open', 'hydrant knocked over'],
     label: 'Fire hydrant issue',
+    describe: true,
     portalCaseTypeName: 'Fire Hydrant Issue',
     portalCaseTypeGuid: '78e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Hydrant*',
@@ -558,6 +576,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   water_quality: {
     group: 'water', demand: 0, synonyms: ['brown water', 'discolored water', 'water smells', 'water pressure', 'cloudy water'],
     label: 'Water quality concern',
+    describe: true,
     portalCaseTypeName: 'Water Quality Issues or Concerns',
     portalCaseTypeGuid: '110b1e94-b7f3-ef11-be20-001dd804ed86',
     portalSearchTerm: '*Water Quality*',
@@ -566,6 +585,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   water_meter: {
     group: 'water', demand: 0, synonyms: ['water meter', 'meter reading', 'water bill'],
     label: 'Water meter issue',
+    describe: true,
     portalCaseTypeName: 'Water Meter Issue',
     portalCaseTypeGuid: '0f0b1e94-b7f3-ef11-be20-001dd804ed86',
     portalSearchTerm: '*Water Meter*',
@@ -645,6 +665,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   building_code: {
     group: 'property', demand: 3, synonyms: ['unpermitted work', 'unsafe building', 'code violation', 'collapsing porch', 'illegal construction'],
     label: 'Building code violation',
+    describe: true,
     portalCaseTypeName: 'Building Code Violations',
     portalCaseTypeGuid: 'c8e7b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Building Code*',
@@ -671,6 +692,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   zoning: {
     group: 'property', demand: 1, synonyms: ['zoning', 'business in a house', 'fence too tall', 'short-term rental', 'airbnb', 'land use'],
     label: 'Zoning violation',
+    describe: true,
     portalCaseTypeName: 'Zoning Violation Concerns',
     portalCaseTypeGuid: '170b1e94-b7f3-ef11-be20-001dd804ed86',
     portalSearchTerm: '*Zoning*',
@@ -679,6 +701,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   construction_site: {
     group: 'property', object: 'construction', facet: { q: 'constructionIssue', a: 'site' }, demand: 1, synonyms: ['construction dust', 'construction debris', 'unsafe site', 'construction blocking sidewalk', 'construction hours'],
     label: 'Problem at a construction site',
+    describe: true,
     portalCaseTypeName: 'Concerns with a Construction Site',
     portalCaseTypeGuid: '8ee8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Construction Site*',
@@ -695,6 +718,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   city_property_maintenance: {
     group: 'property', object: 'city_property', facet: { q: 'cityPropertyKind', a: 'damage' }, demand: 0, synonyms: ['city building', 'broken fence', 'city lot', 'school building', 'fire station', 'library'],
     label: 'Damage or maintenance at a city building or property',
+    describe: true,
     portalCaseTypeName: 'Maintenance Issue on City Property',
     portalCaseTypeGuid: '12e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Maintenance Issue on City*',
@@ -702,6 +726,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   city_property: {
     group: 'property', object: 'city_property', facet: { q: 'cityPropertyKind', a: 'other' }, demand: 2, synonyms: ['city property', 'city lot', 'city land'],
     label: 'Other concern about city-owned property',
+    describe: true,
     portalCaseTypeName: 'City-Owned Property Concerns',
     portalCaseTypeGuid: '70e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*City-Owned Property*',
@@ -710,6 +735,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   accessibility_city: {
     group: 'property', object: 'accessibility', facet: { q: 'where3', a: 'city' }, demand: 0, synonyms: ['wheelchair access', 'curb cut', 'ramp', 'ADA', 'accessible entrance'],
     label: 'Accessibility problem on city property',
+    describe: true,
     portalCaseTypeName: 'Accessibility Concerns on City Property',
     portalCaseTypeGuid: '0d14e369-5b9a-ef11-8a6a-001dd830140a',
     portalSearchTerm: '*Accessibility Concerns on City*',
@@ -717,6 +743,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   accessibility_private: {
     group: 'property', object: 'accessibility', facet: { q: 'where3', a: 'private' }, demand: 0, synonyms: ['wheelchair access', 'ADA', 'store not accessible', 'no ramp'],
     label: 'Accessibility problem on private property',
+    describe: true,
     portalCaseTypeName: 'Accessibility Concerns on Private Property',
     portalCaseTypeGuid: '6ae8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Accessibility Concerns on Private*',
@@ -724,6 +751,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   wheelchair_ramp: {
     group: 'property', object: 'accessibility', facet: { q: 'where3', a: 'ramp' }, demand: 0, synonyms: ['wheelchair ramp', 'ramp blocking sidewalk', 'ramp on a house'],
     label: 'Wheelchair ramp on private property',
+    describe: true,
     portalCaseTypeName: 'Concern about a Wheelchair Ramp on Private Property',
     portalCaseTypeGuid: '6ce8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Wheelchair Ramp*',
@@ -749,6 +777,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   business_concern: {
     group: 'nuisance', demand: 0, synonyms: ['bar', 'club', 'restaurant', 'store', 'business hours', 'business complaint'],
     label: 'Concern about a business',
+    describe: true,
     portalCaseTypeName: 'Concerns about a Business',
     portalCaseTypeGuid: 'cce7b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*about a Business*',
@@ -757,6 +786,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   public_health: {
     group: 'nuisance', demand: 1, synonyms: ['health hazard', 'mosquitoes', 'standing water', 'rotting', 'pests', 'unsanitary'],
     label: 'Public health hazard',
+    describe: true,
     portalCaseTypeName: 'Report Public Health Hazards',
     portalCaseTypeGuid: '88e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Public Health*',
@@ -765,6 +795,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   public_safety: {
     group: 'nuisance', demand: 0, synonyms: ['unsafe', 'danger', 'safety concern', 'hazard'],
     label: 'General public safety concern',
+    describe: true,
     portalCaseTypeName: 'Report General Public Safety Issues or Concerns',
     portalCaseTypeGuid: '4ee8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Public Safety*',
@@ -773,6 +804,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   unsure: {
     group: 'other', demand: 3, synonyms: ['other', 'not sure', 'something else'],
     label: 'Something else',
+    describe: true,
     portalCaseTypeName: 'I do not know know how to classify my issue or service request.', // renamed by the city after the Aug-21 census (was 'I am unsure or do not know how to classify my request.'); same GUID
     portalCaseTypeGuid: '5c006794-b08c-ef11-ac21-001dd804e2ae',
     portalSearchTerm: '*classify*',

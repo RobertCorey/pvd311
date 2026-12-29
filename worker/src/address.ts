@@ -2,6 +2,7 @@
  * address.ts — pure helpers for what address/description the wizard sends the city.
  * No Playwright import so unit tests (test/pure.test.ts) can load it without the cloudflare: scheme.
  */
+import { CATEGORIES } from '../../shared/categories.js';
 import type { ReportDoc } from './contracts.js';
 
 
@@ -45,11 +46,14 @@ export const CITY_NOTE =
  * coarser than what they wrote — see chooseStep2Source), the exact pin, our ref tag, and the note to staff.
  */
 export function buildDescription(
-  report: Pick<ReportDoc, 'id' | 'description' | 'address' | 'lat' | 'lng'>,
+  report: Pick<ReportDoc, 'id' | 'category' | 'photo' | 'description' | 'address' | 'lat' | 'lng'>,
   appName: string,
 ): string {
   const parts: string[] = [];
+  // No words from the reporter: say the type they picked. The city sends back a report whose description names no issue.
+  const label = CATEGORIES[report.category]?.label;
   if (report.description?.trim()) parts.push(report.description.trim());
+  else if (label) parts.push(`Issue reported: ${label}.${report.photo ? ' Please see the attached photo.' : ''}`);
   if (report.address?.trim()) parts.push(`Address given by reporter: ${report.address.trim()}`);
   if (report.lat && report.lng) {
     parts.push(`Exact location: https://maps.google.com/?q=${report.lat.toFixed(6)},${report.lng.toFixed(6)}`);

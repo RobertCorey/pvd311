@@ -276,6 +276,21 @@ test('photo-required category keeps submit disabled without a photo', async ({ p
   await expect(page.locator('#extra_size')).toBeVisible();
 });
 
+test('a type that does not say what is wrong needs a few words; one that does goes without', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/?c=dpw_general');
+  await page.fill('#address', '25 Dorrance St');
+  await expect(page.getByLabel("What's wrong?")).toBeVisible();
+  await expect(page.locator('#submit-hint')).toHaveText("Say what's wrong to send.");
+  await expectSendLooksDisabled(page, true);
+  await page.fill('#description', 'Bench broken');
+  await expectSendLooksDisabled(page, false);
+  await page.goto('/?c=missed_trash');
+  await page.fill('#address', '25 Dorrance St');
+  await expect(page.getByLabel("What's going on? (optional)")).toBeVisible();
+  await expectSendLooksDisabled(page, false);
+});
+
 test('intake: emergency notice + wording apply/undo', async ({ page }) => {
   await mockApi(page, { intake: { polishedDescription: 'Trash not collected at 25 Dorrance St on Tuesday.', flags: ['emergency'], note: 'If someone is hurt, call 911.' } });
   await page.goto('/');
