@@ -123,9 +123,6 @@
 .storm-stamp figcaption b { font-family: var(--font-display); font-weight: 800; }
 .storm-stamp-fact { color: var(--muted); font-size: 0.84rem; }
 @keyframes storm-thump { from { opacity: 0; transform: scale(1.4) rotate(-5deg); } }
-.storm-card { display: grid; gap: 10px; }
-.storm-card > * { margin: 0; }
-.storm-card-img { width: min(100%, 340px); justify-self: center; border-radius: 6px; box-shadow: var(--shadow); }
 
 /* Side by side on wide screens: the map stays, the panel scrolls with the page. */
 @media (min-width: 900px) {
@@ -331,7 +328,7 @@
 .storm-patches > .storm-x { justify-self: center; display: block; margin: 12px auto 0; }
 
 /* Back from a walk: the title is a strip above the map, never on it. */
-.storm-game.is-played .storm-stage { height: clamp(200px, 32dvh, 420px); }
+@media (max-width: 899px) { .storm-game.is-played .storm-stage { height: clamp(200px, 32dvh, 420px); } }
 .storm-game.is-played .storm-poster { left: 0; right: 0; top: 0; padding: 9px 16px 10px; background: #1C1838; }
 .storm-game.is-played .storm-poster h1 { max-width: none; font-size: 1.12rem; line-height: 1.1; letter-spacing: -0.02em; text-shadow: none; }
 .storm-game.is-played.is-over .storm-poster { background: var(--bg); }

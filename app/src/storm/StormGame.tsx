@@ -36,7 +36,6 @@ import './StormGame.css';
 import './StormPrint.css';
 
 const Passport = lazy(() => import('./Passport'));
-const PostcardView = lazy(() => import('./PostcardView'));
 
 /** The opening film: it plays by itself the first time someone opens the event. */
 const FILM = { src: 'film.mp4', poster: 'film.jpg' };
@@ -845,7 +844,6 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                   <Patches tally={got} over={phase === 'after'} />
                   {junk.length > 0 && <Shelf have={junk} />}
                   {(home || days.size > 0) && <Quiet><Suspense fallback={null}><Passport home={home} days={days} dayList={DAYS} over={phase === 'after'} /></Suspense></Quiet>}
-                  {home && <Quiet><Suspense fallback={null}><PostcardView home={home} places={places} sent={cityHas} /></Suspense></Quiet>}
                 </div>}
               </details>
             )}
