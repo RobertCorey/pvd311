@@ -147,6 +147,8 @@ test('a walk, signed out: one tap checks in at a corner, the ground between is d
   await page.goto('/storm');
   await expect(page.locator('.storm-score')).toContainText('35 points, not saved yet');
   await expect(page.locator('.storm-score')).toContainText(/3 places today\. About 0\.\d mi on foot/);
+  await expect(page.locator('.storm-patches')).toHaveCount(0); // folded away until they want it
+  await page.locator('.storm-bag summary').click();
   await expect(page.locator('.storm-patches li', { hasText: 'Bad Sign' })).toContainText('Found. Waiting on the city.');
   await expect(page.locator('#gate-title')).toHaveText('Keep your points with FixMyPVD');
   await expect(page.locator('.storm-app')).toContainText("Potholes don't");
@@ -169,10 +171,11 @@ test('one place is a full shift with its own patch; the next patches come with m
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-score')).toContainText('Shift done!');
   await expect(page.locator('.storm-score')).toContainText('5 points to Puddle Inspector');
-  await expect(page.locator('.storm-score')).toContainText('Next: Double Shift. 5 to go.');
+  await page.locator('.storm-bag summary').click();
   await expect(page.locator('.storm-patches li.is-earned')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Keep walking' })).toBeVisible();
   await page.reload();
+  await page.locator('.storm-bag summary').click();
   await expect(page.locator('.storm-patches li.is-earned')).toHaveCount(2);
   await page.clock.fastForward(2000);
   await expect(award).toHaveCount(0); // each is shown once
@@ -422,9 +425,10 @@ test('a second problem sent too soon goes out from the storm map, and only then 
   await expect(camera(page)).toBeAttached(); // and the walk goes on
   // The wait starts once the phone has read the answer, which may be after this line: move the clock until it is over.
   await expect(async () => {
-    await page.clock.fastForward(45_000);
-    await expect(page.locator('.storm-cheer')).toContainText('On its way', { timeout: 1000 });
+    if (n < 3) await page.clock.fastForward(45_000);
+    await expect.poll(() => n, { timeout: 1000 }).toBe(3);
   }).toPass({ timeout: 10_000 });
+  await expect(page.locator('.storm-cheer')).toContainText('On its way'); // the clock stands still for it, however slow the answer
   expect(n).toBe(3);
   await expect(page.getByText('1 report saved')).toHaveCount(0);
   await page.clock.fastForward(5000);
@@ -471,10 +475,9 @@ test('a guest: check in and send without signing in, then the storm page offers 
   await expect(page.locator('.gate')).toHaveCount(0); // nothing asked while they walk
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-score')).toContainText('25 points');
-  const offer = page.locator('.storm-join');
+  const offer = page.locator('.storm-score .storm-join'); // on the scoreboard
   await expect(offer).toContainText('Keep your points with FixMyPVD');
-  const y = async (s: string) => (await page.locator(s).boundingBox())!.y;
-  expect(await y('.storm-join')).toBeLessThan((await y('.storm-score')) + 420); // right under the score
+  expect((await page.locator('.storm-game').boundingBox())!.height).toBeLessThan(1000); // the whole page after a walk stays short
   await offer.getByRole('button', { name: 'Make a free account' }).click();
   await expect(page.locator('.gate-claim')).toContainText('Want to hear what the city does?');
   // Signed in on the same page: it says so.

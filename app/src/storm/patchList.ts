@@ -38,5 +38,3 @@ export const earned = (p: Patch, t: Tally): boolean => soFar(p, t) >= (p.n ?? 1)
 export const open = (p: Patch, t: Tally): boolean => p.of !== 'days' || t.days + t.daysLeft >= p.n!;
 /** The next one that another place brings closer. */
 export const nextPatch = (t: Tally): Patch | null => PATCHES.find((p) => p.of === 'places' && !earned(p, t)) ?? null;
-/** The next one the whole crew is working on. */
-export const nextCrew = (t: Tally): Patch | null => PATCHES.find((p) => p.of === 'crew' && t.crew < p.n!) ?? null;

@@ -120,19 +120,21 @@ export default function Admin() {
   // Phone: the tab strip scrolls sideways — keep the current tab in view (no-op on the desktop rail).
   const firstCenter = useRef(true);
   useEffect(() => {
+    let laid = 0; // how wide the tabs were when last centered
     const center = (behavior: ScrollBehavior) => {
       const strip = navRef.current;
+      laid = strip?.scrollWidth ?? 0;
       const el = strip?.querySelector<HTMLElement>('[aria-selected="true"]');
       if (!strip || !el || strip.scrollWidth <= strip.clientWidth) return;
       strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior });
     };
     center(firstCenter.current ? 'auto' : 'smooth');
     if (navRef.current) firstCenter.current = false;
-    // The display font can land after the first layout and widen every tab: center again when the tabs resize.
+    // The display font can land after the first layout and widen every tab: center again when they come out wider,
+    // also when that happened before the observer's first call.
     const strip = navRef.current;
     if (!strip || typeof ResizeObserver === 'undefined') return;
-    let first = true;
-    const ro = new ResizeObserver(() => { if (first) { first = false; return; } center('auto'); });
+    const ro = new ResizeObserver(() => { if (strip.scrollWidth !== laid) center('auto'); });
     strip.querySelectorAll('.admin-rail-tab').forEach((el) => ro.observe(el));
     return () => ro.disconnect();
   }, [tab, gate]);
