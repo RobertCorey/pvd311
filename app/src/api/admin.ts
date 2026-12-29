@@ -194,3 +194,19 @@ export interface AdminEngagement {
   recent: { events: AdminEvent[]; mails: AdminEngagementMail[] };
 }
 export const adminEngagement = () => call<AdminEngagement>('/api/admin/engagement');
+
+// ── Storm (GET /api/admin/storm): the storm event as it happens, worker/src/stormwatch.ts ──
+export interface StormWatchReport {
+  id: string; category: string; address: string; lat: number | null; lng: number | null; photoUrl: string | null;
+  createdAt: string; status: string; portalCaseId: string | null; portalStatus: string | null; /** When the city took it. */ filedAt: string | null;
+}
+export interface StormPlayer {
+  uid: string; email: string | null; guest: number | null; /** An admin's own account. */ you: boolean; first: string; last: string;
+  hood: string | null; points: number; checks: { corner: string; lat: number; lng: number; day: string; at: string }[]; reports: StormWatchReport[];
+}
+export interface StormWatch {
+  at: string; day: string; players: StormPlayer[]; truncated: boolean;
+  /** Visits to /storm; `now` = the last 10 minutes. null when the analytics didn't answer. */
+  page: { now: number; today: number; total: number; arrivals: { at: string; source: string; device: string }[]; acts: { at: string; event: string; meta: string }[] } | null;
+}
+export const adminStorm = () => call<StormWatch>('/api/admin/storm');

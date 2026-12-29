@@ -62,7 +62,7 @@ export async function recordUi(request: Request, env: Env, allowedOrigin: (o: st
 // ── read side ───────────────────────────────────────────────
 
 type Row = Record<string, string | number>;
-async function sql(env: Env, q: string): Promise<Row[]> {
+export async function sql(env: Env, q: string): Promise<Row[]> {
   const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`, {
     method: 'POST', headers: { authorization: `Bearer ${env.CF_ANALYTICS_TOKEN}` }, body: `${q} FORMAT JSON`,
   });
