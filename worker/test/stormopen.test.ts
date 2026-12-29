@@ -53,7 +53,7 @@ describe('told when the storm event opens', () => {
     expect((await ask(store, { email: 'late@example.com' }, '203.0.113.8')).body).toEqual({ ok: true, open: true });
     expect(list.size).toBe(12);
   });
-  it('sends each address one email at 7 AM, and forgets the ones who were told it would', async () => {
+  it('sends each address one email when it opens, and forgets the ones who were told it would', async () => {
     const { store, list, saved } = mem();
     await ask(store, { email: 'a@example.com' }); await ask(store, { email: 'b@example.com', lang: 'es' });
     await sendStormOpen(env, store, OPEN); await sendStormOpen(env, store, OPEN + 60_000);
@@ -77,7 +77,7 @@ describe('told when the storm event opens', () => {
     mail.mockImplementationOnce(async () => new Response('bad', { status: 422 }));
     await sendStormOpen(env, store, OPEN + 60_000); expect(list.size).toBe(0);
     vi.setSystemTime(OPEN - HOUR); await ask(store, { email: 'c@example.com' }); mail.mockClear();
-    await sendStormOpen(env, store, OPEN + 15.5 * HOUR);
+    await sendStormOpen(env, store, OPEN + 13.5 * HOUR);
     expect(list.size).toBe(0); expect(mail).not.toHaveBeenCalled();
   });
   it('on the free plan, leaves room for sign-in links and goes on after midnight UTC', async () => {

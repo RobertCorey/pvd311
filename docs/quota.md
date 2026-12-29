@@ -12,7 +12,7 @@ One tier for everyone (no admin-raised limits — Rob, 2026-10-16: "we'll deal w
 | Per week (resets Monday 00:00 America/New_York) | **15** |
 | Min gap between reports | **60 s** |
 
-- **The After-Storm Walk (Dec 29, 2026 7 AM – Jan 3, 2027, `shared/storm.ts`), and Monday, Jan 4, while its check-ins can still be saved.** Everyone gets 25 a day and 60 a week, and an IP 60 a day, so one person can report 20 problems from one long walk (Rob, 2026-12-28). Still one tier; the 60 s gap stays. The dates switch it on and off; the weekly 60 lasts to the end of that Monday's week, so nobody is left over the usual limit.
+- **The After-Storm Walk (Dec 29, 2026 10 AM – Jan 3, 2027, `shared/storm.ts`), and Monday, Jan 4, while its check-ins can still be saved.** Everyone gets 25 a day and 60 a week, and an IP 60 a day, so one person can report 20 problems from one long walk (Rob, 2026-12-28). Still one tier; the 60 s gap stays. The dates switch it on and off; the weekly 60 lasts to the end of that Monday's week, so nobody is left over the usual limit.
 - **Its check-ins** (`POST /api/storm/checkin`, worker/src/storm.ts) use none of the above, because nothing reaches the city: 150 corners a day per account, only there so the stored list stays small.
 - **Identity.** Keep the existing `paceIdentity` (mailbox: lowercase, `+tag` stripped, gmail dots collapsed) so alias accounts share one quota.
 - **IP backstop.** Keep a per-IP check, but loose: 30/day, no weekly limit, no gap. Shared networks (libraries, offices, cell carrier NAT) must not block real people. An IPv6 address counts as its /64.
