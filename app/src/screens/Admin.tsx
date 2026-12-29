@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useT } from '../i18n';
 import { useAccount } from '../lib/auth';
@@ -24,8 +24,10 @@ import { When } from './adminUtil';
 import './Admin.css';
 import './AdminMobile.css';
 
+const AdminStorm = lazy(() => import('./AdminStorm')); // it brings the map
+
 type Gate = 'checking' | 'signedOut' | 'notAdmin' | 'admin';
-const TABS = ['overview', 'usage', 'engagement', 'queue', 'reports', 'cases', 'accounts', 'email', 'portal', 'questions', 'events', 'system', 'config'] as const;
+const TABS = ['overview', 'storm', 'usage', 'engagement', 'queue', 'reports', 'cases', 'accounts', 'email', 'portal', 'questions', 'events', 'system', 'config'] as const;
 type Tab = typeof TABS[number];
 /** Parse the hash: `#reports?q=x`, `#email:<id>`, `#queue`. Unknown → overview. */
 function parseHash(h: string): { tab: Tab; params: URLSearchParams; anchor: string | null } {
@@ -209,6 +211,7 @@ export default function Admin() {
       <section className="admin-main" aria-label={t(`admin.tab.${tab}`)}>
         <h1 className="admin-main-title">{t(`admin.tab.${tab}`)}<span className="admin-meta admin-main-sub">{t(`admin.tabsub.${tab}`)}</span></h1>
         {tab === 'overview' && <AdminOverview queue={data} go={go} />}
+        {tab === 'storm' && <Suspense fallback={<p className="muted" aria-busy="true">{t('account.loading')}</p>}><AdminStorm go={go} /></Suspense>}
         {tab === 'system' && <AdminSystem />}
         {tab === 'usage' && <AdminUsage />}
         {tab === 'engagement' && <AdminEngagement go={go} />}

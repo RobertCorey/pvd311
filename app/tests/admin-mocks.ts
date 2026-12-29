@@ -200,8 +200,21 @@ export async function mockAdmin(page: Page, opts: { events?: number } = {}) {
   await page.route(`${API}/api/admin/config`, (r) => r.fulfill(json(config())));
   await page.route(`${API}/api/admin/usage*`, (r) => r.fulfill(json(usage())));
   await page.route(`${API}/api/admin/engagement`, (r) => r.fulfill(json(engagement())));
+  await page.route(`${API}/api/admin/storm`, (r) => r.fulfill(json(stormWatch())));
   await page.route(`${API}/api/admin/city-cases**`, (r) => r.fulfill(json(new URL(r.request().url()).pathname.endsWith('/insights') ? cityInsights() : cityCases())));
   await page.route(`${API}/api/admin/city-questions`, (r) => r.fulfill(json(cityQuestions())));
+}
+/** GET /api/admin/storm — shape = worker stormwatch.ts. Made-up players: a guest out now, an account from earlier, Rob. */
+export function stormWatch() {
+  const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const c = (corner: string, lat: number, lng: number, m: number) => ({ corner, lat, lng, day, at: mins(m) });
+  const r = (id: string, category: string, address: string, lat: number, lng: number, m: number, status: string, o = {}) => ({ id, category, address, lat, lng, photoUrl: null, createdAt: mins(m), status, portalCaseId: null, portalStatus: null, filedAt: null, ...o });
+  return { at: mins(0), day, truncated: false, players: [
+    { uid: 'guest1', email: null, guest: 1, you: false, first: mins(9), last: mins(2), hood: 'Fox Point', points: 75, checks: [c('f39ec6', 41.82046, -71.3896, 9), c('zz', 41.8222, -71.3921, 6), c('zy', 41.8241, -71.3937, 4)],
+      reports: [r('wwwwwwwwwww1', 'storm_drain', 'Wickenden St & Gano St, Providence, RI', 41.8206, -71.3899, 8, 'submitted', { portalCaseId: 'PVD2026-90001', portalStatus: 'Assigned', filedAt: mins(5) }), r('wwwwwwwwwww2', 'tree', '100 Example St, Providence, RI', 41.8233, -71.393, 3, 'pending'), r('wwwwwwwwwww3', 'traffic_sign', '200 Example St, Providence, RI', 41.8241, -71.3937, 2, 'failed')] },
+    { uid: 'acct1', email: 'a.very.long.neighbor.address@example.com', guest: null, you: false, first: mins(60 * 26), last: mins(60 * 25), hood: 'Smith Hill', points: 25, checks: [c('b8eb80', 41.83825, -71.42646, 60 * 26)], reports: [r('wwwwwwwwwww4', 'pothole', '300 Example St, Providence, RI', 41.8372, -71.4249, 60 * 25, 'awaiting_review')] },
+    { uid: 'u1', email: 'robertbcorey@gmail.com', guest: null, you: true, first: mins(60 * 27), last: mins(60 * 27), hood: 'Downtown', points: 5, checks: [c('x', 41.8236, -71.4122, 60 * 27)], reports: [] },
+  ], page: { now: 3, today: 41, total: 96, arrivals: [{ at: mins(1), source: 'reddit_open', device: 'mobile' }, { at: mins(7), source: '', device: 'desktop' }], acts: [{ at: mins(3), event: 'storm_roll', meta: '' }, { at: mins(10), event: 'storm_walk', meta: 'meta=20' }] } };
 }
 /** GET /api/admin/city-cases — shape = worker citycases.ts records. Made-up cases. */
 function cityCases() {
@@ -226,4 +239,4 @@ function cityInsights() {
   return { at: mins(5), days: 30, since: mins(43200), trackedSince: mins(60 * 30), total: { n: 20, routed: 12, medRouteHours: 0.4, closed: 9, medCloseDays: 2.5, closeSample: 2, openOver7d: 1, outcomes: oc({ work_done: 4, referred: 3, no_action: 1, cancelled: 1, open: 11 }) },
     groups: [{ group: 'trees', ...tg, types: [trees] }, { group: 'traffic', ...pg, types: [parking] }] };
 }
-export const TABS = ['overview', 'usage', 'engagement', 'queue', 'reports', 'cases', 'accounts', 'email', 'portal', 'questions', 'events', 'system', 'config'] as const;
+export const TABS = ['overview', 'storm', 'usage', 'engagement', 'queue', 'reports', 'cases', 'accounts', 'email', 'portal', 'questions', 'events', 'system', 'config'] as const;

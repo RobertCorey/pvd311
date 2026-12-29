@@ -1,0 +1,55 @@
+/* /admin → Storm (AdminStorm.tsx). Laptop: map + feed left, players right. ≤ 760px (Rob's phone): one column. */
+.admin-storm ul, .admin-storm ol { list-style: none; margin: 0; padding: 0; }
+.admin-storm .admin-section { margin: 0; min-width: 0; }
+.sw-asof { margin: 0; }
+.sw-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 10px 0 16px; }
+.sw-tile { display: grid; gap: 1px; padding: 10px 12px; align-content: start; }
+.sw-tile b { font-family: var(--font-display); font-size: 1.6rem; line-height: 1.1; }
+.sw-tile-label { font-weight: 600; }
+.sw-tile.is-live { border-color: var(--success); }
+.sw-tile.is-live b { color: var(--success); }
+
+.sw-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-areas: 'map players' 'feed players'; grid-template-rows: auto 1fr; gap: 16px 20px; align-items: start; }
+.sw-map { grid-area: map; } .sw-players { grid-area: players; } .sw-feed { grid-area: feed; }
+.sw-cols h2 { font-size: 1.05rem; margin: 0 0 8px; }
+.sw-mapbox { height: 440px; }
+.sw-map .admin-meta { margin: 6px 0 0; }
+.sw-link { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 600; color: var(--link); text-decoration: underline; cursor: pointer; }
+
+.sw-players > ul { display: grid; gap: 10px; }
+.admin-storm .sw-player { padding: 0; overflow: hidden; }
+.sw-who { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; min-height: 56px; padding: 10px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sw-who[aria-pressed="true"] { background: var(--warn-soft); }
+.sw-line { width: 14px; height: 14px; border-radius: 50%; }
+.sw-name { font-weight: 700; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-out { padding: 1px 9px; border-radius: 999px; background: var(--success); color: #fff; font-size: .78rem; font-weight: 700; }
+.sw-sum { grid-column: 2 / -1; }
+.sw-reports { border-top: 1px solid var(--line); }
+.sw-reports li + li { border-top: 1px solid var(--line); }
+.sw-report { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; padding: 8px 12px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sw-report img, .sw-nophoto { grid-row: span 2; width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--bg); }
+.sw-nophoto { display: grid; place-items: center; }
+.sw-what { display: grid; min-width: 0; }
+.sw-what .admin-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-case { grid-column: 2 / -1; }
+.sw-pill { padding: 2px 9px; border-radius: 999px; border: 1.5px solid var(--line); font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.sw-pill--ok { border-color: var(--success); color: var(--success); }
+.sw-pill--bad { border-color: var(--danger); background: var(--danger-soft); }
+.sw-pill--off { color: var(--muted); }
+.sw-who:focus-visible, .sw-report:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+
+.sw-events li { display: grid; grid-template-columns: 34px 10px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sw-events time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sw-dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.sw-events li:not(.is-page) .sw-dot { border-color: transparent; }
+.sw-events .is-page { color: var(--muted); }
+
+@media (max-width: 760px) {
+  .sw-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .sw-tile { padding: 8px 10px; }
+  .sw-tile b { font-size: 1.35rem; }
+  .sw-tile-label { font-size: .85rem; line-height: 1.2; }
+  .sw-cols { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'map' 'players' 'feed'; grid-template-rows: none; }
+  .sw-mapbox { height: 300px; }
+  .sw-link { min-height: 40px; }
+}
