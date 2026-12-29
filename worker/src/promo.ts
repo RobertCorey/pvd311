@@ -37,7 +37,7 @@ export const CAMPAIGNS: readonly Campaign[] = [{
     lead: "Storm chasers get the glory. We get what's left.",
     body: [
       'The Providence Storm Cleanup Crew is out until Sunday night, January 3. Go for a walk, photograph what the storm broke, and send it to Providence 311.',
-      '+5 for every corner you check. +20 for every problem you send. The patches are worth nothing. Get them anyway.',
+      'Patrol a route or wander off on your own. You get points for the damage you report. The points are worth nothing. Get them anyway.',
     ],
     btn: 'Clock in',
     small: 'Stay out of standing water and well away from downed wires.',
@@ -46,7 +46,7 @@ export const CAMPAIGNS: readonly Campaign[] = [{
     lead: 'Los cazadores de tormentas se llevan la gloria. Nosotros, lo que quedó.',
     body: [
       'La cuadrilla postormenta de Providence sale hasta el domingo 3 de enero por la noche. Sal a caminar, fotografía lo que rompió la tormenta y envíalo al 311 de Providence.',
-      '+5 por cada esquina que revises. +20 por cada problema que envíes. Los parches no valen nada. Consíguelos igual.',
+      'Patrulla una ruta o ve por tu cuenta. Ganas puntos por los daños que reportas. Los puntos no valen nada. Consíguelos igual.',
     ],
     btn: 'Empezar el turno',
     small: 'No te metas en agua estancada y aléjate de los cables caídos.',
