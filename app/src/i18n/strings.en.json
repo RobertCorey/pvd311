@@ -1002,6 +1002,7 @@
   "admin.email.kind.city_follow": "Followed case update",
   "admin.email.kind.week_digest": "Weekly city digest",
   "admin.email.kind.not_sent": "Not filed notice",
+  "admin.email.kind.report_digest": "Several updates in one",
   "admin.email.kind.reporter_other": "Other",
   "admin.email.kind.to_city": "Answer to the city",
   "admin.email.kind.admin_review": "Review request",

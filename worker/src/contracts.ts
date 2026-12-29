@@ -5,7 +5,7 @@
 import type { Report, ReportStatus } from '../../shared/types.js';
 import type { PortalControl } from './scout.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
-import type { EmailRecord, EmailMeta } from './emaillog.js';
+import type { EmailKind, EmailRecord, EmailMeta } from './emaillog.js';
 import type { StormCheck } from '../../shared/stormPoints.js';
 
 export interface Env {
@@ -71,6 +71,17 @@ export interface UserDoc {
 /** `keep`: they signed up after the page stopped saying the address gets deleted (2026-12-28). Without it, it is. */
 export interface StormNotify { email: string; lang: 'en' | 'es'; at: string; keep?: boolean }
 
+/** One update waiting for a combined email (mailqueue.ts). `mail` = the email it would have been on its own. */
+export interface QueuedMail {
+  id: string; at: number; kind: EmailKind; reportId: string; caseId: string | null; category: string; address: string; follower: boolean;
+  line: string;            // what happened, in our words
+  quote: string | null;    // the city's words
+  receipt?: boolean;       // the city's automatic receipt: left out when "filed" is in the same email
+  mail: { subject: string; html: string; replyTo?: string } | null;
+}
+/** mailQueue/{key}: what waits for one address. Times are ms; dueAt null = nothing waiting. */
+export interface MailQueueDoc { to: string | null; uid: string | null; items: QueuedMail[]; firstAt: number | null; dueAt: number | null; lastSentAt: number | null }
+
 export type PortalDraft = NonNullable<Report['portalDraft']>;
 
 /** firestore.ts — Firestore REST + Firebase Storage JSON API via service-account JWT. */
@@ -100,6 +111,10 @@ export interface Store {
   dropStormNotify(id: string): Promise<void>;
   /** The addresses we may keep, once their email is out (`sentAt`) or it is too late to send. collection 'stormKept': apart, so the minute cron never reads them again. */
   keepStormNotify(id: string, who: StormNotify & { sentAt?: string }): Promise<void>;
+  /** Email waiting to be combined (mailqueue.ts). `rev` as in getStormWalk: a save fails when the doc changed since the read. */
+  getMailQueue(key: string): Promise<{ doc: MailQueueDoc | null; rev: string | null }>;
+  saveMailQueue(key: string, doc: MailQueueDoc, rev: string | null): Promise<boolean>;
+  listDueMailQueues(now: number, limit: number): Promise<string[]>;
   findReportsByLat(min: number, max: number, limit: number): Promise<ReportDoc[]>; // any status and age, between two latitudes (GET /api/nearby)
   /** Photos live in Firestore (photos/{id}) while the project is on Spark — no server-side bucket writes without billing. */
   putPhoto(id: string, bytes: Uint8Array, contentType: string): Promise<void>;
@@ -252,7 +267,7 @@ export interface Mailer {
   // Every send is logged to emails/{id} (emaillog.ts); `meta` tags it (kind, report). Logging never throws.
   send(subject: string, html: string, meta?: EmailMeta): Promise<string | null>;
   alert(subject: string, html: string, meta?: EmailMeta): Promise<void>;   // never throws
-  sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string } & EmailMeta): Promise<void>; // reporter-facing; gated; never throws
+  sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string; idempotencyKey?: string } & EmailMeta): Promise<boolean>; // reporter-facing; gated; never throws. False = the send failed
   /** City-facing: FROM the portal account's contact address (RELAY_ADDRESS), so the city's CRM matches our contact and its
    *  replies come back through relay.ts. Only cityask.ts calls it, only to a city address. Never throws. */
   sendAsRelay(o: { to: string; subject: string; text: string; html: string; inReplyTo?: string | null } & EmailMeta): Promise<{ ok: boolean; id: string | null; error: string | null }>;

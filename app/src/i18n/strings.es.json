@@ -1069,6 +1069,7 @@
   "admin.email.kind.city_follow": "Actualización de caso seguido",
   "admin.email.kind.week_digest": "Resumen semanal de la ciudad",
   "admin.email.kind.not_sent": "Aviso de no presentado",
+  "admin.email.kind.report_digest": "Varias novedades en uno",
   "admin.email.kind.reporter_other": "Otro",
   "admin.email.kind.to_city": "Respuesta a la ciudad",
   "admin.email.kind.admin_review": "Solicitud de revisión",

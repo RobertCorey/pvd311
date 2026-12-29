@@ -18,7 +18,7 @@ const TEXT_CAP = 20_000;
 
 export type EmailKind =
   // to reporters / followers
-  | 'signin_link' | 'filed' | 'status' | 'city_copy' | 'ask' | 'ask_reminder' | 'answer_receipt' | 'not_sent' | 'street_digest' | 'week_digest' | 'city_follow' | 'storm_open' | 'reporter_other'
+  | 'signin_link' | 'filed' | 'status' | 'city_copy' | 'ask' | 'ask_reminder' | 'answer_receipt' | 'not_sent' | 'report_digest' | 'street_digest' | 'week_digest' | 'city_follow' | 'storm_open' | 'reporter_other'
   // to the city
   | 'to_city'
   // to you
@@ -88,11 +88,12 @@ export function inferKind(subject: string, to: string[], env: Pick<Env, 'NOTIFY_
   if (to.some((a) => city.some((d) => a.endsWith(`@${d}`) || a.endsWith(`.${d}`)))) return 'to_city';
   if (/sign-in link|enlace para entrar/.test(s)) return 'signin_link';
   if (/^it's open: the providence storm|^ya abrió: la cuadrilla/.test(s)) return 'storm_open';
-  if (s.startsWith('[fixmypvd] review:')) return 'admin_review';
+  if (/^\[fixmypvd\] (review:|\d+ reports to review)/.test(s)) return 'admin_review';
   if (s.startsWith('[fixmypvd] daily digest')) return 'admin_digest';
   if (s.startsWith('[fixmypvd] your r/providence post')) return 'admin_digest'; // Monday: the week as a post (week.ts)
   if (s.startsWith("[fixmypvd] we didn't send your")) return 'not_sent';
   if (s.startsWith('[fixmypvd]') || (admin && to.includes(admin))) return 'admin_alert';
+  if (/^news on (your report|a report|\d+ )|^\d+ of your reports were filed/.test(s)) return 'report_digest'; // mailqueue.ts
   if (s.startsWith('your report was filed with providence 311')) return 'filed';
   if (s.startsWith('providence 311 on your report')) return 'city_copy';
   if (s.startsWith('reminder: the city is waiting')) return 'ask_reminder';
