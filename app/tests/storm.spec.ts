@@ -607,6 +607,23 @@ test('while it loads there is only blank paper: no footer in sight, no tab bar',
   await expect(page.locator('.storm-lock')).toBeVisible();
 });
 
+test('a check-in refused as too early is sent again on the next visit, once', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('fixmypvd.storm.v1')) localStorage.setItem('fixmypvd.storm.v1', JSON.stringify({ walk: null, prints: [{ id: 'c1', thumb: '', day: '2026-12-29', lat: 41.8443, lng: -71.3915, corner: 'c-101', place: 'Cole Ave & Faunce Dr', hood: 'Blackstone', kind: 'checkin', dhash: null, state: 'no', why: 'closed' }] })); });
+  let n = 0, shut = true;
+  await open(page, '/', DURING, { signedIn: true });
+  const posts = await crewServer(page);
+  await page.route(`${API}/api/storm/checkin`, (r) => { n++; return shut ? r.fulfill({ status: 403, json: { error: 'storm_closed' } }) : r.fallback(); });
+  await page.goto('/storm');
+  await expect.poll(() => n).toBe(1);
+  await expect.poll(async () => (await saved(page))[0]).toMatchObject({ state: 'no', why: 'closed' });
+  await page.clock.runFor(5000);
+  expect(n).toBe(1); // still no: not asked over and over
+  shut = false;
+  await page.reload();
+  await expect.poll(async () => (await saved(page))[0].state).toBe('ok');
+  expect(posts).toHaveLength(1);
+});
+
 test('without the map the page still says what to look for', async ({ page }) => {
   await page.route('**/storm/city.json', (r) => r.fulfill({ status: 500, body: '' }));
   await open(page, '/storm', DURING);

@@ -185,6 +185,14 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const notBefore = useRef(0);
   const [retry, setRetry] = useState(0);
   const waiting = prints.filter((p) => p.state === 'new' && p.kind === 'checkin');
+  // Refused as too early while the opening time moved around that morning (Dec 29): they count now. Once a visit, so a server that
+  // still says no is not asked forever.
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (phase !== 'on' || reopened.current) return;
+    reopened.current = true;
+    setSaved((s) => (s.prints.some((x) => x.why === 'closed') ? { ...s, prints: s.prints.map((x) => (x.why === 'closed' && x.kind === 'checkin' ? { ...x, state: 'new', why: undefined } : x)) } : s));
+  }, [phase]);
   const nextUp = waiting[0]?.id;
   // The first thing they do makes this phone a guest, so nobody signs in to play or to send (Rob, 2026-12-28). Offline, the
   // next try is when the phone is back.
