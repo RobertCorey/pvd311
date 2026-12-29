@@ -285,7 +285,7 @@ describe('the After-Storm Walk (shared/storm.ts)', () => {
     return ok;
   };
   it('one long walk fits 20 reports, up to 25 a day; so does the Monday after, while photos can be added; before and after are the usual 5', async () => {
-    expect(await day('2026-12-29T09:00:00-05:00', 30)).toBe(STORM_QUOTA.day);
+    expect(await day('2026-12-29T11:00:00-05:00', 30)).toBe(STORM_QUOTA.day);
     expect(await day('2026-12-28T09:00:00-05:00', 30)).toBe(QUOTA.day);
     expect(await day('2027-01-04T09:00:00-05:00', 30)).toBe(STORM_QUOTA.day);
     expect(await day('2027-01-05T09:00:00-05:00', 30)).toBe(QUOTA.day);

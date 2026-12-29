@@ -24,7 +24,7 @@ const Part = ({ plain, title, children }: { plain: boolean; title: string; child
 export default function Storm() {
   const t = useT();
   const phase = stormPhase(env.now());
-  // Someone waiting on the page at 7 AM sees it open by itself.
+  // Someone waiting on the page when it opens sees it open by itself.
   const [, setTurn] = useState(0);
   useEffect(() => {
     if (phase !== 'before') return;

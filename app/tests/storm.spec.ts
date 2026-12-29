@@ -30,11 +30,11 @@ test('the home banner opens /storm; a kind opens the report form', async ({ page
   await expect(page.locator('#address')).toBeVisible();
 });
 
-test('before it opens: locked, one email address to be told, and it opens by itself at 7 AM', async ({ page }) => {
-  await open(page, '/', '2026-12-29T06:40:00-05:00');
+test('before it opens: locked, one email address to be told, and it opens by itself at 10 AM', async ({ page }) => {
+  await open(page, '/', '2026-12-29T09:40:00-05:00');
   const asked: object[] = [];
   await page.route(`${API}/api/storm/notify`, (r) => { if (r.request().method() === 'POST') asked.push(r.request().postDataJSON() as object); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{"ok":true}' }); });
-  await expect(page.locator('.storm-banner')).toContainText('Opens Tuesday at 7 AM');
+  await expect(page.locator('.storm-banner')).toContainText('Opens Tuesday at 10 AM');
   await page.locator('.storm-banner').click();
   const lock = page.locator('.storm-lock');
   for (const [width, height] of [[360, 640], [390, 664], [412, 780]]) { // the field is there without scrolling
