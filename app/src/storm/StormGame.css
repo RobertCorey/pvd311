@@ -335,3 +335,13 @@
 .storm-shelf .is-out b { font-size: 1.8rem; }
 @media (prefers-reduced-motion: reduce) { .storm-blown svg { animation: none; } }
 .storm-app a:not(.btn) { color: var(--ink); }
+
+/* The offer to sign in after a walk: short, right under the score. */
+.storm-join { display: grid; gap: 10px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--surface); }
+.storm-join > * { margin: 0; }
+.storm-app .storm-links { flex-wrap: wrap; justify-content: flex-start; gap: 4px 14px; font-size: 0.85rem; }
+.storm-app .storm-links a { white-space: nowrap; }
+.storm-cheer.is-live { gap: 0; padding: 5px 14px 7px; }
+.storm-cheer.is-live b { font-size: 1rem; }
+.storm-cheer.is-live span { font-size: 0.82rem; }
+.storm-patches > .storm-x { justify-self: center; display: block; margin: 12px auto 0; }

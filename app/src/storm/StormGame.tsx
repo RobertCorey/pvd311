@@ -9,7 +9,7 @@ import Boots from './Boots';
 import SignInGate from '../components/SignInGate';
 import { useI18n } from '../i18n';
 import { track } from '../lib/analytics';
-import { ensureGuest, useSession } from '../lib/auth';
+import { codeSentTo, ensureGuest, useSession } from '../lib/auth';
 import { shortLabel } from '../lib/categories';
 import { sentDrafts } from '../lib/draft';
 import { useSavedReports } from './useSavedReports';
@@ -54,7 +54,7 @@ type Spot = Corner & { hood: string; w: number };
 interface Walk { route: Route; start: LatLng; day: string }
 interface Saved { walk: Walk | null; /** When the walk was chosen: with two tabs open, the later one stands. */ at?: number; prints: Print[]; /** How much of the neighborhood's stamp was already shown. */ shown?: { hood: string; n: number }; /** Patches already shown. */ patches?: string[] }
 /** `words`: a sentence, not a score. `find`: a problem they found, with its photo. `junk`: what turned up at a check-in. */
-interface Cheer { big: string; small: string; won?: boolean; words?: boolean; find?: { thumb: string; plus: number }; junk?: Junk }
+interface Cheer { big: string; small: string; won?: boolean; words?: boolean; find?: { thumb: string; plus: number }; junk?: Junk; /** News of somebody else: a small line, out of the way. */ live?: boolean }
 type View = 'home' | 'walk' | 'pick' | 'shot';
 
 /** Close enough to a corner to check in at it. */
@@ -163,6 +163,15 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [how, setHow] = useState<'walk' | 'look' | null>(null);
   const startWalking = () => { if (howDue()) setHow('walk'); else setView('walk'); };
   const uid = session?.uid;
+  /** A guest's offer to sign in, opened. A code that is on its way opens it again after a reload. */
+  const [joining, setJoining] = useState(() => !!codeSentTo());
+  /** Signed in on this page just now: say so, and whether everything came along (lib/auth keeps the guest until it did). */
+  const [joined, setJoined] = useState<{ all: boolean } | null>(null);
+  const account = !!uid && !session?.guest, had = useRef(account);
+  useEffect(() => {
+    if (account && !had.current) { let all = true; try { all = !localStorage.getItem('fixmypvd.guest'); } catch { /* private mode */ } setJoined({ all }); setJoining(false); }
+    had.current = account;
+  }, [account]);
   /** This phone couldn't be a guest (too many new ones on its network, or refused): then only signing in saves things. */
   const [noGuest, setNoGuest] = useState(false);
   useEffect(() => {
@@ -247,6 +256,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const coming = reports.filter((r) => r.status !== 'sent').length + prints.filter((p) => p.state === 'todo' && p.day === today && left(p.id) && !saves.waiting.has(p.id) && !reportOf.has(p.id)).length;
   /** Sent, and still on this phone: waiting for the account or for the minute between two reports. */
   const onPhone = prints.filter((p) => p.state === 'todo' && saves.waiting.has(p.id)).length;
+  /** A report normally leaves in a second or two, under the cheer. Only one that doesn't is worth a line. */
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { if (!onPhone) { setSlow(false); return; } const id = setTimeout(() => setSlow(true), 8000); return () => clearTimeout(id); }, [onPhone > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const unsaved = phase === 'on' && !uid && !noGuest && waiting.length + onPhone > 0;
   useEffect(() => { if (unsaved) void beGuest(); }, [unsaved, beGuest, retry]);
   const placeName = (p: { place: string; near?: boolean }) => (p.near ? t('storm.near', { place: p.place }) : p.place);
@@ -477,7 +489,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
         setCrew(c);
         // Someone else, right now. The highest count seen stands, so an answer from before our own last one says nothing.
         const theirs = c.clears - checksNow.current, had = othersChecks.current;
-        if (had != null && theirs > had && viewNow.current === 'walk') setCheer((now) => now ?? { big: t('storm.crew.live'), small: t(theirs - had === 1 ? 'storm.crew.liveOne' : 'storm.crew.liveMany', { n: num(theirs - had) }), won: true });
+        if (had != null && theirs > had && viewNow.current === 'walk') setCheer((now) => now ?? { big: t('storm.crew.live'), small: t(theirs - had === 1 ? 'storm.crew.liveOne' : 'storm.crew.liveMany', { n: num(theirs - had) }), live: true });
         othersChecks.current = Math.max(had ?? theirs, theirs);
       }).catch(() => {}); // no numbers, no card
     };
@@ -626,7 +638,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       {!(news.city && todo.length) && news.ps.length === 1 && <p>{t(`storm.what.${news.ps[0].what ?? 'unsure'}`)}, {placeName(news.ps[0])}.</p>}
     </div>
   );
-  const savedLine = onPhone > 0 && <p className="storm-note" role="status">{t(!uid && noGuest ? 'storm.saved.signIn' : saves.refused ? 'storm.saved.refused' : onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}{!!uid && saves.refused && <> <button type="button" className="storm-x" onClick={saves.again}>{t('storm.saved.again')}</button></>}{!uid && noGuest && view === 'walk' && <> <button type="button" className="storm-x" onClick={() => { const p = prints.find((x) => saves.waiting.has(x.id)); if (p) { setSending({ p, sent: true }); focusAsk(); } }}>{t('code.go')}</button></>}</p>;
+  const savedLine = onPhone > 0 && (slow || saves.refused || noGuest || !navigator.onLine) && <p className="storm-note" role="status">{t(!uid && noGuest ? 'storm.saved.signIn' : saves.refused ? 'storm.saved.refused' : onPhone === 1 ? 'storm.saved.one' : 'storm.saved', { n: num(onPhone) })}{!!uid && saves.refused && <> <button type="button" className="storm-x" onClick={saves.again}>{t('storm.saved.again')}</button></>}{!uid && noGuest && view === 'walk' && <> <button type="button" className="storm-x" onClick={() => { const p = prints.find((x) => saves.waiting.has(x.id)); if (p) { setSending({ p, sent: true }); focusAsk(); } }}>{t('code.go')}</button></>}</p>;
   const undo = gone && <p className="storm-small storm-undo" role="status">{t('storm.todo.removed')} <button type="button" className="storm-x" onClick={() => { setPrint(gone.id, { state: 'todo', why: undefined, rev: (gone.rev ?? 0) + 1 }); setGone(null); }}>{t('storm.todo.undo')}</button></p>;
   const todoList = todo.length > 0 && (
     <section className="storm-todo" aria-labelledby="storm-todo-h">
@@ -654,12 +666,14 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       <ul>{off.map((r) => <li key={r.id} className="is-off"><span><b>{shortLabel(r.category, t)}</b>{r.address && `${r.address.replace(/,\s*Providence.*$/i, '')}. `}{t(r.status === 'rejected' ? 'storm.off.no' : r.junk === 'photo' ? 'storm.off.photo' : 'storm.off.spam')}</span>{' '}{!env.preview && <Link to={`/r/${r.id}`}>{t('storm.off.why')}</Link>}</li>)}</ul>
     </section>
   );
-  const gate = session?.guest ? places > 0 && phase !== 'before' && <SignInGate storm="claim" returnTo="/storm" />
+  const gate = joined ? <section className="storm-join" role="status"><h2 className="storm-h3">{t('storm.joined')}</h2>{joined.all && tally > 0 && <p>{t('storm.joined.points', { n: num(tally) })}</p>}</section>
+    : session?.guest ? places > 0 && phase !== 'before' && (joining ? <SignInGate storm="claim" returnTo="/storm" />
+      : <section className="storm-join" aria-labelledby="storm-join-h"><h2 id="storm-join-h" className="storm-h3">{t('storm.gate.title')}</h2><button type="button" className="btn btn-primary" onClick={() => { setJoining(true); focusAsk(); }}>{t('storm.app.join')}</button></section>)
     : adding && !uid && noGuest && (waiting.length > 0 || onPhone > 0) && <SignInGate storm returnTo="/storm" onSignedIn={() => setRetry((n) => n + 1)} />;
   // The new part of the stamp prints once, back on the first screen after a walk.
   const [from, setFrom] = useState<number | null>(null);
   useEffect(() => {
-    if (view !== 'home') { setFrom(null); return; }
+    if (view !== 'home') { setFrom(null); setJoined(null); return; }
     const had = saved.shown?.hood === home?.hood ? saved.shown?.n ?? 0 : 0;
     if (home && home.n > had) { setFrom((f) => f ?? had); setSaved((s) => ({ ...s, shown: { hood: home.hood, n: home.n } })); }
   }, [view, home]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -672,7 +686,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
         <header className="storm-poster" ref={poster}>
           <h1>{t('storm.title')}</h1>
           {fresh && <p className="storm-tag">{t('storm.tag')}</p>}
-          <p>{t('storm.dates')}</p>
+          {(fresh || phase !== 'on') && <p>{t('storm.dates')}</p>}
         </header>
         {fresh && <img className="storm-crew" src={`${env.base}crew.webp`} width="1800" height="1200" alt={t('storm.crew.alt')} />}
         {view === 'walk' && (
@@ -685,7 +699,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
         {tap && playable && !finds.length && !cheer && !arrived && <p className="storm-taphint">{t('storm.roam.tap')}</p>}
         {cheer && view === 'walk' && (cheer.find
           ? <div className="storm-found" role="status"><i aria-hidden="true" /><div className="storm-found-photo"><img src={cheer.find.thumb} alt="" />{cheer.find.plus > 0 && <b>+{cheer.find.plus}</b>}</div><strong>{cheer.big}</strong><span>{cheer.small}</span></div>
-          : <div className={`storm-cheer${cheer.won ? ' is-won' : ''}${cheer.words ? ' is-words' : ''}`} role="status"><b>{cheer.big}</b><span>{cheer.small}</span>
+          : <div className={`storm-cheer${cheer.won ? ' is-won' : ''}${cheer.words ? ' is-words' : ''}${cheer.live ? ' is-live' : ''}`} role="status"><b>{cheer.big}</b><span>{cheer.small}</span>
               {cheer.junk && <div className="storm-blown"><JunkArt id={cheer.junk} size={92} /><p><strong>{t(`storm.junk.${cheer.junk}`)}</strong>{t(`storm.junk.${cheer.junk}.say`)}</p></div>}</div>)}
       </StormStage>
 
@@ -701,16 +715,15 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             {phase === 'before' && <Notify />}
             {msg && <p className="storm-msg" role="status">{msg}</p>}
             {undo}{sendCard ?? <>{todoList}{savedLine}</>}
-            {board}{offList}
+            {board}{!sending?.sent && gate}{offList}
             {phase === 'on' && !board && <p className="storm-mission">{upNext && <PatchArt id={upNext.id} size={56} />}<b>{t(places ? 'storm.goal.again' : 'storm.goal.today')}</b></p>}
-            {phase === 'on' && <button type="button" className={`btn ${todoList ? 'btn-secondary' : 'btn-primary'}`} onClick={startWalking}>{t(todays ? 'storm.walk.again' : 'storm.game.roam')}</button>}
+            {phase === 'on' && <button type="button" className={`btn ${todoList || (gate && !joined) ? 'btn-secondary' : 'btn-primary'}`} onClick={startWalking}>{t(todays ? 'storm.walk.again' : 'storm.game.roam')}</button>}
             {phase === 'on' && !finds.length && <p className="storm-small storm-free">{t('storm.game.free')}</p>}
             {phase === 'before' ? <button type="button" className="btn btn-secondary" onClick={() => setFilm(true)}>{t('storm.film.again')}</button> : phase === 'on' && (
               <div className="storm-links"><button type="button" className="storm-x" onClick={() => setHow('look')}>{t('storm.howto')}</button><button type="button" className="storm-x" onClick={() => setFilm(true)}>{t('storm.film.again')}</button></div>
             )}
             {crewCard}
             {home && from !== null && home.n > from && <Quiet><Suspense fallback={null}><NewStamps home={home} from={from} /></Suspense></Quiet>}
-            {!sending?.sent && gate}
             {phase !== 'before' && places > 0 && <AppCard signedIn={!!uid || !!env.preview} account={!gate && !sending?.sent} />}
             {/* Something to watch while they wait. Its words are English, so in Spanish the pictures take its place. */}
             {phase === 'before' && (lang === 'es' ? <button type="button" className="btn btn-secondary" onClick={() => setHow('look')}>{t('storm.howto')}</button> : (

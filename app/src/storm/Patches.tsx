@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { PATCHES, earned, open, soFar, type Patch, type Tally } from './patchList';
 
@@ -47,10 +47,13 @@ export function usePatchText() {
   };
 }
 
-/** The wall: the ones they have, then the ones still up for grabs. */
+/** The wall: the ones they have, then the next few up for grabs. The rest are one tap away. */
 export default function Patches({ tally, over }: { tally: Tally; over: boolean }) {
   const { t } = useI18n(), { name, how } = usePatchText();
   const have = PATCHES.filter((p) => earned(p, tally)), rest = over ? [] : PATCHES.filter((p) => !earned(p, tally) && open(p, tally));
+  const [all, setAll] = useState(false);
+  // What they already found goes first, then in order, to the end of a row of three.
+  const next = [...rest].sort((a, b) => Number(!!b.kind && tally.found.has(b.kind)) - Number(!!a.kind && tally.found.has(a.kind))).slice(0, 3 - (have.length % 3));
   if (over && !have.length) return null;
   const card = (p: Patch, on: boolean) => {
     const n = soFar(p, tally), half = !on && p.kind && tally.found.has(p.kind);
@@ -65,7 +68,8 @@ export default function Patches({ tally, over }: { tally: Tally; over: boolean }
   return (
     <section className="storm-patches" aria-labelledby="storm-patches-h">
       <h2 id="storm-patches-h" className="storm-h">{t('storm.patch.title')}<span>{t('storm.patch.count', { n: have.length, of: PATCHES.length })}</span></h2>
-      <ul>{have.map((p) => card(p, true))}{rest.map((p) => card(p, false))}</ul>
+      <ul>{have.map((p) => card(p, true))}{(all ? rest : next).map((p) => card(p, false))}</ul>
+      {!all && rest.length > next.length && <button type="button" className="storm-x" onClick={() => setAll(true)}>{t('storm.patch.all', { of: PATCHES.length })}</button>}
     </section>
   );
 }

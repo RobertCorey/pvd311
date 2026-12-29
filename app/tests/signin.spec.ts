@@ -194,12 +194,14 @@ test('storm game: Google first on its sign-in card, and the walk is kept', async
   let sent: unknown = null;
   await page.route(`${API}/api/storm/checkin`, (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { checks: [] } }); });
   await page.goto('/storm');
+  await page.locator('.storm-join').getByRole('button', { name: 'Make a free account' }).click(); // the offer under the score opens the card
   const { g, e } = await boxes(page);
   expect(g.y + g.height).toBeLessThan(e.y);
   await google(page).click();
   await expect(page.locator('.gate')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('fixmypvd.storm.v1'))).toContain('Cole Ave & Faunce Dr');
   await expect.poll(() => JSON.stringify(sent)).toContain('41.8443');
+  await expect(page.locator('.storm-join')).toContainText("You're signed in.");
 });
 
 const REPORT = { id: 'abc123xyz0', category: 'missed_trash', categoryLabel: 'x', address: '25 Dorrance St', lat: null, lng: null, photoUrl: null, createdAt: '2026-12-29T17:00:00Z', status: 'received', portalCaseId: null, portalStatus: null, timeline: [], nextUpdateHint: null, mine: true, following: false, editable: true, description: 'bins' };
