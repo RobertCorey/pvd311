@@ -14,13 +14,14 @@ import PushCard from '../components/PushCard';
  *    Your streets         each saved address with its Monday email (PUT /api/me/addresses digest), Remove, Add a street
  *    Requests you follow  followed city requests (GET /api/me/city) and followed reports (GET /api/me/following), Unfollow
  *    Monday city email    prefs.weekDigest — "This week in Providence"
+ *    News and events      prefs.promoEmails — occasional emails, on until turned off (worker promo.ts)
  *    This phone           the one phone-notifications control (components/PushCard); not rendered where push never works
  *  Switches and Remove are optimistic: they change at once, and a failure puts them back with an alert in their section.
  *  Your streets' writes go one at a time (the Worker writes the whole list back from what it read, so two at once would
  *  lose one), and the list the Worker answers shows once none is waiting, so a quick second switch never flicks back. */
 
 const MAX_ADDRESSES = 10;
-type Section = 'reports' | 'streets' | 'following' | 'week';
+type Section = 'reports' | 'streets' | 'following' | 'week' | 'news';
 /** One followed request: a city case (GET /api/me/city) or a report (GET /api/me/following). */
 type Followed = { kind: 'city'; id: string; item: FollowedCase } | { kind: 'report'; id: string; item: MyReportView };
 
@@ -180,6 +181,13 @@ export default function AccountUpdates({ me, setMe }: { me: Me; setMe: Dispatch<
           <Switch label={t('account.prefs.weekDigest')} checked={me.prefs.weekDigest === true} onChange={(on) => void togglePref({ weekDigest: on }, 'week')} />
           <p className="hint">{t('account.prefs.weekDigest.hint')}</p>
           {alert('week')}
+        </div>
+      ))}
+
+      {section('updates-news', t('account.news.title'), (
+        <div className="card">
+          <Switch label={t('account.prefs.promoEmails')} checked={me.prefs.promoEmails !== false} onChange={(on) => void togglePref({ promoEmails: on }, 'news')} />
+          {alert('news')}
         </div>
       ))}
 

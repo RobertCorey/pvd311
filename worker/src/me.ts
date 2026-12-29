@@ -3,7 +3,7 @@
  * auth.ts verified a Firebase ID token; the public tracking reads in api.ts need none.
  *
  *   GET    /api/me                      profile + prefs + saved addresses (each with its effective Monday-digest flag) + following + reporter quota (upserts users/{uid})
- *   PATCH  /api/me                      { displayName?, prefs? }   prefs: emailUpdates · weekDigest (the Monday "This week in Providence" mail, week.ts)
+ *   PATCH  /api/me                      { displayName?, prefs? }   prefs: emailUpdates · weekDigest (the Monday "This week in Providence" mail, week.ts) · promoEmails (news and events, promo.ts)
  *   GET    /api/me/reports              reports owned by this account (newest first)
  *   GET    /api/me/following            followed reports
  *   PUT    /api/me/following/:id        follow   (204)
@@ -24,6 +24,7 @@ import { quotaFor, refundQuota, type QuotaView } from './quota.js';
 import { CITY_GUID_RE, MAX_CASE_FOLLOWERS, MAX_CITY_FOLLOWING, followedCaseView } from './cityfollow.js';
 import { claimPushEndpoint, parsePushSub, upsertPushSub } from './push.js';
 import { addressDigest } from './street.js';
+import { newsOn } from './promo.js';
 
 export interface MeDeps { store: Store; project: (r: ReportDoc, viewer?: Viewer) => Record<string, unknown>; admin?: boolean }
 export interface Viewer { uid: string; following: Set<string> }
@@ -60,7 +61,7 @@ export async function ensureUser(store: Store, u: AuthUser): Promise<UserDoc> {
 function projectMe(u: UserDoc, admin: boolean, quota: QuotaView) {
   return {
     admin, uid: u.uid, email: u.email, emailVerified: !!u.emailVerified, displayName: u.displayName ?? null, provider: u.provider,
-    prefs: { emailUpdates: u.prefs?.emailUpdates !== false, weekDigest: u.prefs?.weekDigest === true },
+    prefs: { emailUpdates: u.prefs?.emailUpdates !== false, weekDigest: u.prefs?.weekDigest === true, promoEmails: newsOn(u) },
     addresses: (u.addresses ?? []).map((a) => ({ ...a, digest: addressDigest(a, u) })), following: u.following ?? [],
     cityFollowing: (u.cityFollowing ?? []).slice(0, MAX_CITY_FOLLOWING), createdAt: u.createdAt,
     push: { endpoints: (u.push ?? []).map((s) => s.endpoint) }, // the app matches its own PushSubscription.endpoint to show on/off
@@ -79,7 +80,7 @@ export async function handleMe(request: Request, url: URL, env: Env, deps: MeDep
   if (path === '/api/me') {
     if (m === 'GET') return json(projectMe(user, !!deps.admin, await meQuota(store, user)));
     if (m === 'PATCH') {
-      const body = (await request.json().catch(() => null)) as { displayName?: unknown; prefs?: { emailUpdates?: unknown; weekDigest?: unknown } } | null;
+      const body = (await request.json().catch(() => null)) as { displayName?: unknown; prefs?: { emailUpdates?: unknown; weekDigest?: unknown; promoEmails?: unknown } } | null;
       if (!body) return json({ error: 'invalid_body' }, 400);
       const patch: Record<string, unknown> = {};
       if ('displayName' in body) {
@@ -89,6 +90,7 @@ export async function handleMe(request: Request, url: URL, env: Env, deps: MeDep
       // Any other key (streetDigest — now per address, PUT /api/me/addresses — or a stale client's streetWatch / watchGroups) is ignored.
       if (body.prefs && typeof body.prefs === 'object' && 'emailUpdates' in body.prefs) patch['prefs.emailUpdates'] = body.prefs.emailUpdates === true;
       if (body.prefs && typeof body.prefs === 'object' && 'weekDigest' in body.prefs) patch['prefs.weekDigest'] = body.prefs.weekDigest === true;
+      if (body.prefs && typeof body.prefs === 'object' && 'promoEmails' in body.prefs) patch['prefs.promoEmails'] = body.prefs.promoEmails === true;
       if (Object.keys(patch).length) await store.patchUser(user.uid, patch);
       const fresh = (await store.getUser(user.uid)) ?? user;
       return json(projectMe(fresh, !!deps.admin, await meQuota(store, fresh)));

@@ -14,7 +14,7 @@ export const placedAddresses = (addresses: SavedAddress[]): (SavedAddress & { la
 export interface Me {
   uid: string; email: string | null; emailVerified: boolean; displayName: string | null; provider: string;
   /** The Monday street email is per address (SavedAddress.digest); the app never writes prefs.streetDigest. */
-  prefs: { emailUpdates: boolean; weekDigest?: boolean }; addresses: SavedAddress[]; following: string[]; createdAt: string;
+  prefs: { emailUpdates: boolean; weekDigest?: boolean; promoEmails?: boolean }; addresses: SavedAddress[]; following: string[]; createdAt: string;
   /** City case GUIDs this account follows (cityCases, newest first, ≤ 100). Read it with `?? []`: an older Worker omits it. */
   cityFollowing: string[];
   /** True for an allow-listed Google-verified email (docs/api.md Admin). */
@@ -64,7 +64,7 @@ export interface PushRegistration { endpoint: string; keys: { p256dh: string; au
 export const registerPush = (sub: PushRegistration) => call<void>('/api/me/push', { method: 'POST', body: JSON.stringify(sub) });
 /** Forget one subscription by endpoint (204, idempotent). */
 export const unregisterPush = (endpoint: string) => call<void>('/api/me/push', { method: 'DELETE', body: JSON.stringify({ endpoint }) });
-export const updateMe = (patch: { displayName?: string | null; prefs?: { emailUpdates?: boolean; weekDigest?: boolean } }) => call<Me>('/api/me', { method: 'PATCH', body: JSON.stringify(patch) });
+export const updateMe = (patch: { displayName?: string | null; prefs?: { emailUpdates?: boolean; weekDigest?: boolean; promoEmails?: boolean } }) => call<Me>('/api/me', { method: 'PATCH', body: JSON.stringify(patch) });
 export const myReports = () => call<{ items: MyReportView[] }>('/api/me/reports');
 export const followingReports = () => call<{ items: MyReportView[] }>('/api/me/following');
 export const follow = (id: string) => call<void>(`/api/me/following/${encodeURIComponent(id)}`, { method: 'PUT' });

@@ -40,6 +40,7 @@ export interface Env {
   UI_EVENTS?: AnalyticsEngineDataset; // binding: first-party usage analytics (ui.ts)
   CF_ACCOUNT_ID?: string;             // var: account for the Analytics Engine SQL API (/api/admin/usage)
   CF_ANALYTICS_TOKEN?: string;        // secret: API token with Account Analytics Read
+  POSTAL_ADDRESS?: string;            // var: mailing address in the footer of news and event emails (promo.ts)
   RESEND_WEBHOOK_SECRET?: string;     // secret: svix signing secret of the Resend webhook → POST /hooks/resend (emaillog.ts)
 }
 
@@ -58,7 +59,7 @@ export interface UserDoc {
   provider: string;
   createdAt: string;
   lastSeenAt: string;
-  prefs: { emailUpdates: boolean; streetDigest?: boolean; weekDigest?: boolean }; // city-status emails for own + followed reports; streetDigest = "some saved address gets the Monday street digest" — written by me.ts from the per-address flags, the index listStreetDigestUsers queries (and, for an address without a flag, the old account-wide setting); Monday "This week in Providence" mail (week.ts)
+  prefs: { emailUpdates: boolean; streetDigest?: boolean; weekDigest?: boolean; /** News and event emails; absent = promo.ts newsOn. */ promoEmails?: boolean }; // city-status emails for own + followed reports; streetDigest = "some saved address gets the Monday street digest" — written by me.ts from the per-address flags, the index listStreetDigestUsers queries (and, for an address without a flag, the old account-wide setting); Monday "This week in Providence" mail (week.ts)
   addresses: SavedAddress[];               // ≤ 10
   following: string[];                     // report ids (≤ 200)
   cityFollowing?: string[];                // public city case GUIDs (cityCases/{guid}), newest first (≤ 100) — cityfollow.ts
@@ -267,7 +268,7 @@ export interface Mailer {
   // Every send is logged to emails/{id} (emaillog.ts); `meta` tags it (kind, report). Logging never throws.
   send(subject: string, html: string, meta?: EmailMeta): Promise<string | null>;
   alert(subject: string, html: string, meta?: EmailMeta): Promise<void>;   // never throws
-  sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string; idempotencyKey?: string } & EmailMeta): Promise<boolean>; // reporter-facing; gated; never throws. False = the send failed
+  sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string; idempotencyKey?: string; text?: string; headers?: Record<string, string> } & EmailMeta): Promise<boolean>; // reporter-facing; gated; never throws. False = the send failed
   /** City-facing: FROM the portal account's contact address (RELAY_ADDRESS), so the city's CRM matches our contact and its
    *  replies come back through relay.ts. Only cityask.ts calls it, only to a city address. Never throws. */
   sendAsRelay(o: { to: string; subject: string; text: string; html: string; inReplyTo?: string | null } & EmailMeta): Promise<{ ok: boolean; id: string | null; error: string | null }>;

@@ -18,7 +18,7 @@ const TEXT_CAP = 20_000;
 
 export type EmailKind =
   // to reporters / followers
-  | 'signin_link' | 'filed' | 'status' | 'city_copy' | 'ask' | 'ask_reminder' | 'answer_receipt' | 'not_sent' | 'report_digest' | 'street_digest' | 'week_digest' | 'city_follow' | 'storm_open' | 'reporter_other'
+  | 'signin_link' | 'filed' | 'status' | 'city_copy' | 'ask' | 'ask_reminder' | 'answer_receipt' | 'not_sent' | 'report_digest' | 'street_digest' | 'week_digest' | 'city_follow' | 'storm_open' | 'promo' | 'reporter_other'
   // to the city
   | 'to_city'
   // to you
@@ -67,10 +67,10 @@ export function toText(html: string): string {
     .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** Cut working credentials out of stored text: Firebase sign-in links and signed HITL approve/reject links. */
+/** Cut working credentials out of stored text: Firebase sign-in links, signed HITL approve/reject links, unsubscribe links (promo.ts). */
 export function redact(text: string): string {
   return text
-    .replace(/https?:\/\/\S*(?:oobCode=|__\/auth\/action|\/hitl\/(?:approve|reject)\/)\S*/gi, '[link removed]')
+    .replace(/https?:\/\/\S*(?:oobCode=|__\/auth\/action|\/hitl\/(?:approve|reject)\/|\/unsubscribe\/)\S*/gi, '[link removed]')
     .slice(0, TEXT_CAP);
 }
 
