@@ -17,7 +17,7 @@
  *   POST /api/me/claim    → a guest's reports and check-ins move to the account that just signed in (guest.ts)
  *   POST /api/reports/:id/answer → the owner's answer to the city's request for more information (cityask.ts)
  *   /api/admin/*          → adminapi.ts (ID token + ADMIN_EMAILS allowlist, Google provider; or GET with x-admin-token = ADMIN_READ_TOKEN)
- *   POST /api/storm/checkin, GET /api/storm/me → the After-Storm Walk's check-ins (storm.ts; ID token required)
+ *   POST /api/storm/patrol, /drain and /checkin, GET /api/storm/me → what a walker did in the After-Storm Walk (storm.ts; ID token required)
  *   GET  /api/storm/crew  → the crew's citywide numbers (public)
  *   POST /api/storm/notify → one email when the event opens (stormopen.ts; public)
  *   POST /api/ui          → first-party usage event (ui.ts; no auth, always 204)
@@ -39,7 +39,7 @@ import { answerCityAsk, askState, asksOf, cityText, mailInfo, sentAnswers } from
 import { createMailer } from './email.js';
 import { handleStreet, handleStreetCase, handleStreetCity, handleStreetMap } from './street.js';
 import { handleWeek } from './week.js';
-import { checkIn, myStorm, stormCrew, stormReported } from './storm.js';
+import { checkIn, drain, myStorm, patrol, stormCrew, stormReported } from './storm.js';
 import { stormNotify } from './stormopen.js';
 import { claimGuest, guestRefusal } from './guest.js';
 import type { Mailer } from './contracts.js';
@@ -90,6 +90,8 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'POST' && reportId?.[2] === '/cancel') resp = await cancelReport(reportId[1], deps.store, auth!);
     else if (request.method === 'POST' && reportId?.[2] === '/answer') resp = await answerCity(reportId[1], request, env, deps, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/storm/checkin') resp = await checkIn(request, deps.store, auth!);
+    else if (request.method === 'POST' && url.pathname === '/api/storm/patrol') resp = await patrol(request, deps.store, auth!);
+    else if (request.method === 'POST' && url.pathname === '/api/storm/drain') resp = await drain(request, env, deps.store, auth!);
     else if (request.method === 'GET' && url.pathname === '/api/storm/me') resp = await myStorm(deps.store, auth!);
     else if (request.method === 'GET' && url.pathname === '/api/storm/crew') resp = await stormCrew(deps.store);
     else if (request.method === 'POST' && url.pathname === '/api/storm/notify') resp = await stormNotify(request, env, deps.store, clientIp(request));

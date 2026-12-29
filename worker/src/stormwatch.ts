@@ -15,7 +15,7 @@ import { etDate, etMidnight } from './quota.js';
 import { sql } from './ui.js';
 import { hoodOf } from '../../shared/neighborhoods.js';
 import { STORM_KINDS, STORM_START } from '../../shared/storm.js';
-import { stormScore, type StormCheck } from '../../shared/stormPoints.js';
+import { stormScore, type StormCheck, type StormDrain, type StormPatrol } from '../../shared/stormPoints.js';
 
 export const WATCH_TTL_MS = 60_000;
 /** Most walkers and reports read per build. */
@@ -31,7 +31,7 @@ export interface WatchReport {
 }
 export interface WatchPlayer {
   uid: string; email: string | null; /** Guests are numbered in the order they first played. */ guest: number | null; you: boolean;
-  first: string; last: string; hood: string | null; points: number; checks: StormCheck[]; reports: WatchReport[];
+  first: string; last: string; hood: string | null; points: number; checks: StormCheck[]; patrols: StormPatrol[]; drains: StormDrain[]; reports: WatchReport[];
 }
 export interface WatchPage {
   now: number; today: number; total: number;
@@ -58,26 +58,26 @@ const watchReport = (r: ReportDoc): WatchReport => ({
   portalCaseId: r.portalCaseId ?? null, portalStatus: r.portalStatus ?? null, filedAt: r.status === 'submitted' ? toIso(r.statusUpdatedAt) : null,
 });
 
-/** Everyone who checked in, or sent the kind of problem the walk looks for, last active first. */
+/** Everyone who finished a patrol, cleared a drain or checked in, or sent the kind of problem the walk looks for, last active first. */
 export async function watchPlayers(env: Env, store: Store, now: number): Promise<{ players: WatchPlayer[]; truncated: boolean }> {
   const [walks, docs] = await Promise.all([store.listStormWalks(WATCH_MAX), store.listReports({ since: STORM_START, limit: WATCH_MAX })]);
-  const checksOf = new Map(walks.filter((w) => w.checks.length).map((w) => [w.uid, w.checks]));
+  const walkOf = new Map(walks.filter((w) => w.checks.length || w.patrols.length || w.drains.length).map((w) => [w.uid, w]));
   const reportsOf = new Map<string, ReportDoc[]>();
   for (const r of docs) if (r.ownerUid) reportsOf.set(r.ownerUid, [...(reportsOf.get(r.ownerUid) ?? []), r]);
-  const uids = [...new Set([...checksOf.keys(), ...[...reportsOf].filter(([, rs]) => rs.some((r) => (STORM_KINDS as readonly string[]).includes(r.category))).map(([uid]) => uid)])];
+  const uids = [...new Set([...walkOf.keys(), ...[...reportsOf].filter(([, rs]) => rs.some((r) => (STORM_KINDS as readonly string[]).includes(r.category))).map(([uid]) => uid)])];
   const admins = adminEmails(env);
   const rows = await Promise.all(uids.map(async (uid) => {
-    const who = await whoIs(store, uid, now), checks = checksOf.get(uid) ?? [], reports = reportsOf.get(uid) ?? [];
-    const stops = [...checks.map((c) => ({ at: c.at, lat: c.lat as number | null, lng: c.lng as number | null })), ...reports.map((r) => ({ at: toIso(r.timestamp) ?? '', lat: r.lat ?? null, lng: r.lng ?? null }))].sort((a, b) => a.at.localeCompare(b.at));
-    const end = stops[stops.length - 1];
-    const score = stormScore({ checks, reports: reports.map((r) => ({
+    const who = await whoIs(store, uid, now), { checks, patrols, drains } = walkOf.get(uid) ?? { checks: [], patrols: [], drains: [] }, reports = reportsOf.get(uid) ?? [];
+    const stops = [...[...patrols, ...drains].map((p) => ({ at: p.at, lat: null, lng: null })), ...checks.map((c) => ({ at: c.at, lat: c.lat as number | null, lng: c.lng as number | null })), ...reports.map((r) => ({ at: toIso(r.timestamp) ?? '', lat: r.lat ?? null, lng: r.lng ?? null }))].sort((a, b) => a.at.localeCompare(b.at));
+    const end = stops[stops.length - 1], spot = stops.filter((s) => s.lat != null && s.lng != null).at(-1); // patrols and drains have no place
+    const score = stormScore({ checks, patrols, drains, reports: reports.map((r) => ({
       lat: r.lat ?? null, lng: r.lng ?? null, createdAt: toIso(r.timestamp), status: PUBLIC_STATUS[r.status] ?? 'received', category: r.category,
       junk: r.status === 'awaiting_review' ? r.aiJunk ?? null : null, notFiled: notFiledReason(r),
     })) });
     return { who, player: {
       uid, email: who.email, guest: null as number | null, you: !!who.email && admins.includes(who.email.toLowerCase()),
-      first: stops[0].at, last: end.at, hood: end.lat != null && end.lng != null ? hoodOf(end.lat, end.lng) : null, points: score.points,
-      checks, reports: reports.map(watchReport),
+      first: stops[0].at, last: end.at, hood: spot ? hoodOf(spot.lat!, spot.lng!) : null, points: score.points,
+      checks, patrols, drains, reports: reports.map(watchReport),
     } };
   }));
   // Numbered before the claimed ones go, so that a guest who signs in doesn't renumber the others.

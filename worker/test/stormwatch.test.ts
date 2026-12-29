@@ -8,9 +8,9 @@ const env = { ADMIN_EMAILS: 'rob@example.com' } as unknown as Env;
 const check = (corner: string, at: string) => ({ corner, lat: 41.8268, lng: -71.4025, day: at.slice(0, 10), at }); // College Hill
 const report = (id: string, ownerUid: string, o: object = {}) => ({ id, ownerUid, category: 'tree', address: '1 Hope St', lat: 41.83, lng: -71.4, photo: 'https://x.test/p.jpg', timestamp: { seconds: Date.parse('2026-12-30T16:30:00Z') / 1000 }, status: 'pending', ...o }) as unknown as ReportDoc;
 
-function fake(o: { walks?: { uid: string; checks: ReturnType<typeof check>[] }[]; reports?: ReportDoc[]; users?: Record<string, object> } = {}) {
+function fake(o: { walks?: { uid: string; checks: ReturnType<typeof check>[]; patrols?: object[] }[]; reports?: ReportDoc[]; users?: Record<string, object> } = {}) {
   return {
-    listStormWalks: vi.fn(async () => o.walks ?? []), listReports: vi.fn(async () => o.reports ?? []),
+    listStormWalks: vi.fn(async () => (o.walks ?? []).map((w) => ({ patrols: [], drains: [], ...w }))), listReports: vi.fn(async () => o.reports ?? []),
     getUser: vi.fn(async (uid: string) => o.users?.[uid] ?? null),
   } as unknown as Store & { listStormWalks: ReturnType<typeof vi.fn>; getUser: ReturnType<typeof vi.fn>; listReports: ReturnType<typeof vi.fn> };
 }
@@ -30,6 +30,11 @@ describe('storm watch: players', () => {
     expect(w.players[0].reports[0]).toMatchObject({ id: 'r1', status: 'submitted', portalCaseId: 'PVD2026-1', filedAt: '2026-12-30T16:35:00.000Z' });
     expect(w.players[1].hood).toBe('College Hill');
     expect(w.page).toBeNull(); // no analytics token here
+  });
+
+  it('a patrol makes someone a player, with no place to show', async () => {
+    const s = fake({ walks: [{ uid: 'g1', checks: [], patrols: [{ id: 'patrol-1', minutes: 40, day: '2026-12-30', at: '2026-12-30T15:00:00.000Z' }] }], users: { g1: { email: null } } });
+    expect((await stormWatch(env, s, NOW)).players[0]).toMatchObject({ uid: 'g1', points: 40, hood: null, last: '2026-12-30T15:00:00.000Z', patrols: [{ minutes: 40 }] });
   });
 
   it('takes the points back for junk, leaves out a claimed guest and keeps the other numbers', async () => {

@@ -1,24 +1,33 @@
 /**
  * storm.ts — the After-Storm Walk (docs/api.md; dates in shared/storm.ts, points in shared/stormPoints.ts).
  *
- *   POST /api/storm/checkin   corners a walker stood at and tapped "Check in" → this account's whole list
- *   GET  /api/storm/me        that list
+ *   POST /api/storm/patrol    routes a walker picked, walked and marked clear → everything this account did
+ *   POST /api/storm/drain     a blocked drain they cleared themselves: a photo before and one after → everything too
+ *   POST /api/storm/checkin   corners tapped "Check in" at, before patrols replaced that (Dec 29) → this account's corners
+ *   GET  /api/storm/me        all of it
  *   GET  /api/storm/crew      how many people went out and what they found, citywide: public
  *
- * A check-in is a tap: no photo, nothing for the city, no report. We keep the corner and the day, in one document per walker.
+ * None of it is a report, and nothing goes to the city. The two drain photos are looked at and not kept. One document per walker. Of a patrol we keep its minutes and the day;
+ * the route stays on the phone, because it starts at somebody's door.
  *
  * Firestore, per request: 1 read, then 1 write for the list and 1 for the crew's count of each day in it. Nothing new
  * costs the read alone.
  */
-import type { Store } from './contracts.js';
+import type { Env, StormWalkDoc, Store } from './contracts.js';
 import type { AuthUser } from './auth.js';
+import { allow } from './authmail.js';
+import { drainCleared, photoReadable, type ModerationPhoto } from './moderation.js';
 import { etDate, etMidnight } from './quota.js';
 import { inCity } from '../../shared/neighborhoods.js';
 import { STORM_KINDS, STORM_START, inStorm, stormPhotosOpen } from '../../shared/storm.js';
-import type { StormCheck } from '../../shared/stormPoints.js';
+import { PATROL_MAX, drainBonus, type StormCheck, type StormPatrol } from '../../shared/stormPoints.js';
 
 /** Check-ins kept per person and day, far more than anyone walks: only there so the document stays small. */
 export const DAY_MAX = 150;
+/** Minutes on patrol kept per person and day: ten hours. The rest is left out without an error. */
+export const DAY_MINUTES = 600;
+/** Drain photo checks per person in 24 hours, tries included: each one costs money. */
+export const DAY_DRAINS = 40;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -28,12 +37,15 @@ const hashed = async (s: string) => `h${[...new Uint8Array(await crypto.subtle.d
 
 // ── POST /api/storm/checkin ─────────────────────────────────
 
-/** One corner as the phone sends it, or null: about 10 m exact, inside the city, on a day of the walk that has come. */
+/** A day of the walk that has come. */
+const isDay = (day: unknown, today: string): day is string => typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && day <= today && inStorm(`${day}T12:00:00-05:00`);
+
+/** One corner as the phone sends it, or null: about 10 m exact, inside the city. */
 function readPlace(x: unknown, today: string): Omit<StormCheck, 'at'> | null {
   const { corner, lat, lng, day } = (x ?? {}) as Record<string, unknown>;
   if (typeof corner !== 'string' || !/^[\w-]{1,24}$/.test(corner)) return null;
   if (typeof lat !== 'number' || typeof lng !== 'number' || !inCity(lat, lng)) return null;
-  if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day) || day > today || !inStorm(`${day}T12:00:00-05:00`)) return null;
+  if (!isDay(day, today)) return null;
   return { corner, lat: Math.round(lat * 1e4) / 1e4, lng: Math.round(lng * 1e4) / 1e4, day };
 }
 
@@ -58,26 +70,99 @@ export async function checkIn(request: Request, store: Store, auth: AuthUser): P
       news.set(p.day, (news.get(p.day) ?? 0) + 1);
     }
     if (!news.size) return json({ checks });
-    if (await store.saveStormWalk(auth.uid, checks, walk.rev)) {
+    if (await store.saveStormWalk(auth.uid, { ...walk, checks }, walk.rev)) {
       const me = await hashed(auth.uid);
       for (const [day, n] of news) await wentOut(store, me, day, n);
       return json({ checks });
     } // else another phone or tab of theirs saved meanwhile: read again
   }
-  const r = json({ error: 'busy', retryAfterSec: 5 }, 503);
-  r.headers.set('retry-after', '5');
-  return r;
+  return busy();
+}
+const busy = () => { const r = json({ error: 'busy', retryAfterSec: 5 }, 503); r.headers.set('retry-after', '5'); return r; };
+
+// ── POST /api/storm/patrol ──────────────────────────────────
+
+function readPatrol(x: unknown, today: string): Omit<StormPatrol, 'at'> | null {
+  const { id, minutes, day } = (x ?? {}) as Record<string, unknown>;
+  if (typeof id !== 'string' || !/^[\w-]{8,40}$/.test(id) || !isDay(day, today)) return null;
+  if (typeof minutes !== 'number' || minutes < 5 || minutes > PATROL_MAX || minutes % 5) return null;
+  return { id, minutes, day };
 }
 
-/** A guest signed in (guest.ts): their corners join the account's, each once a day. The crew's count keeps knowing them
+/** A list, like check-ins: patrols finished offline go together. Each counts once, by its id. */
+export async function patrol(request: Request, store: Store, auth: AuthUser): Promise<Response> {
+  const now = Date.now();
+  if (!stormPhotosOpen(now)) return json({ error: 'storm_closed' }, 403);
+  const body = await request.json().catch(() => null) as { patrols?: unknown } | null;
+  const today = etDate(now), sent = Array.isArray(body?.patrols) ? body.patrols : [];
+  if (!sent.length || sent.length > 50) return json({ error: 'invalid_patrols', field: 'patrols' }, 400);
+  const done = sent.map((x) => readPatrol(x, today));
+  if (done.some((p) => !p)) return json({ error: 'invalid_patrol', field: 'patrols' }, 400);
+
+  for (let i = 0; i < 6; i++) {
+    const walk = await store.getStormWalk(auth.uid), patrols = [...walk.patrols], news = new Map<string, number>();
+    for (const p of done as Omit<StormPatrol, 'at'>[]) {
+      if (patrols.some((x) => x.id === p.id) || patrols.reduce((m, x) => m + (x.day === p.day ? x.minutes : 0), p.minutes) > DAY_MINUTES) continue;
+      patrols.push({ ...p, at: new Date(now).toISOString() });
+      news.set(p.day, (news.get(p.day) ?? 0) + 1);
+    }
+    const all = { checks: walk.checks, patrols, drains: walk.drains };
+    if (!news.size) return json(all);
+    if (await store.saveStormWalk(auth.uid, all, walk.rev)) {
+      const me = await hashed(auth.uid);
+      for (const [day, n] of news) await wentOut(store, me, day, n);
+      return json(all);
+    }
+  }
+  return busy();
+}
+
+// ── POST /api/storm/drain ───────────────────────────────────
+
+/** Two photos of one drain, blocked and then clear. The AI check says whether they show that; when it can't answer, they
+ *  get the points: they did the work. Same id again: same answer, no second check. */
+export async function drain(request: Request, env: Env, store: Store, auth: AuthUser): Promise<Response> {
+  const now = Date.now();
+  if (!stormPhotosOpen(now)) return json({ error: 'storm_closed' }, 403);
+  const form = await request.formData().catch(() => null), id = form?.get('id'), day = form?.get('day');
+  if (!form || typeof id !== 'string' || !/^[\w-]{8,40}$/.test(id) || !isDay(day, etDate(now))) return json({ error: 'invalid_drain' }, 400);
+  const photos: ModerationPhoto[] = [];
+  for (const k of ['before', 'after']) {
+    const f = form.get(k);
+    if (!(f instanceof File) || !f.size || f.size > 3_500_000) return json({ error: 'invalid_photo', field: k }, 400);
+    const p = { bytes: new Uint8Array(await f.arrayBuffer()), contentType: f.type };
+    if (!photoReadable(p)) return json({ error: 'invalid_photo', field: k }, 400);
+    photos.push(p);
+  }
+  const all = (w: StormWalkDoc) => ({ checks: w.checks, patrols: w.patrols, drains: w.drains });
+  let walk = await store.getStormWalk(auth.uid);
+  if (walk.drains.some((d) => d.id === id)) return json(all(walk));
+  if (!(await allow(store, `drain_${await hashed(auth.uid)}`, { n: DAY_DRAINS, windowMs: 24 * 60 * 60_000 }))) return json({ error: 'rate_limited' }, 429);
+  const ok = await drainCleared(env, photos[0], photos[1], store).catch((e) => { console.error('[storm] drain check failed', e); return true; });
+  if (!ok) return json({ error: 'not_clear' }, 422);
+  for (let i = 0; i < 6; i++) {
+    if (i) walk = await store.getStormWalk(auth.uid);
+    if (walk.drains.some((d) => d.id === id)) return json(all(walk));
+    const next = { ...all(walk), drains: [...walk.drains, { id, day, at: new Date(now).toISOString(), x: drainBonus(Math.random()) }] };
+    if (await store.saveStormWalk(auth.uid, next, walk.rev)) {
+      await wentOut(store, await hashed(auth.uid), day, 0);
+      return json(next);
+    }
+  }
+  return busy();
+}
+
+/** A guest signed in (guest.ts): their patrols, drains and corners join the account's, a corner once a day. The crew's count keeps knowing them
  *  as the guest for the days before, so someone out again after claiming can count as two people. */
 export async function mergeStormWalk(store: Store, from: string, to: string): Promise<void> {
-  const theirs = (await store.getStormWalk(from)).checks;
-  if (!theirs.length) return;
+  const { checks: theirs, patrols: walked, drains } = await store.getStormWalk(from);
+  if (!theirs.length && !walked.length && !drains.length) return;
   for (let i = 0; i < 6; i++) {
     const walk = await store.getStormWalk(to), mine = new Set(walk.checks.map((c) => `${c.day} ${c.corner}`));
     const news = theirs.filter((c) => !mine.has(`${c.day} ${c.corner}`));
-    if (!news.length) return;
+    const more = walked.filter((p) => !walk.patrols.some((x) => x.id === p.id));
+    const dry = drains.filter((d) => !walk.drains.some((x) => x.id === d.id));
+    if (!news.length && !more.length && !dry.length) return;
     const ats = new Set<string>();
     const checks = [...walk.checks, ...news].sort((a, b) => a.at.localeCompare(b.at)).map((c) => {
       let at = c.at;
@@ -85,7 +170,7 @@ export async function mergeStormWalk(store: Store, from: string, to: string): Pr
       ats.add(at);
       return { ...c, at };
     });
-    if (await store.saveStormWalk(to, checks, walk.rev)) return;
+    if (await store.saveStormWalk(to, { checks, patrols: [...walk.patrols, ...more].sort((a, b) => a.at.localeCompare(b.at)), drains: [...walk.drains, ...dry] }, walk.rev)) return;
   }
   throw new Error('storm walk busy');
 }
@@ -94,7 +179,8 @@ export async function mergeStormWalk(store: Store, from: string, to: string): Pr
 
 /** Open after the event too, for the postcard. */
 export async function myStorm(store: Store, auth: AuthUser): Promise<Response> {
-  return json({ checks: (await store.getStormWalk(auth.uid)).checks });
+  const { checks, patrols, drains } = await store.getStormWalk(auth.uid);
+  return json({ checks, patrols, drains });
 }
 
 // ── GET /api/storm/crew ─────────────────────────────────────

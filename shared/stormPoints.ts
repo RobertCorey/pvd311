@@ -1,16 +1,25 @@
 /**
  * Points for the After-Storm Walk (dates: shared/storm.ts). The one copy of the rules: the Worker uses them to refuse a
  * second score, the app to show the total. Pure: no clock, no network.
- *   Checking in at a corner: 5, for a tap while standing there. A problem: 20 as soon as they tap Send (Rob, 2026-12-28).
+ *   A patrol: a point a minute, for picking a route, walking it and marking it clear at its end, so a longer one is worth
+ *   more (Rob, 2026-12-29). A problem: 20 as soon as they tap Send, on a patrol or not (Rob, 2026-12-28).
  *   They don't wait for the city. When the AI check calls it junk, or a person turns it down, the 20 are taken back; a
- *   person who then sends it on after all gives them back. Finding something always beats covering ground.
- *   One check-in and one of each kind of problem per place, person and New York day. The same photo never counts twice.
+ *   person who then sends it on after all gives them back.
+ *   One of each kind of problem per place, person and New York day. The same photo never counts twice.
+ *   A blocked drain they cleared themselves, a photo before and one after: the 20 times a bonus that
+ *   is drawn when the photos pass, 2, 3 or 5 (Rob, 2026-12-29: randomness, a drain clear bonus). The question whether it
+ *   is safe comes first and never mentions points. It never goes to the city: there is nothing left to fix.
+ *   Before patrols (the first day until the evening) a tap at a corner was a check-in for 5. Those keep their points.
  *   No cap, and nothing compares people.
  */
 import { stormPhotosOpen } from './storm.js';
 
 export const CHECKIN_POINTS = 5;
 export const PROBLEM_POINTS = 20;
+/** What a walk of this many minutes counts for: whole fives, so the card and the score say the same round number. */
+export const patrolMinutes = (minutes: number): number => Math.min(PATROL_MAX, Math.max(5, Math.round(minutes / 5) * 5));
+/** The longest patrol, in minutes. */
+export const PATROL_MAX = 240;
 /** Two places this close on one day are the same place, unless both name a corner. */
 export const SPOT_METERS = 40;
 /** dHashes this many bits apart or fewer are the same photo. */
@@ -19,6 +28,12 @@ export const SAME_PHOTO_BITS = 4;
 export interface StormPlace { corner: string | null; lat: number | null; lng: number | null }
 /** One check-in, as GET /api/storm/me returns it. `at` is when the server got it, unique per person. */
 export interface StormCheck { corner: string; lat: number; lng: number; day: string; at: string }
+/** One route walked and marked clear. How long and which day, never where. `id` comes from the phone. */
+export interface StormPatrol { id: string; minutes: number; day: string; at: string }
+/** A blocked drain cleared by hand (or foot). */
+export interface StormDrain { id: string; day: string; at: string; /** The bonus drawn. */ x: number }
+/** The bonus for a number from 0 up to 1. */
+export const drainBonus = (r: number): number => (r < 0.55 ? 2 : r < 0.85 ? 3 : 5);
 /** What scoring needs of a GET /api/me/reports item. */
 export interface StormReport {
   lat: number | null; lng: number | null; createdAt: string | null; status: string; category?: string;
@@ -60,7 +75,7 @@ export function samePhoto(a: string | null, b: string | null): boolean {
 }
 
 /** The whole event's score. Order of the lists doesn't matter; a corner listed twice on one day counts once. */
-export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly StormReport[]; found?: readonly StormFound[] }): { points: number; checkins: number; /** With the city. */ problems: number } {
+export function stormScore(o: { checks: readonly StormCheck[]; patrols?: readonly Pick<StormPatrol, 'id' | 'minutes'>[]; drains?: readonly Pick<StormDrain, 'id' | 'x'>[]; reports: readonly StormReport[]; found?: readonly StormFound[] }): { points: number; checkins: number; /** On patrol, in all. */ minutes: number; /** With the city. */ problems: number } {
   const sent: (StormReport & { day: string })[] = [];
   for (const r of [...o.reports].sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''))) {
     if (stormOff(r) || !r.createdAt || !stormPhotosOpen(Date.parse(r.createdAt))) continue;
@@ -70,13 +85,15 @@ export function stormScore(o: { checks: readonly StormCheck[]; reports: readonly
     else if (r.status === 'sent') same.status = 'sent';
   }
   const checkins = new Set(o.checks.map((c) => `${c.day} ${c.corner}`)).size;
+  const bonus = [...new Map((o.drains ?? []).map((d) => [d.id, d.x])).values()].reduce((a, b) => a + b, 0);
+  const minutes = [...new Map((o.patrols ?? []).map((p) => [p.id, p.minutes])).values()].reduce((a, b) => a + b, 0);
   const found: StormFound[] = [];
   for (const f of o.found ?? []) {
     const kind = drainKind(f.what), here = (x: StormPlace & { day: string }) => x.day === f.day && sameSpot(x, f);
     if (found.some((x) => drainKind(x.what) === kind && here(x)) || sent.some((x) => x.day === f.day && drainKind(x.category) === kind && near(x, f))) continue;
     found.push(f);
   }
-  return { points: checkins * CHECKIN_POINTS + (found.length + sent.length) * PROBLEM_POINTS, checkins, problems: sent.filter((s) => s.status === 'sent').length };
+  return { points: minutes + checkins * CHECKIN_POINTS + (found.length + sent.length + bonus) * PROBLEM_POINTS, checkins, minutes, problems: sent.filter((s) => s.status === 'sent').length };
 }
 
 /** Levels, lowest first: `id` is the i18n key of the name. */

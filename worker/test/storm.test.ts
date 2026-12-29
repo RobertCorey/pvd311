@@ -8,12 +8,18 @@ vi.mock('../src/auth', async (orig) => ({
   userFromRequest: async (_env: unknown, req: Request) => { const t = (req.headers.get('authorization') ?? '').replace(/^Bearer /, ''); return t ? user(t) : null; },
 }));
 
+const ai = vi.hoisted(() => ({ ok: true as boolean | null, calls: 0 }));
+vi.mock('../src/moderation', async (orig) => ({
+  ...(await orig<typeof import('../src/moderation')>()),
+  drainCleared: async () => { ai.calls++; if (ai.ok === null) throw new Error('down'); return ai.ok; },
+}));
+
 import { handleApi } from '../src/api';
 import { DAY_MAX, _test, stormReported } from '../src/storm';
 import { etDate } from '../src/quota';
 import { createStore } from '../src/firestore';
 import type { Env, Store } from '../src/contracts';
-import { STORM_LEVELS, etDay, samePhoto, sameSpot, stormLevel, stormScore, type StormCheck, type StormReport } from '../../shared/stormPoints';
+import { STORM_LEVELS, drainBonus, etDay, samePhoto, sameSpot, stormLevel, patrolMinutes, stormScore, type StormCheck, type StormDrain, type StormPatrol, type StormReport } from '../../shared/stormPoints';
 
 const env = {} as Env;
 const NOON = '2026-12-29T17:00:00Z'; // Tue 12:00 EST, the walk's first day
@@ -23,16 +29,16 @@ const at = (corner: string, o: object = {}) => ({ corner, ...A, day: '2026-12-29
 
 /** Counts Firestore reads and writes the way it bills them. */
 function memStore() {
-  const walks = new Map<string, { checks: StormCheck[]; rev: string }>();
+  const walks = new Map<string, { checks: StormCheck[]; patrols: StormPatrol[]; drains: StormDrain[]; rev: string }>();
   const meta = new Map<string, any>();
   const io = { reads: 0, writes: 0 };
   let rev = 0;
   const store = {
-    getStormWalk: async (uid: string) => { io.reads++; const w = walks.get(uid); return w ? structuredClone(w) : { checks: [], rev: null }; },
-    saveStormWalk: async (uid: string, checks: StormCheck[], was: string | null) => {
+    getStormWalk: async (uid: string) => { io.reads++; const w = walks.get(uid); return w ? structuredClone(w) : { checks: [], patrols: [], drains: [], rev: null }; },
+    saveStormWalk: async (uid: string, walk: { checks: StormCheck[]; patrols: StormPatrol[]; drains: StormDrain[] }, was: string | null) => {
       if ((walks.get(uid)?.rev ?? null) !== was) return false;
       io.writes++;
-      walks.set(uid, { checks: structuredClone(checks), rev: String(++rev) });
+      walks.set(uid, { ...structuredClone(walk), rev: String(++rev) });
       return true;
     },
     bumpStormCrew: async (day: string, person: string, n: number) => {
@@ -123,6 +129,78 @@ describe('POST /api/storm/checkin', () => {
   });
 });
 
+describe('POST /api/storm/patrol', () => {
+  const post = async (s: Mem, who: string | null, patrols: unknown) => {
+    const r = (await handleApi(new Request('https://api.test/api/storm/patrol', { method: 'POST', body: JSON.stringify({ patrols }), headers: who ? { authorization: `Bearer ${who}` } : {} }), env, { store: s.store }))!;
+    return { status: r.status, body: await r.json() as any };
+  };
+  const p = (id: string, o: object = {}) => ({ id: `patrol-${id}`, minutes: 40, day: '2026-12-29', ...o });
+
+  it('keeps the minutes and the day, never the route; once each; and leaves the check-ins of before alone', async () => {
+    const s = memStore();
+    await checkIn(s, 'ann', [at('a')]);
+    const { status, body } = await post(s, 'ann', [p('1', { path: [[41.8, -71.4]], minutes: 45 })]);
+    expect(status).toBe(200);
+    expect(body.patrols).toEqual([{ id: 'patrol-1', minutes: 45, day: '2026-12-29', at: '2026-12-29T17:00:00.000Z' }]);
+    expect(body.checks).toHaveLength(1);
+    expect(s.io).toEqual({ reads: 2, writes: 4 });
+    expect((await post(s, 'ann', [p('1', { minutes: 45 })])).body).toEqual(body);
+    expect(s.io).toEqual({ reads: 3, writes: 4 }); // a retry writes nothing
+    expect(stormScore({ ...body, reports: [] })).toMatchObject({ points: 50, minutes: 45 });
+    expect((await checkIn(s, 'ann', [at('b')])).status).toBe(200); // an old page still open
+    expect(s.walks.get('ann')!.patrols).toHaveLength(1);
+    const crew = await (await handleApi(new Request('https://api.test/api/storm/crew'), env, { store: s.store }))!.json();
+    expect(crew).toMatchObject({ today: 1, clears: 3 });
+  });
+
+  it('refuses what is not a patrol, and keeps ten hours a day', async () => {
+    const s = memStore();
+    expect((await post(s, null, [p('1')])).status).toBe(401);
+    for (const patrols of [undefined, [], Array(51).fill(p('1'))]) expect(await post(s, 'ann', patrols)).toMatchObject({ status: 400, body: { error: 'invalid_patrols' } });
+    for (const o of [{ id: 'x' }, { minutes: 0 }, { minutes: 42 }, { minutes: 245 }, { minutes: '40' }, { day: '2026-12-30' }]) expect(await post(s, 'ann', [p('1'), p('2', o)])).toMatchObject({ status: 400, body: { error: 'invalid_patrol' } });
+    expect(s.io).toEqual({ reads: 0, writes: 0 });
+    expect((await post(s, 'ann', Array.from({ length: 6 }, (_, i) => p(String(i), { minutes: 120 })))).body.patrols).toHaveLength(5);
+    vi.setSystemTime(new Date('2027-01-05T05:00:00Z'));
+    expect((await post(s, 'ann', [p('9')])).status).toBe(403);
+  });
+});
+
+describe('POST /api/storm/drain', () => {
+  const post = async (s: Mem, o: Record<string, string | File> = {}) => {
+    const f = new FormData(), pic = () => new File([new Uint8Array(9)], 'p.jpg', { type: 'image/jpeg' });
+    for (const [k, v] of Object.entries({ id: 'drain-01', day: '2026-12-29', before: pic(), after: pic(), ...o })) f.set(k, v);
+    const r = (await handleApi(new Request('https://api.test/api/storm/drain', { method: 'POST', body: f, headers: { authorization: 'Bearer ann' } }), env, { store: s.store }))!;
+    return { status: r.status, body: await r.json() as any };
+  };
+  const mem = () => { const s = memStore(); return s; };
+  beforeEach(() => { ai.ok = true; ai.calls = 0; });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('two photos that pass draw a bonus once; the photos are not kept and nothing is reported', async () => {
+    const s = mem();
+    vi.spyOn(Math, 'random').mockReturnValue(0.9);
+    const { status, body } = await post(s);
+    expect(status).toBe(200);
+    expect(body.drains).toEqual([{ id: 'drain-01', day: '2026-12-29', at: '2026-12-29T17:00:00.000Z', x: 5 }]);
+    expect(stormScore({ ...body, reports: [] }).points).toBe(100);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    expect((await post(s)).body).toEqual(body); // sent again: no second draw, no second check
+    expect(ai.calls).toBe(1);
+    expect([0, 0.54, 0.55, 0.84, 0.85, 0.99].map(drainBonus)).toEqual([2, 2, 3, 3, 5, 5]);
+  });
+
+  it('photos that show something else earn nothing; a check that is down does not cost them the points', async () => {
+    const s = mem();
+    ai.ok = false;
+    expect(await post(s)).toMatchObject({ status: 422, body: { error: 'not_clear' } });
+    expect(s.walks.size).toBe(0);
+    ai.ok = null;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await post(s)).body.drains).toHaveLength(1);
+    for (const o of [{ id: 'x' }, { day: '2026-12-30' }, { after: 'no' }, { after: new File(['a'], 'a.svg', { type: 'image/svg+xml' }) }]) expect((await post(s, o)).status).toBe(400);
+  });
+});
+
 describe('GET /api/storm/crew', () => {
   const crew = async (s: Mem) => { const r = (await handleApi(new Request('https://api.test/api/storm/crew'), env, { store: s.store }))!; return { status: r.status, text: await r.text() }; };
 
@@ -170,14 +248,14 @@ describe('Firestore requests (firestore.ts)', () => {
     expect(sent.writes).toMatchObject([{ updateMask: { fieldPaths: [] } /* without it the commit would empty the document */, updateTransforms: [{ fieldPath: 'tries', increment: { integerValue: '1' } }, { fieldPath: 'd20261229', increment: { integerValue: '1' } }] }]);
     await store.bumpStormCrew('2026-12-29', 'hann', 0);
     expect(sent.writes).toMatchObject([{ updateMask: { fieldPaths: [] }, updateTransforms: [{ fieldPath: 'days.d20261229.hann', increment: { integerValue: '0' } }] }]);
-    expect(await store.saveStormWalk('ann', [], 'rev1')).toBe(true);
+    expect(await store.saveStormWalk('ann', { checks: [], patrols: [], drains: [] }, 'rev1')).toBe(true);
     expect(sent.writes.map((w: any) => [w.update.name.split('/').slice(-2).join('/'), w.currentDocument])).toEqual([['stormWalks/ann', { updateTime: 'rev1' }]]);
     for (const status of ['FAILED_PRECONDITION', 'ALREADY_EXISTS', 'ABORTED']) {
       reply = () => Response.json({ error: { status } }, { status: 409 });
-      expect(await store.saveStormWalk('ann', [], null)).toBe(false);
+      expect(await store.saveStormWalk('ann', { checks: [], patrols: [], drains: [] }, null)).toBe(false);
     }
     reply = () => Response.json({ error: { status: 'RESOURCE_EXHAUSTED' } }, { status: 429 });
-    await expect(store.saveStormWalk('ann', [], null)).rejects.toThrow('429');
+    await expect(store.saveStormWalk('ann', { checks: [], patrols: [], drains: [] }, null)).rejects.toThrow('429');
   });
 });
 
@@ -221,6 +299,11 @@ describe('shared/stormPoints.ts', () => {
     expect(samePhoto('f0e1d2c3b4a59687', 'f0e1d2c3b4a59678')).toBe(false); // 8 bits
     expect(samePhoto('0000000000000000', '0000000000000001')).toBe(false); // two black frames
     expect(samePhoto(null, 'f0e1d2c3b4a59687')).toBe(false);
+  });
+  it('a patrol is a point a minute, in whole fives, counted once', () => {
+    expect([1, 17.4, 43, 118, 900].map(patrolMinutes)).toEqual([5, 15, 45, 120, 240]);
+    const p = { id: 'patrol-1', minutes: 40 };
+    expect(stormScore({ checks: [c()], patrols: [p, p, { id: 'patrol-2', minutes: 20 }], reports: [r({})] }).points).toBe(85);
   });
   it('levels, and the same New York day as the quota', () => {
     expect(stormLevel(0)).toEqual({ level: null, next: STORM_LEVELS[0] });
