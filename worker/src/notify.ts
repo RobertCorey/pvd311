@@ -3,45 +3,52 @@
  * the owner's phones) says.
  *   reporterEmail (unless the owning account turned email updates off)
  *   + followerUids → users/{uid}.email when that account's prefs.emailUpdates is on
+ * Someone with several reports in play gets their updates combined (mailqueue.ts).
  * De-duplicated, lowercase. Never throws (a broken user doc just drops that recipient). A mail can be worded twice:
  * the owner's ("your request") and the followers' ("a report you follow") — notifyReport's `followers`.
  * Every resident mail's footer links to Account → Updates (updatesLine), the one place to change what we send.
  */
-import type { ReportDoc, Store, Mailer } from './contracts.js';
+import type { QueuedMail, ReportDoc, Store, Mailer, UserDoc } from './contracts.js';
 import type { EmailKind } from './emaillog.js';
 import type { PushPayload } from './push.js';
+import { holdForReporter } from './mailqueue.js';
 
 /** Who gets a report's mail, each marked `follower` unless it is the reporter's own address. */
-export async function recipientsFor(store: Store, report: ReportDoc, opts: { excludeOwner?: boolean } = {}): Promise<{ to: string; follower: boolean }[]> {
-  const out = new Map<string, boolean>();
-  const add = (e: string | null | undefined, follower: boolean) => { if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !out.has(e.toLowerCase())) out.set(e.toLowerCase(), follower); };
+export async function recipientsFor(store: Store, report: ReportDoc, opts: { excludeOwner?: boolean } = {}): Promise<{ to: string; follower: boolean; user: UserDoc | null }[]> {
+  const out = new Map<string, { follower: boolean; user: UserDoc | null }>();
+  const add = (e: string | null | undefined, follower: boolean, user: UserDoc | null) => { if (e && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && !out.has(e.toLowerCase())) out.set(e.toLowerCase(), { follower, user }); };
   try {
-    let ownerOptedOut = false;
+    let ownerOptedOut = false, ownerDoc: UserDoc | null = null;
     if (report.ownerUid && !opts.excludeOwner) {
-      const owner = await store.getUser(report.ownerUid).catch(() => null);
-      ownerOptedOut = owner?.prefs?.emailUpdates === false;
+      ownerDoc = await store.getUser(report.ownerUid).catch(() => null);
+      ownerOptedOut = ownerDoc?.prefs?.emailUpdates === false;
     }
-    if (!ownerOptedOut && !opts.excludeOwner) add(report.reporterEmail, false);
+    if (!ownerOptedOut && !opts.excludeOwner) add(report.reporterEmail, false, ownerDoc);
     const ownerEmail = opts.excludeOwner ? report.reporterEmail?.toLowerCase() ?? null : null;
     for (const uid of (report.followerUids ?? []).slice(0, 200)) {
       if (uid === report.ownerUid) continue;
       const u = await store.getUser(uid).catch(() => null);
-      if (u?.email && u.prefs?.emailUpdates !== false && u.email.toLowerCase() !== ownerEmail) add(u.email, true);
+      if (u?.email && u.prefs?.emailUpdates !== false && u.email.toLowerCase() !== ownerEmail) add(u.email, true, u);
     }
   } catch (e) {
     console.error('[notify] recipients failed', e);
   }
-  return [...out].map(([to, follower]) => ({ to, follower }));
+  return [...out].map(([to, r]) => ({ to, ...r }));
 }
 
 /** Send one reporter-facing email to everyone who should hear about this report — followers get `followers`' wording
- *  when given. Gated inside mailer.sendTo. */
-export async function notifyReport(store: Store, mailer: Mailer, report: ReportDoc, subject: string, html: string, opts?: { replyTo?: string; excludeOwner?: boolean; kind?: EmailKind; followers?: { subject: string; html: string } }): Promise<number> {
+ *  when given. `news` = the same update in a line, for the combined email of someone with several reports; without it
+ *  the mail always goes at once. Gated inside mailer.sendTo. */
+export async function notifyReport(store: Store, mailer: Mailer, report: ReportDoc, subject: string, html: string, opts?: { replyTo?: string; excludeOwner?: boolean; kind?: EmailKind; followers?: { subject: string; html: string }; news?: Pick<QueuedMail, 'line' | 'quote' | 'receipt'> }): Promise<number> {
   const to = await recipientsFor(store, report, { excludeOwner: opts?.excludeOwner });
   const meta = { kind: opts?.kind, reportId: report.id, caseId: report.portalCaseId ?? report.cityCaseId ?? null };
   for (const r of to) {
     const m = r.follower && opts?.followers ? opts.followers : { subject, html };
-    await mailer.sendTo(r.to, m.subject, m.html, { ...(opts?.replyTo ? { replyTo: opts.replyTo } : {}), ...meta });
+    const replyTo = opts?.replyTo ? { replyTo: opts.replyTo } : {};
+    if (opts?.news && opts.kind && await holdForReporter(store, r.to, r.user, {
+      ...opts.news, kind: opts.kind, reportId: report.id, caseId: meta.caseId, category: report.category, address: report.address, follower: r.follower, mail: { ...m, ...replyTo },
+    })) continue;
+    await mailer.sendTo(r.to, m.subject, m.html, { ...replyTo, ...meta });
   }
   return to.length;
 }

@@ -243,6 +243,13 @@ async function ownerAnswer(env: Env, deps: { store: Store; mailer: Mailer }, rep
   return { kind: 'answer', caseId, reportId: report.id, outcome };
 }
 
+/** The city's mail as one entry of a combined email: its two form letters in a line, anything else in its own words. */
+function cityNews(cls: { kind: CityMailKind; dept: string | null }, body: string, attachments: number): { line: string; quote: string | null; receipt?: boolean } {
+  if (cls.kind === 'receipt') return { line: 'The city confirmed it has the report.', quote: null, receipt: true };
+  if (cls.kind === 'routed') return { line: cls.dept ? `The city sent it to ${cls.dept}.` : 'The city is routing it to a department.', quote: null };
+  return { line: `The city wrote${attachments ? ' (with an attachment, which we do not pass along)' : ''}:`, quote: body };
+}
+
 async function forwardToReporter(env: Env, deps: { store: Store; mailer: Mailer }, report: ReportDoc, mail: InboundMail, caseId: string): Promise<{ recipients: number; at: string; cityKind: CityMailKind }> {
   const { store, mailer } = deps;
   const at = new Date().toISOString();
@@ -264,7 +271,7 @@ async function forwardToReporter(env: Env, deps: { store: Store; mailer: Mailer 
 
   // An ask goes to the owner as "the city needs more information" (syncCityAsks below); followers get the usual copy.
   const ask = cls.kind === 'ask';
-  let recipients = await notifyReport(store, mailer, report, `Providence 311 on your report ${caseId}${tail}`, copy('your'), { replyTo: env.RELAY_ADDRESS ?? undefined, excludeOwner: ask, kind: 'city_copy', followers });
+  let recipients = await notifyReport(store, mailer, report, `Providence 311 on your report ${caseId}${tail}`, copy('your'), { replyTo: env.RELAY_ADDRESS ?? undefined, excludeOwner: ask, kind: 'city_copy', followers, news: cityNews(cls, body, mail.attachments) });
 
   const entry: CityMessage = { at, from: mail.from, subject: mail.subject.slice(0, 300), text: mail.text.slice(0, MAX_TEXT), caseId, kind: cls.kind, dept: cls.dept, by: cls.by, messageId: mail.messageId };
   const messages = [...(report.cityMessages ?? []).slice(-(MAX_STORED - 1)), entry];

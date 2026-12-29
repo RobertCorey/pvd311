@@ -10,7 +10,7 @@
 import { TERMINAL_PORTAL_STATUS } from './contracts.js';
 import type { Report, ReportStatus } from '../../shared/types.js';
 import type { StormCheck } from '../../shared/stormPoints.js';
-import type { Store, AuthStore, Env, ReportDoc, PortalDraft, StormNotify, UserDoc } from './contracts.js';
+import type { Store, AuthStore, Env, MailQueueDoc, ReportDoc, PortalDraft, StormNotify, UserDoc } from './contracts.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailRecord } from './emaillog.js';
 
@@ -599,6 +599,21 @@ export function createStore(env: Env): Store {
       const token = await getAccessToken(env);
       const resp = await fetch(`${docBase(env)}/stormNotify/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } });
       if (!resp.ok && resp.status !== 404) throw new Error(`dropStormNotify: ${resp.status}`);
+    },
+
+    async getMailQueue(key) {
+      const doc = await getDoc(env, `mailQueue/${key}`);
+      return { doc: doc ? (decodeFields(doc.fields ?? {}) as unknown as MailQueueDoc) : null, rev: doc?.updateTime ?? null };
+    },
+    async saveMailQueue(key, q, rev): Promise<boolean> {
+      return (await commit(env, [
+        { update: { name: docName(env, `mailQueue/${key}`), fields: encodeFields({ ...q }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
+      ])) !== null;
+    },
+    async listDueMailQueues(now, limit) {
+      // A null dueAt (nothing waiting) never matches a number range, so an idle queue costs no reads.
+      const docs = await runQuery(env, { from: [{ collectionId: 'mailQueue' }], where: fieldFilter('dueAt', 'LESS_THAN_OR_EQUAL', { integerValue: String(now) }), select: { fields: [{ fieldPath: 'dueAt' }] }, limit });
+      return docs.map((d) => d.name.split('/').pop() as string);
     },
 
     async putPhoto(id, bytes, contentType): Promise<void> {

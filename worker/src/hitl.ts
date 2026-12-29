@@ -16,6 +16,7 @@ import { actionUrl } from './email.js';
 import { moderate, photoReadable, type ModerationPhoto } from './moderation.js';
 import { logEvent } from './health.js';
 import { accountStanding } from './me.js';
+import { holdForReporter, holdReview } from './mailqueue.js';
 
 /** Decide whether this report can go straight to the portal. */
 export async function needsHumanApproval(store: Store, env: Env, report: ReportDoc): Promise<boolean> {
@@ -83,19 +84,13 @@ function accountTrustN(env: Env): number {
   return Number.isFinite(n) && n > 0 ? n : 3;
 }
 
-/** Park a report for review and email Rob signed approve/reject links. */
-export async function requestReview(
-  store: Store,
-  mailer: Mailer,
-  env: Env,
-  report: ReportDoc,
-  baseUrl: string,
-): Promise<void> {
+/** What the reviewer needs to decide on one report, with its signed links. */
+async function reviewBlock(env: Env, report: ReportDoc, baseUrl: string): Promise<string> {
   const cat = CATEGORIES[report.category];
   const approveUrl = await actionUrl(baseUrl, env.HITL_SECRET, 'approve', report.id);
   const rejectUrl = await actionUrl(baseUrl, env.HITL_SECRET, 'reject', report.id);
 
-  const html = [
+  return [
     `<p><b>${esc(cat?.label ?? report.category)}</b> &rarr; ${esc(cat?.portalCaseTypeName ?? '')}</p>`,
     `<p>${esc(report.address)}</p>`,
     report.description ? `<blockquote>${esc(report.description.slice(0, 600))}</blockquote>` : '<p><i>(no description)</i></p>',
@@ -110,19 +105,39 @@ export async function requestReview(
       + `&nbsp;&nbsp;<a href="${rejectUrl}" style="padding:10px 16px;background:#B3261E;color:#fff;border-radius:6px;text-decoration:none">Reject</a></p>`,
     `<p style="color:#888">ref ${esc(report.id)}</p>`,
   ].filter(Boolean).join('');
+}
 
+/** One email for several reports waiting for a decision (mailqueue.ts), each with its own two links. Throws if it can't be sent. */
+export async function sendReviews(mailer: Mailer, env: Env, reports: ReportDoc[], baseUrl: string): Promise<void> {
+  const blocks = await Promise.all(reports.map((r) => reviewBlock(env, r, baseUrl)));
+  if (reports.length === 1) { await mailer.send(reviewSubject(reports[0]), blocks[0], { kind: 'admin_review', reportId: reports[0].id }); return; }
+  await mailer.send(`[FixMyPVD] ${reports.length} reports to review`, blocks.join('<hr style="margin:28px 0;border:0;border-top:1px solid #ccc">'), { kind: 'admin_review' });
+}
+const reviewSubject = (r: ReportDoc) => `[FixMyPVD] Review: ${CATEGORIES[r.category]?.label ?? r.category} @ ${r.address}`;
+
+/** Park a report for review and email Rob signed approve/reject links: at once, or with the next few when one just went out. */
+export async function requestReview(
+  store: Store,
+  mailer: Mailer,
+  env: Env,
+  report: ReportDoc,
+  baseUrl: string,
+): Promise<void> {
+  const held = await holdReview(store, report.id);
   let emailed = false;
-  try {
-    await mailer.send(`[FixMyPVD] Review: ${cat?.label ?? report.category} @ ${report.address}`, html, { kind: 'admin_review', reportId: report.id });
-    emailed = true;
-  } catch (e) {
-    console.error('[hitl] email send failed (report stays in review queue):', e);
+  if (!held) {
+    try {
+      await sendReviews(mailer, env, [report], baseUrl);
+      emailed = true;
+    } catch (e) {
+      console.error('[hitl] email send failed (report stays in review queue):', e);
+    }
   }
 
   await store.updateReportStatus(
     report.id,
     'awaiting_review',
-    emailed ? 'Emailed for approval' : 'Awaiting approval (dashboard)',
+    emailed ? 'Emailed for approval' : held ? 'Awaiting approval (in the next review email)' : 'Awaiting approval (dashboard)',
   );
   await store.patchReport(report.id, {
     review: { requestedAt: new Date().toISOString(), emailed, mode: env.HITL_MODE },
@@ -165,7 +180,13 @@ export async function reject(store: Store, id: string, by: string, opts: RejectO
       + `<p>If we got this wrong, please report it again with a photo and the exact location — a person reviews these, and we'd rather see it twice than miss it.</p>`
       + `<p><a href="${base}/r/${encodeURIComponent(id)}" style="color:#E8622C">Your report</a> · <a href="${base}/" style="color:#E8622C">Report again</a></p>`
       + `<p style="color:#999;font-size:.8rem;margin-top:2rem">FixMyPVD is an independent community project, not affiliated with the City of Providence.</p></div>`;
-    await opts.mailer.sendTo(rep.reporterEmail, `[FixMyPVD] We didn't send your ${cat} report`, html, { kind: 'not_sent', reportId: id }).catch((e) => console.error('[hitl] reject email failed:', e));
+    const subject = `[FixMyPVD] We didn't send your ${cat} report`;
+    const owner = rep.ownerUid ? await store.getUser(rep.ownerUid).catch(() => null) : null;
+    if (await holdForReporter(store, rep.reporterEmail, owner, {
+      kind: 'not_sent', reportId: id, caseId: null, category: rep.category, address: rep.address, follower: false, mail: { subject, html }, quote: null,
+      line: `We didn't send this one to the city. ${reason ? `Why: ${reason}` : "Usually this means it isn't something 311 handles, it was already reported, or it was missing a photo or an exact address. If we got this wrong, please report it again."}`,
+    })) return;
+    await opts.mailer.sendTo(rep.reporterEmail, subject, html, { kind: 'not_sent', reportId: id }).catch((e) => console.error('[hitl] reject email failed:', e));
   }
 }
 

@@ -19,7 +19,7 @@ export function createMailer(env: Env): Mailer {
   };
 
   /** One Resend send, logged to emails/{id} whatever happens (emaillog.ts). Never throws. */
-  async function deliver(o: { from: string; to: string; subject: string; html: string; text?: string; replyTo?: string | null; headers?: Record<string, string> }, kind: EmailKind, meta: EmailMeta | undefined, label: string): Promise<{ ok: boolean; id: string | null; error: string | null }> {
+  async function deliver(o: { from: string; to: string; subject: string; html: string; text?: string; replyTo?: string | null; headers?: Record<string, string>; idempotencyKey?: string }, kind: EmailKind, meta: EmailMeta | undefined, label: string): Promise<{ ok: boolean; id: string | null; error: string | null }> {
     const at = new Date().toISOString();
     const text = o.text ?? toText(o.html);
     const log = (status: 'sent' | 'failed' | 'skipped', id: string | null, error: string | null) => logEmail(getStore(), record({
@@ -31,7 +31,7 @@ export function createMailer(env: Env): Mailer {
     try {
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
-        headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json', ...(o.idempotencyKey ? { 'idempotency-key': o.idempotencyKey } : {}) },
         body: JSON.stringify({ from: o.from, to: [o.to], subject: o.subject, html: o.html, text, ...(o.replyTo ? { reply_to: o.replyTo } : {}), ...(o.headers ? { headers: o.headers } : {}) }),
       });
       const data = (await resp.json().catch(() => ({}))) as { id?: string; message?: string };
@@ -61,10 +61,11 @@ export function createMailer(env: Env): Mailer {
   }
 
   /** Reporter-facing mail. Never throws. */
-  async function sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string } & EmailMeta): Promise<void> {
-    if (!enabled) { console.log(`[email] (no RESEND_API_KEY) to=${to} ${subject}`); return; }
-    const r = await deliver({ from: env.NOTIFY_FROM, to, subject, html, replyTo: opts?.replyTo ?? null }, inferKind(subject, [to.toLowerCase()], env), opts, 'reporter');
+  async function sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string; idempotencyKey?: string } & EmailMeta): Promise<boolean> {
+    if (!enabled) { console.log(`[email] (no RESEND_API_KEY) to=${to} ${subject}`); return true; }
+    const r = await deliver({ from: env.NOTIFY_FROM, to, subject, html, replyTo: opts?.replyTo ?? null, idempotencyKey: opts?.idempotencyKey }, inferKind(subject, [to.toLowerCase()], env), opts, 'reporter');
     if (!r.ok) console.error(`[email] reporter mail failed: ${r.error}`);
+    return r.ok;
   }
 
   /** City-facing mail from the relay address (cityask.ts). Threads onto the city's message when we know its Message-ID. Never throws. */

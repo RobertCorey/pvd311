@@ -2,7 +2,7 @@
  * PVD311 Worker — entry point.
  *
  * Cron triggers (wrangler.toml [triggers]):
- *   every minute  → runTick    (submit one pending report, with reaper + HITL gate)
+ *   every minute  → runTick    (submit one pending report, with reaper + HITL gate); every 5th also sends combined mail (mailqueue.ts)
  *   every 30 min  → runWatcher  (diff My Requests vs submitted reports), then runCityCases (public-feed record, plain HTTP)
  *   daily 11:00Z  → runDaily    (digest + selector canary; 11:00 UTC = 06:00 EST / 07:00 EDT — crons are UTC-only)
  *
@@ -16,13 +16,14 @@
  *   GET /hitl/reject/:id/:exp/:sig       → verify HMAC + expiry, reject, tiny HTML page
  */
 import type { Env } from './contracts.js';
-import { runTick, runWatcher, runDaily, runCityCases, type EngineState } from './engine.js';
+import { hitlBaseUrl, runTick, runWatcher, runDaily, runCityCases, type EngineState } from './engine.js';
 import { deployHoldActive } from './deployhold.js';
 import { createStore, createAuthStore } from './firestore.js';
 import { createPortal } from './portal.js';
 import { handleApi } from './api.js';
 import { signAction, timingSafeEqualHex, createMailer } from './email.js';
-import { approve, reject } from './hitl.js';
+import { approve, reject, sendReviews } from './hitl.js';
+import { flushMailQueue } from './mailqueue.js';
 import { relayEmail } from './relay.js';
 import { syncEmailLog } from './adminapi.js';
 import { handleResendWebhook } from './emaillog.js';
@@ -34,6 +35,7 @@ export default {
     switch (controller.cron) {
       case '* * * * *':
         ctx.waitUntil(sendStormOpen(env, createStore(env)).catch((e) => console.error('[stormopen]', e)));
+        if (new Date(controller.scheduledTime).getUTCMinutes() % 5 === 0) ctx.waitUntil(sendCombinedMail(env).catch((e) => console.error('[mailqueue]', e)));
         await runTick(env, ctx);
         break;
       case '*/30 * * * *':
@@ -226,6 +228,12 @@ export default {
     return new Response('pvd311-worker', { status: 200 });
   },
 } satisfies ExportedHandler<Env>;
+
+/** Emails held back so that several updates go out as one (mailqueue.ts). */
+async function sendCombinedMail(env: Env): Promise<void> {
+  const store = createStore(env), mailer = createMailer(env);
+  await flushMailQueue(env, store, mailer, (reports) => sendReviews(mailer, env, reports, hitlBaseUrl(env)));
+}
 
 function htmlPage(title: string, body: string, status = 200): Response {
   const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`

@@ -227,9 +227,9 @@ async function submitOne(
     {
       const base = env.APP_BASE_URL ?? 'https://fixmypvd.org';
       const track = `${base}/r/${report.id}`;
-      await notifyReport(store, mailer, report, `Your report was filed with Providence 311${result.caseId ? ` (${result.caseId})` : ''}`,
+      await notifyReport(store, mailer, { ...report, portalCaseId: result.caseId ?? report.portalCaseId }, `Your report was filed with Providence 311${result.caseId ? ` (${result.caseId})` : ''}`,
         `<p>Your ${escHtml(report.category.replace(/_/g, ' '))} report at ${escHtml(report.address)} was filed with the city${result.caseId ? ` as case <b>${escHtml(result.caseId)}</b>` : ''}.</p><p><a href="${track}">Track it here</a> — we check the city's status every 30 minutes and will email you when it changes.</p><p style="color:#888">FixMyPVD is an independent project, not affiliated with the City of Providence. ${updatesLine(base)}</p>`,
-        { kind: 'filed' });
+        { kind: 'filed', news: { line: `Filed with the city${result.caseId ? ` as ${result.caseId}` : ''}.`, quote: null } });
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -474,7 +474,7 @@ export async function notifyStatusChanges(env: Env, store: Store, mailer: Mailer
     if (cityMailCovers(fresh.cityMessages, prevStatusAt)) {
       await logEvent(store, { level: 'info', kind: 'watcher.status_mail_skipped', msg: `${caseId} → ${to}: the city's own email already went out`, reportId: report.id, data: { caseId, to } });
     } else {
-      await notifyReport(store, mailer, fresh, mail.subject, mail.html, { kind: 'status', followers });
+      await notifyReport(store, mailer, fresh, mail.subject, mail.html, { kind: 'status', followers, news: { line: `The city changed its status to ${to}.${resolution ? " The city's note:" : ''}`, quote: resolution } });
     }
     const p = await pushOwner(store, fresh.ownerUid, statusChangePush({ reportId: report.id, category: report.category, address: report.address, status: to, trackUrl, resolution }));
     pushes.users += p.users; pushes.sent += p.sent;
