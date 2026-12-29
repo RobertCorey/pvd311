@@ -8,19 +8,16 @@ import type { Street } from './streets';
 
 export interface CityJson { o: [number, number]; q: number; bounds: [number, number, number, number]; major: number[][]; minor: number[][]; path: number[][]; rail: number[][]; highway: number[][]; water: number[][]; river: number[][]; park: number[][] }
 export interface Find { id: string; lat: number; lng: number; kind: 'checkin' | 'problem' | 'sent'; /** Radius of open sky in metres, when not the usual. */ r?: number }
-export interface Corner { id: string; n: string; lat: number; lng: number; k: number }
 export interface Scene {
   finds: readonly Find[];
-  corners: readonly Corner[];
   /** The neighborhood someone covers: the storm is thinner there. */
   hood: string | null;
   route: readonly [number, number][] | null;
-  /** Today's ground covered, one line from each check-in to the next. */
+  /** Today's ground covered, one line a patrol. */
   trail: readonly (readonly [number, number][])[];
-  stops: readonly { lat: number; lng: number }[];
+  /** Where the route ends: that's where it gets marked clear. */
+  end: { lat: number; lng: number } | null;
   start: { lat: number; lng: number } | null;
-  /** The corner picked in free roam. */
-  target: { lat: number; lng: number } | null;
   /** Where someone already told the city about something. */
   before: readonly { lat: number; lng: number }[];
   /** The storm is gone (after Sunday): the whole city is in the clear. */
@@ -62,7 +59,7 @@ export class StormMap {
   private cam = { x: 0, y: 0, s: 0.04 };
   private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private scene: Scene = { finds: [], corners: [], hood: null, route: null, trail: [], stops: [], start: null, target: null, before: [], over: false };
+  private scene: Scene = { finds: [], hood: null, route: null, trail: [], end: null, start: null, before: [], over: false };
   private readonly bursts = new Map<string, number>();
   private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
@@ -326,7 +323,6 @@ export class StormMap {
     else {
       g.drawImage(this.dark, 0, 0);
       g.setTransform(d, 0, 0, d, 0, 0);
-      this.corners(g);
       if (!this.still) {
         // Clouds, printed in dots like the rest, sliding over the city.
         const cw = Math.max(w, 420), chh = cw * 0.5;
@@ -349,18 +345,6 @@ export class StormMap {
     this.marks(g, now);
   }
 
-  /** The corners worth a look: rain drops, the wettest ones bigger. */
-  private corners(g: CanvasRenderingContext2D) {
-    const { s } = this.cam;
-    if (this.scene.route) return;
-    for (const c of this.scene.corners) {
-      const [x, y] = this.screen(...this.xy(c.lat, c.lng));
-      if (x < -10 || x > this.w + 10 || y < -10 || y > this.h + 10) continue;
-      if (s < 0.09) { g.fillStyle = SKY; g.globalAlpha = c.k === 2 ? 0.95 : 0.5; g.beginPath(); g.arc(x, y, c.k === 2 ? 1.8 : 1.1, 0, 7); g.fill(); g.globalAlpha = 1; continue; }
-      drop(g, x, y, clamp(s * 26, 4.5, 9) * (c.k === 2 ? 1.3 : c.k === 1 ? 1 : 0.8), c.k === 0 ? null : SKY, SKY);
-    }
-  }
-
   /** Someone was here before: a pair of footprints, close up only. */
   private earlier(g: CanvasRenderingContext2D) {
     if (this.cam.s < 0.09) return;
@@ -373,7 +357,7 @@ export class StormMap {
   }
 
   private route(g: CanvasRenderingContext2D, now: number) {
-    const { route, stops, start } = this.scene;
+    const { route, end, start } = this.scene;
     const been = new Path2D();
     for (const way of this.scene.trail) way.forEach(([lat, lng], i) => { const [x, y] = this.screen(...this.xy(lat, lng)); if (i) been.lineTo(x, y); else been.moveTo(x, y); });
     g.lineJoin = 'round'; g.lineCap = 'round';
@@ -386,20 +370,19 @@ export class StormMap {
       g.strokeStyle = PAPER; g.lineWidth = 4.5; g.stroke(p);
       g.strokeStyle = EMBER; g.lineWidth = 4.5; g.setLineDash([9, 7]); g.lineDashOffset = this.still ? 0 : -(now / 45) % 16; g.stroke(p); g.setLineDash([]);
     }
-    if (this.scene.target) {
-      const [x, y] = this.screen(...this.xy(this.scene.target.lat, this.scene.target.lng));
-      for (const [c, w] of [[INK, 6], [EMBER, 3]] as const) { g.beginPath(); g.arc(x, y, 15, 0, 7); g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
-    }
     if (start) {
       const [x, y] = this.screen(...this.xy(start.lat, start.lng));
       g.beginPath(); g.arc(x, y, 8, 0, 7); g.fillStyle = EMBER; g.fill(); g.lineWidth = 3; g.strokeStyle = PAPER; g.stroke(); g.beginPath(); g.arc(x, y, 9.8, 0, 7); g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();
     }
-    // After the start: a walk whose last corner is at the start still shows its number.
-    stops.forEach((q, i) => {
-      const [x, y] = this.screen(...this.xy(q.lat, q.lng));
-      g.beginPath(); g.arc(x, y, 9.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 2; g.strokeStyle = INK; g.stroke();
-      g.fillStyle = INK; g.font = '800 11px "Bricolage Grotesque", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(i + 1), x, y + 0.5);
-    });
+    if (end) { // a checkered flag, its pole on the spot
+      const [x, y] = this.screen(...this.xy(end.lat, end.lng));
+      g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK; g.fillStyle = PAPER;
+      g.beginPath(); g.rect(x, y - 34, 26, 18); g.fill();
+      g.fillStyle = INK; for (let i = 0; i < 6; i++) g.fillRect(x + (i % 3) * 8.7, y - 34 + (i > 2 ? 9 : 0), i % 2 ? 0 : 8.7, 9);
+      g.lineWidth = 2; g.strokeRect(x, y - 34, 26, 18);
+      g.lineWidth = 5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 35); g.stroke();
+      g.lineWidth = 2; g.strokeStyle = EMBER; g.stroke();
+    }
   }
 
   private marks(g: CanvasRenderingContext2D, now: number) {

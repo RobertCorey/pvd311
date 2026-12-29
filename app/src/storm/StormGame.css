@@ -20,7 +20,6 @@
 .storm-game.is-over .storm-poster { color: var(--ink); }
 .storm-game.is-over .storm-poster h1, .storm-game.is-over .storm-poster p { text-shadow: 0 0 8px #F4EAD3, 0 0 3px #F4EAD3, 0 0 14px #F4EAD3; }
 .storm-game.is-over .storm-poster p { color: #B8330A; }
-.storm-taphint { position: absolute; left: 12px; top: 68px; margin: 0; padding: 5px 11px; border-radius: 999px; background: var(--surface); border: 2px solid var(--ink); font-size: 0.85rem; font-weight: 600; pointer-events: none; }
 .is-home .storm-zoom { display: none; }
 .storm-zoom { position: absolute; right: 10px; bottom: 12px; display: grid; gap: 6px; }
 .storm-zoom button { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--ink); background: var(--surface); font-family: var(--font-display); font-weight: 800; font-size: 1.35rem; line-height: 1; cursor: pointer; }
@@ -183,8 +182,7 @@
 .storm-cheer.is-won { background: var(--ember); }
 @keyframes storm-cheer { from { opacity: 0; transform: translateY(-20px) scale(0.6); } }
 .storm-going { position: relative; }
-.storm-going:has(.storm-far) { padding-right: 112px; }
-.storm-far { position: absolute; right: 14px; top: 50%; translate: 0 -50%; font: 800 1.5rem/1 var(--font-display); letter-spacing: -0.03em; }
+.storm-far { font: 800 1.1rem/1.2 var(--font-display); }
 .storm-going.is-here { background: #A9DDD6; }
 .storm-going.is-here .storm-kind { color: var(--ink); }
 .storm-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; text-align: center; }
@@ -193,7 +191,6 @@
 .storm-shutter { position: relative; display: grid; justify-items: center; gap: 5px; font-family: var(--font-display); font-weight: 800; cursor: pointer; }
 .storm-shutter i { width: 76px; height: 76px; display: grid; place-items: center; border: 3px solid var(--ink); border-radius: 50%; background: var(--ember); color: var(--ink); box-shadow: 0 4px 0 var(--ink), inset 0 0 0 4px #FFF9EA; transition: transform 0.1s, box-shadow 0.1s; }
 .storm-shutter:active i { transform: translateY(4px); box-shadow: 0 0 0 var(--ink), inset 0 0 0 4px #FFF9EA; }
-.storm-howto { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; margin: 0 0 14px; border: 2px solid var(--ink); border-radius: var(--radius-lg); background: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .storm-cheer, .storm-award, .storm-award svg { animation: none !important; } }
 /* A phone on its side: pinch instead, the points need that corner. */
 @media (max-height: 30em) { .storm-game.is-walk .storm-zoom { display: none; } }
@@ -240,7 +237,6 @@
 .storm-patches li { display: grid; justify-items: center; align-content: start; gap: 3px; text-align: center; font-size: 0.82rem; line-height: 1.25; color: var(--muted); }
 .storm-patches li b { margin-top: 3px; font: 800 0.95rem/1.1 var(--font-display); color: var(--ink); overflow-wrap: anywhere; }
 .storm-mission { display: flex; align-items: center; gap: 12px; font-size: 1.05rem; line-height: 1.25; }
-.storm-upchip { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 12px 0 5px; border: 3px solid var(--ink); border-radius: 999px; background: var(--surface); color: var(--ink); font: 800 1.05rem/1 var(--font-display); }
 .storm-award { position: fixed; z-index: 60; left: 50%; top: calc(84px + env(safe-area-inset-top)); translate: -50% 0; width: min(300px, calc(100vw - 40px)); display: grid; justify-items: center; pointer-events: none; animation: storm-cheer 0.5s var(--ease-bounce) both; }
 .storm-award svg { position: relative; z-index: 1; margin-bottom: -26px; animation: storm-stick 0.7s var(--ease-bounce) both; }
 .storm-award p { display: grid; gap: 2px; width: 100%; margin: 0; padding: 30px 16px 14px; border: 3px solid #1C1838; border-radius: 10px 15px 9px 13px; background: #FFF9EA; color: #1C1838; text-align: center; line-height: 1.3; box-shadow: 6px 6px 0 #E8336D; }
@@ -307,10 +303,6 @@
 .storm-kindpic.is-pothole { background-position: 50% 100%; }
 .storm-kindpic.is-storm_drain_damaged { background-position: 100% 100%; }
 .storm-kindpic.is-storm_property { background-size: cover; }
-.storm-cards > h2 { margin: 0; padding: 0 20px; font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; line-height: 1.15; text-align: center; }
-.storm-cards > img, .storm-cards video { display: block; align-self: center; width: 100%; max-width: 560px; height: auto; min-height: 0; object-fit: contain; }
-.storm-cards > img { max-height: 56dvh; border: solid var(--ink); border-width: 3px 0; object-fit: cover; object-position: 50% 0; }
-.storm-cards video { max-height: calc(100dvh - 110px); }
 .storm-in { min-height: 64px; margin-top: 8px; font-size: 1.35rem; gap: 10px; }
 .storm-in small { font-size: 1.05rem; }
 .storm-blown { display: flex; align-items: center; gap: 10px; margin-top: 6px; text-align: left; }
@@ -360,3 +352,14 @@
 /* They know the game by now: the guide under it is for the first visit. */
 .storm:has(.storm-game.is-played) .storm-part { display: none; }
 .storm-game.is-played .storm-panel { gap: 16px; }
+/* The two ways to play, and the patrol they are on. */
+.storm-modes { display: grid; gap: 14px; }
+.storm-modes .btn { display: grid; gap: 2px; min-height: 64px; font-size: 1.25rem; }
+.storm-modes small { font-size: 0.95rem; font-weight: 600; }
+.storm-bonus { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
+.storm-bonus em, .storm-bonus b { color: #FFF9EA; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; font: 800 1.5rem/1.2 var(--font-display); }
+.storm-bonus b { font-size: 4rem; line-height: 1; margin-bottom: 8px; }
+.storm-bonus.is-on b { animation: storm-land 0.5s var(--ease-out); }
+@keyframes storm-land { from { scale: 1.8; } }
+.is-played .storm-modes:has(.btn + .btn) { grid-template-columns: 1.35fr 1fr; }
+.is-played .storm-modes .btn { padding-inline: 10px; }

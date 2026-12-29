@@ -42,7 +42,7 @@ test('before it opens: locked, one email address to be told, and it opens by its
     await expect.poll(async () => { const f = (await page.getByLabel('Email me when it opens').boundingBox())!; return f.y + f.height < height; }).toBe(true);
   }
   await expect(lock).toContainText('20 min to go');
-  await expect(page.getByRole('button', { name: 'Start walking' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Go on patrol/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Watch the film' })).toBeVisible();
   await expect(page.locator('a.storm-row')).toHaveCount(0);
   await page.getByLabel('Email me when it opens').fill('sal@');
@@ -53,7 +53,7 @@ test('before it opens: locked, one email address to be told, and it opens by its
   await expect(lock.getByRole('status')).toContainText('sal@example.com');
   expect(asked).toEqual([{ email: 'sal@example.com', lang: 'en', keep: true }]);
   await page.clock.fastForward('21:00');
-  await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Go on patrol/ })).toBeVisible();
   await expect(lock).toHaveCount(0);
 });
 
@@ -73,21 +73,20 @@ const pictures = (page: Page, n: number) => page.evaluate((n) => Array.from({ le
   for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) { g.fillStyle = `hsl(200 20% ${20 + ((x * 37 + y * 53 + k * 71 + x * y * (k + 3) * 11) % 60)}%)`; g.fillRect((x * 320) / 9, y * 30, 36, 30); }
   return c.toDataURL('image/jpeg', 0.9).split(',')[1];
 }), n).then((l) => l.map((b, i) => ({ name: `p${i}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(b, 'base64') })));
-/** Tap "Check in" at a corner. */
-async function tapIn(page: Page, i: number) { await stand(page, i); await page.getByRole('button', { name: /^Check in/ }).click(); }
-/** The server's side of check-ins: a corner counts once a day, and every answer is the whole list. */
-async function crewServer(page: Page) {
-  const checks: { corner: string; day: string }[] = [], posts: unknown[] = [];
-  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks } }));
-  await page.route(`${API}/api/storm/checkin`, (r) => {
-    const { places } = r.request().postDataJSON() as { places: { corner: string; day: string }[] };
-    posts.push(places);
-    for (const p of places) if (!checks.some((c) => c.corner === p.corner && c.day === p.day)) checks.push({ ...p, at: `2026-12-29T18:00:${10 + checks.length}Z` } as typeof p);
-    return r.fulfill({ json: { checks } });
+/** The server's side of patrols and cleared drains: each once by its id, and every answer is everything. */
+async function crewServer(page: Page, checks: object[] = []) {
+  const patrols: { id: string; minutes: number }[] = [], posts: unknown[] = [];
+  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks, patrols, drains: [] } }));
+  await page.route(`${API}/api/storm/patrol`, (r) => {
+    const body = r.request().postDataJSON() as { patrols: { id: string; minutes: number }[] };
+    posts.push(body.patrols);
+    for (const p of body.patrols) if (!patrols.some((x) => x.id === p.id)) patrols.push({ ...p, at: '2026-12-29T19:00:00Z' } as typeof p);
+    return r.fulfill({ json: { checks, patrols, drains: [] } });
   });
   return posts;
 }
-const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('fixmypvd.storm.v1') ?? '{"prints":[]}') as { prints: { id: string; kind: string; state: string; why?: string; way?: unknown[] }[] }).prints);
+const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('fixmypvd.storm.v1') ?? '{"prints":[]}') as { prints: { id: string; kind: string; state: string; why?: string; cleared?: number }[] }).prints);
+const patrols = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('fixmypvd.storm.v1') ?? '{}') as { patrols?: { minutes: number; state: string }[] }).patrols ?? []);
 const box = (page: Page) => page.locator('.storm-stage canvas');
 
 /** Corners on the map around Elmgrove Avenue, and one place (SIDE) that is not a corner. */
@@ -98,8 +97,21 @@ const camera = (page: Page) => page.locator('input[capture]');
 async function walk(page: Page) {
   await page.context().grantPermissions(['geolocation']);
   await stand(page, 0);
-  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(camera(page)).toBeAttached();
+}
+const clear = (page: Page) => page.getByRole('button', { name: /^Mark route clear/ });
+/** Pick the first route offered, walk it, and come back to its end. */
+async function patrol(page: Page) {
+  await page.context().grantPermissions(['geolocation']);
+  await stand(page, 0);
+  await page.getByRole('button', { name: /^(Go on patrol|Pick a route)/ }).click();
+  await page.locator('.storm-offers .btn').first().click();
+  await expect(clear(page)).toBeDisabled();
+  await stand(page, 2);
+  await page.clock.fastForward(30 * 60_000);
+  await stand(page, 0);
+  await clear(page).click();
 }
 /** Walk to a corner and photograph it. */
 async function snap(page: Page, i: number, pic: Awaited<ReturnType<typeof pictures>>[number]) {
@@ -108,28 +120,49 @@ async function snap(page: Page, i: number, pic: Awaited<ReturnType<typeof pictur
   await expect(page.locator('.storm-place')).toBeVisible();
 }
 
-test('a walk, signed out: one tap checks in at a corner, the ground between is drawn, a photo is only for something broken', async ({ page }) => {
+test('a patrol: take a route, no button until it is walked and they stand at its end, then points for its length', async ({ page }) => {
   await open(page, '/storm', DURING);
   const posts = await crewServer(page);
   await expect(page.locator('.storm-crew')).toBeVisible(); // the crew's poster first, the map once they start
-  await walk(page);
+  await page.context().grantPermissions(['geolocation']);
+  await stand(page, 0);
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  const take = page.locator('.storm-offers .btn').first();
+  const plus = Number(/\+(\d+)$/.exec((await take.textContent())!)![1]);
+  expect(plus).toBeGreaterThanOrEqual(35); // the 40-minute choice, a point a minute
+  await take.click();
+  await expect(page.getByRole('heading', { name: 'Your walk' })).toBeFocused();
   await expect(box(page)).toBeVisible();
-  await expect(page.locator('.storm-going')).toContainText("You're hereElmgrove Ave & Savoy St");
-  await tapIn(page, 0);
-  await expect(page.locator('.storm-pts')).toHaveText('5 pts');
-  await expect(page.locator('.storm-cheer')).toContainText('+5');
+  await expect(clear(page)).toBeDisabled(); // a loop ends where it starts, but nobody walked it yet
+  await expect(page.locator('.storm-going')).toContainText(/Walk it first\. Opens in \d+ min/);
+  await stand(page, 2);
+  await expect(page.locator('.storm-going')).toContainText(/Ends at Elmgrove Ave & Savoy St, .* away/);
+  await page.clock.fastForward(30 * 60_000);
+  await expect(clear(page)).toBeDisabled(); // long enough, but not at the end
+  await page.getByRole('button', { name: "I'm done" }).click();
+  await page.reload(); // the route is still theirs
+  await page.getByRole('button', { name: 'Back to your route' }).click();
+  await stand(page, 0);
+  await clear(page).click();
+  await expect(page.locator('.storm-cheer')).toContainText(`+${plus}`);
   await expect(page.locator('.storm-cheer .storm-blown strong')).not.toBeEmpty(); // nothing broken, but something blew in
-  await expect(page.locator('.storm-hud').getByRole('img', { name: 'Overtime: 1 of 3' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0); // once a day each
-  await expect(page.locator('.storm-going strong')).toHaveText('Cole Ave & Faunce Dr'); // the next one is up
-  await page.clock.fastForward(6 * 60_000);
-  await tapIn(page, 1);
-  await expect.poll(async () => (await saved(page)).map((p) => (p.way?.length ?? 0) > 2)).toEqual([false, true]); // the shortest walk, on this phone
-  await stand(page, 2); // three blocks in no time: a car, so no line
-  await page.getByRole('button', { name: /^Check in/ }).click();
-  await expect.poll(async () => (await saved(page))[2]?.way).toEqual([]);
+  await expect(page.locator('.storm-pts')).toHaveText(`${plus} pts`);
+  await expect(clear(page)).toHaveCount(0); // once
+  expect(posts).toEqual([]); // nothing leaves the phone without an account
+  await page.goto('/storm');
+  await expect(page.locator('.storm-score')).toContainText(`${plus} points, not saved yet`);
+  await expect(page.locator('.storm-score')).toContainText(/Routes cleared today: 1\. About \d\.\d mi on foot/);
+  await expect(page.locator('#gate-title')).toHaveText('Keep your points with FixMyPVD');
+  await page.locator('.storm-bag summary').click();
+  await expect(page.locator('.storm-shelf .storm-h')).toContainText(/[12] of 16/);
+});
+
+test('freestyle, signed out: no route and nothing to tap, a photo is only for something broken', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  await walk(page);
+  await expect(page.locator('.storm-going')).toHaveCount(0);
   const pics = await pictures(page, 1);
-  await snap(page, 0, pics[0]); // back at the first corner, where a sign is down
+  await snap(page, 0, pics[0]); // where a sign is down
   await expect(page.locator('.storm-place')).toHaveText('Elmgrove Ave & Savoy St');
   await expect(page.locator('.storm-panel select, .storm-panel input:not([capture])')).toHaveCount(0); // no placing by hand
   await page.getByRole('button', { name: 'Take it again' }).click();
@@ -138,47 +171,101 @@ test('a walk, signed out: one tap checks in at a corner, the ground between is d
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.locator('.storm-what').getByRole('button', { name: 'Broken street sign' }).click();
   await expect(page.locator('.storm-send')).toContainText('Broken street signElmgrove Ave & Savoy St'); // the corner, as the city writes it
-  expect(await saved(page)).toHaveLength(3); // nothing is found until it is sent
+  expect(await saved(page)).toHaveLength(0); // nothing is found until it is sent
   await page.getByRole('button', { name: 'Send to Providence 311 +20' }).click();
   await expect(page.locator('.storm-found')).toContainText('+20');
-  await expect(page.locator('.storm-pts')).toHaveText('35 pts'); // now, not when the city has it
-  expect((await saved(page)).map((p) => [p.kind, p.state])).toEqual([['checkin', 'new'], ['checkin', 'new'], ['checkin', 'new'], ['problem', 'todo']]);
-  expect(posts).toEqual([]); // nothing leaves the phone without an account
+  await expect(page.locator('.storm-pts')).toHaveText('20 pts'); // now, not when the city has it
   await page.goto('/storm');
-  await expect(page.locator('.storm-score')).toContainText('35 points, not saved yet');
-  await expect(page.locator('.storm-score')).toContainText(/3 places today\. About 0\.\d mi on foot/);
+  await expect(page.locator('.storm-score')).toContainText('Problems found today: 1.');
   await expect(page.locator('.storm-patches')).toHaveCount(0); // folded away until they want it
   await page.locator('.storm-bag summary').click();
   await expect(page.locator('.storm-patches li', { hasText: 'Bad Sign' })).toContainText('Found. Waiting on the city.');
-  await expect(page.locator('#gate-title')).toHaveText('Keep your points with FixMyPVD');
   await expect(page.locator('.storm-app')).toContainText("Potholes don't");
-  await expect(page.locator('.storm-shelf .storm-h')).toContainText('3 of 16');
 });
 
-test('one place is a full shift with its own patch; the next patches come with more, and nothing stops at them', async ({ page }) => {
+test('a blocked drain they clear: is it safe, a second photo, a bonus, and never a report', async ({ page }) => {
+  await open(page, '/storm', DURING, { guest: true });
+  await crewServer(page);
+  const calls: string[] = [];
+  let no = true;
+  await page.route(`${API}/api/report`, (r) => { calls.push('report'); return r.abort(); });
+  await page.route(`${API}/api/storm/drain`, (r) => {
+    const body = r.request().postDataBuffer()!.toString('latin1');
+    calls.push(['before', 'after', 'lat', 'corner'].filter((k) => body.includes(`name="${k}"`)).join());
+    if (no) return r.fulfill({ status: 422, json: { error: 'not_clear' } });
+    return r.fulfill({ json: { checks: [], patrols: [], drains: [{ id: /name="id"\r\n\r\n([^\r]+)/.exec(body)![1], day: '2026-12-29', at: DURING, x: 3 }] } });
+  });
+  const pics = await pictures(page, 3);
+  await walk(page);
+  await snap(page, 0, pics[0]);
+  await page.locator('.storm-what').getByRole('button', { name: 'Blocked drain' }).click();
+  const card = page.locator('.storm-send'), second = card.locator('input[capture]');
+  await expect(card).toContainText('Safe to clear it yourself?');
+  await expect(card).not.toContainText(/point|bonus|\+\d/i); // safety first, no reward in sight
+  await card.getByRole('button', { name: "Yes, I'll clear it" }).click();
+  expect((await saved(page)).map((p) => p.state)).toEqual(['todo']); // kept, should the phone drop the page meanwhile
+  await second.setInputFiles(pics[0]);
+  await expect(card.getByRole('alert')).toContainText('already used this photo');
+  await second.setInputFiles(pics[1]);
+  await expect(card.getByRole('alert')).toContainText("can't see it clear");
+  await expect(page.locator('.storm-pts')).toHaveText('0 pts');
+  no = false;
+  await second.setInputFiles(pics[2]);
+  await expect(page.locator('.storm-found')).toContainText('Drain clear bonus!');
+  await expect(page.locator('.storm-pts')).toHaveText('60 pts');
+  expect((await saved(page)).map((p) => [p.state, p.cleared])).toEqual([['done', 3]]);
+  await page.getByRole('button', { name: "I'm done" }).click();
+  await page.clock.fastForward(70_000);
+  await expect(page.locator('.storm-todo')).toHaveCount(0);
+  expect(calls).toEqual(['before,after', 'before,after']); // no place, and no report
+});
+
+test('a blocked drain that is not safe to clear, or would not budge, goes to the city', async ({ page }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  await crewServer(page);
+  await page.route(`${API}/api/report`, (r) => r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'storm_drain', createdAt: DURING } }));
+  const pics = await pictures(page, 1);
+  await walk(page);
+  await snap(page, 0, pics[0]);
+  await page.locator('.storm-what').getByRole('button', { name: 'Blocked drain' }).click();
+  await page.getByRole('button', { name: "Yes, I'll clear it" }).click();
+  await page.reload();
+  await page.getByRole('button', { name: /Check and send: Blocked drain/ }).click(); // where they left it
+  await page.getByRole('button', { name: "Couldn't clear it? Send it to the city" }).click();
+  await page.getByRole('button', { name: 'Send to Providence 311 +20' }).click();
+  await expect(page.locator('.storm-score')).toContainText('20 points');
+  expect((await saved(page)).map((p) => p.cleared)).toEqual([undefined]);
+});
+
+test('the first patrol earns a patch and an hour of them the next; each is shown once', async ({ page }) => {
   test.slow();
   await open(page, '/storm', DURING);
   await expect(page.locator('.storm-mission')).toContainText('Photograph storm damage');
-  await walk(page);
   const award = page.locator('.storm-award');
-  for (const i of AT.keys()) {
-    await tapIn(page, i);
-    if (i === 0) await expect(award).toContainText('Muddy Boots');
-    if (i === 2) await expect(award).toContainText('Overtime');
-    if (i === 0 || i === 2) await expect(award).toHaveCount(0, { timeout: 8000 }); // it leaves by itself
-  }
-  await expect(page.locator('.storm-pts')).toHaveText('25 pts');
+  await patrol(page);
+  await expect(award).toContainText('Muddy Boots');
+  await expect(award).toHaveCount(0, { timeout: 8000 }); // it leaves by itself
+  await patrol(page);
+  await expect(award).toContainText('Overtime');
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-score')).toContainText('Shift done!');
-  await expect(page.locator('.storm-score')).toContainText('5 points to Puddle Inspector');
-  await page.locator('.storm-bag summary').click();
-  await expect(page.locator('.storm-patches li.is-earned')).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Keep walking' })).toBeVisible();
+  await expect(page.locator('.storm-score')).toContainText('Routes cleared today: 2.');
   await page.reload();
   await page.locator('.storm-bag summary').click();
   await expect(page.locator('.storm-patches li.is-earned')).toHaveCount(2);
   await page.clock.fastForward(2000);
-  await expect(award).toHaveCount(0); // each is shown once
+  await expect(award).toHaveCount(0);
+});
+
+test('points and patches from the check-ins of the first day stay', async ({ page }) => {
+  await open(page, '/storm', DURING, { signedIn: true });
+  await crewServer(page, [0, 1].map((i) => ({ corner: `c${i}`, lat: AT[i][0], lng: AT[i][1], day: '2026-12-29', at: `2026-12-29T15:0${i}:00Z` })));
+  await page.evaluate(() => localStorage.setItem('fixmypvd.storm.v1', JSON.stringify({ walk: null, prints: [], patches: ['boots', 'overtime'] })));
+  await page.reload();
+  await expect(page.locator('.storm-score')).toContainText('10 points');
+  await page.locator('.storm-bag summary').click();
+  await expect(page.locator('.storm-patches li.is-earned')).toHaveCount(2);
+  await expect(page.locator('.storm-shelf .storm-h')).toContainText('2 of 16');
 });
 
 test('the opening film plays once, can be skipped, and is a tap away after that', async ({ page }) => {
@@ -207,18 +294,17 @@ test('the film leaves its buttons off the picture, and does not start for people
   expect(skip.y + skip.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
-test('nobody walks before the pictures or the video: no Skip, once per phone, then a tap away', async ({ page }) => {
+test('nobody walks before the pictures: no Skip, once per phone, then a tap away', async ({ page }) => {
   await open(page, '/storm', DURING, { film: true });
   await page.locator('.storm-film').getByRole('button', { name: 'Skip' }).click();
   await page.context().grantPermissions(['geolocation']);
   await stand(page, 0);
   const cards = page.locator('.storm-cards'), start = cards.getByRole('button', { name: 'Start walking' });
-  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await page.keyboard.press('Escape'); // closing it is not finishing it
   await expect(cards).toHaveCount(0);
   await expect(camera(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start walking' }).click();
-  await cards.getByRole('button', { name: 'Swipe 4 pictures' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(cards).toContainText('Look for storm damage');
   for (let i = 0; i < 3; i++) {
     await expect(start).toHaveCount(0);
@@ -230,35 +316,18 @@ test('nobody walks before the pictures or the video: no Skip, once per phone, th
   await start.click();
   await expect(camera(page)).toBeAttached();
   await page.getByRole('button', { name: "I'm done" }).click();
-  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(camera(page)).toBeAttached();
   await expect(cards).toHaveCount(0);
   await page.getByRole('button', { name: "I'm done" }).click();
   await page.getByRole('button', { name: 'How to play' }).click();
   await cards.getByRole('button', { name: 'Close' }).click();
   await expect(cards).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
 });
 
-test('the video instead: the walk starts once it has ended, and a video that will not play gives way to the pictures', async ({ page }) => {
-  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => ((window as { broken?: boolean }).broken ? Promise.reject(new Error('no')) : Promise.resolve()); }); // the rules, not the codec
-  await open(page, '/storm', DURING);
-  await page.evaluate(() => localStorage.removeItem('fixmypvd.storm.how'));
-  const cards = page.locator('.storm-cards');
-  await page.getByRole('button', { name: 'Start walking' }).click();
-  await cards.getByRole('button', { name: /Watch the video/ }).click();
-  await expect(cards.getByRole('button')).toHaveText(['Swipe the pictures instead']);
-  await cards.locator('video').dispatchEvent('ended');
-  await cards.getByRole('button', { name: 'Start walking' }).click();
-  await expect(page.getByRole('heading', { name: 'Your walk' })).toBeAttached();
-  await page.goBack();
-  await page.evaluate(() => { (window as { broken?: boolean }).broken = true; });
-  await page.getByRole('button', { name: 'How to play' }).click();
-  await cards.getByRole('button', { name: /Watch the video/ }).click();
-  await expect(cards).toContainText('Look for storm damage');
-});
 
-test('the crew: real numbers only, a word when someone else checks a corner, and what the city already knows nearby', async ({ page }) => {
+test('the crew: real numbers only, a word when someone else clears a route, and what the city already knows nearby', async ({ page }) => {
   await open(page, '/storm', DURING);
   await expect(page.locator('.storm-mission')).toBeVisible();
   await expect(page.locator('.storm-crewcard')).toHaveCount(0); // no answer, no card
@@ -273,18 +342,17 @@ test('the crew: real numbers only, a word when someone else checks a corner, and
   await walk(page);
   await expect(page.locator('.storm-been')).toContainText('Already reported December 12: Pothole');
   await page.context().setGeolocation({ latitude: SIDE[0], longitude: SIDE[1], accuracy: 8 });
-  await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0);
   await expect(page.locator('.storm-been')).toHaveCount(0); // a car is somebody's, and a report from today could be a player's: neither is shown
   crew = { ...crew, today: 2, people: 2, clears: 3 };
   await page.clock.fastForward(91_000);
-  await expect(page.locator('.storm-cheer')).toContainText('The crew just checked in at 3 more corners');
+  await expect(page.locator('.storm-cheer')).toContainText('The crew just cleared 3 more routes');
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-crewcard')).toContainText('2 people so far');
 });
 
 test('without location there is no game: it says how to turn it on, and starts once it is', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(page.locator('.storm-need')).toContainText('Turn on location to play');
   await expect(camera(page)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Send one report without the game' })).toHaveAttribute('href', '/');
@@ -298,61 +366,63 @@ test('outside the city, or with a phone that is not sure where it is, there is n
   await open(page, '/storm', DURING);
   await page.context().grantPermissions(['geolocation']);
   await stand(page, 0, 400);
-  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(page.getByText('Finding you')).toBeVisible();
   await page.clock.fastForward(16_000);
   await expect(page.locator('.storm-need')).toContainText("We can't find you yet");
   await page.context().setGeolocation({ latitude: 42.36, longitude: -71.06, accuracy: 8 });
   await expect(page.getByText("You're outside Providence")).toBeVisible();
   await expect(camera(page)).toHaveCount(0);
-  await expect(page.locator('.storm-going')).toHaveCount(0); // no "closest to you: 38 mi"
+  await expect(page.locator('.storm-going')).toHaveCount(0);
 });
 
-test('a phone that stops knowing where it is offers no check-in at the last corner it was sure of', async ({ page }) => {
+test('a phone that stops knowing where it is cannot mark the route clear until it knows again', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await walk(page);
-  await expect(page.getByRole('button', { name: /^Check in/ })).toBeVisible();
+  await page.context().grantPermissions(['geolocation']);
+  await stand(page, 0);
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  await page.locator('.storm-offers .btn').first().click();
+  await page.clock.fastForward(30 * 60_000);
+  await expect(clear(page)).toBeEnabled();
   await stand(page, 1, 300);
   await page.waitForTimeout(300); // the vague answer has to arrive before its wait can be moved on
   await page.clock.fastForward(46_000);
   await expect(page.locator('.storm-need')).toContainText("We can't find you yet");
-  await expect(page.getByRole('button', { name: /^Check in/ })).toHaveCount(0);
-  await stand(page, 1);
-  await expect(page.locator('.storm-going')).toContainText("You're hereCole Ave & Faunce Dr"); // and it is back by itself
+  await expect(clear(page)).toHaveCount(0);
+  await stand(page, 0);
+  await expect(clear(page)).toBeEnabled(); // and it is back by itself
 });
 
-test('a suggested route starts where they stand, and its corners come up one after another', async ({ page }) => {
+test('a route can be given up, and a picked one without location says what is wrong', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await walk(page);
-  await page.getByRole('button', { name: 'Suggest a route' }).click();
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  await expect(page.locator('.storm-need')).toContainText('Turn on location to play');
+  await page.context().grantPermissions(['geolocation']);
+  await stand(page, 0);
+  await page.getByRole('button', { name: 'Try again' }).click();
   await page.locator('.storm-offers .btn').first().click();
-  await expect(page.getByRole('heading', { name: 'Your walk' })).toBeFocused();
-  await expect(page.locator('.storm-going')).toContainText("You're here"); // it begins at their own corner
-  await tapIn(page, 0);
-  await expect(page.locator('.storm-going')).toContainText('Next on your route');
-  await page.getByRole('button', { name: 'Pick another route' }).click();
-  await page.getByRole('button', { name: 'Drop this route' }).click();
-  await expect(page.locator('.storm-going')).toContainText('Closest to you');
+  await page.getByRole('button', { name: 'Give up this route' }).click();
+  await expect(page.locator('.storm-going')).toHaveCount(0);
+  await expect(camera(page)).toBeAttached(); // freestyle from here
 });
 
-test('signed in: a check-in goes up by itself; offline ones wait and go together, once', async ({ page }) => {
+test('signed in: a finished patrol goes up by itself, with its minutes and nothing about where; an offline one waits', async ({ page }) => {
   await open(page, '/storm', DURING, { signedIn: true });
   const posts = await crewServer(page);
-  await walk(page);
-  await tapIn(page, 0);
-  await expect.poll(async () => (await saved(page)).map((p) => p.state)).toEqual(['ok']);
-  expect(posts).toEqual([[{ corner: expect.any(String), lat: AT[0][0], lng: AT[0][1], day: '2026-12-29' }]]); // no photo, no line of the walk
   let tries = 0;
-  await page.route(`${API}/api/storm/checkin`, (r) => { tries++; return r.abort(); });
-  await tapIn(page, 1); await tapIn(page, 2);
-  await expect(page.locator('.storm-pts')).toHaveText('15 pts');
-  expect(tries).toBe(1); // then it waits a minute
-  await page.unroute(`${API}/api/storm/checkin`);
-  await crewServer(page);
+  await page.route(`${API}/api/storm/patrol`, (r) => { tries++; return r.abort(); });
+  await patrol(page);
+  await expect.poll(() => tries).toBe(1); // then it waits a minute
+  expect((await patrols(page)).map((p) => p.state)).toEqual(['new']);
+  await page.unroute(`${API}/api/storm/patrol`);
+  const again = await crewServer(page);
   await page.clock.fastForward(61_000);
-  await expect.poll(async () => (await saved(page)).map((p) => p.state)).toEqual(['ok', 'ok', 'ok']);
+  await expect.poll(async () => (await patrols(page)).map((p) => p.state)).toEqual(['ok']);
+  expect(posts).toEqual([]);
+  const { minutes } = (await patrols(page))[0];
+  expect(again).toEqual([[{ id: expect.any(String), minutes, day: '2026-12-29' }]]);
   await page.getByRole('button', { name: "I'm done" }).click();
-  await expect(page.locator('.storm-score')).toContainText('15 points');
+  await expect(page.locator('.storm-score')).toContainText(`${minutes} points`);
   await expect(page.locator('.gate')).toHaveCount(0);
 });
 
@@ -458,14 +528,13 @@ test('signed out: a find is sent from its card, then a code on the same page, an
   await expect(page.locator('.gate')).toHaveCount(0);
 });
 
-test('a guest: check in and send without signing in, then the storm page offers to sign in and keep it', async ({ page }) => {
+test('a guest: patrol and send without signing in, then the storm page offers to sign in and keep it', async ({ page }) => {
   await open(page, '/storm', DURING, { guest: true });
   const auth: string[] = [];
-  await page.route(`${API}/api/storm/me`, (r) => r.fulfill({ json: { checks: [] } }));
-  await page.route(`${API}/api/storm/checkin`, (r) => { auth.push(r.request().headers().authorization); return r.fulfill({ json: { checks: [] } }); });
+  await crewServer(page);
+  await page.route(`${API}/api/storm/patrol`, (r) => { auth.push(r.request().headers().authorization); return r.fallback(); });
   await page.route(`${API}/api/report`, (r) => { auth.push(r.request().headers().authorization); return r.fulfill({ status: 201, json: { id: 'abc123xyz', trackingUrl: '/r/abc123xyz', category: 'tree', createdAt: DURING } }); });
-  await walk(page);
-  await tapIn(page, 0);
+  await patrol(page);
   await expect.poll(() => auth).toEqual(['Bearer gtok']);
   await snap(page, 0, (await pictures(page, 1))[0]);
   await page.locator('.storm-what').getByRole('button', { name: 'Branch or tree down' }).click();
@@ -474,7 +543,7 @@ test('a guest: check in and send without signing in, then the storm page offers 
   await expect.poll(() => auth).toEqual(['Bearer gtok', 'Bearer gtok']);
   await expect(page.locator('.gate')).toHaveCount(0); // nothing asked while they walk
   await page.getByRole('button', { name: "I'm done" }).click();
-  await expect(page.locator('.storm-score')).toContainText('25 points');
+  await expect(page.locator('.storm-score')).toContainText(`${20 + (await patrols(page))[0].minutes} points`);
   const offer = page.locator('.storm-score .storm-join'); // on the scoreboard
   await expect(offer).toContainText('Keep your points with FixMyPVD');
   expect((await page.locator('.storm-game').boundingBox())!.height).toBeLessThan(1000); // the whole page after a walk stays short
@@ -490,7 +559,7 @@ test('a guest: check in and send without signing in, then the storm page offers 
   await page.getByRole('button', { name: 'Email me a code' }).click();
   await page.locator('#sic-code').fill('204816');
   await expect(offer).toContainText("You're signed in.");
-  await expect(offer).toContainText('Your 25 points are saved.');
+  await expect(offer).toContainText('points are saved.');
   await expect(page.locator('.gate')).toHaveCount(0);
 });
 
@@ -581,18 +650,18 @@ test('a report refused three times comes back as it was written', async ({ page 
 
 test("the phone's Back button goes back to the map, not off the site", async ({ page }) => {
   await open(page, '/storm', DURING);
-  await page.getByRole('button', { name: 'Start walking' }).click();
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(page.getByRole('heading', { name: 'Your walk' })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/storm$/);
-  await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
 });
 
 test('Back pressed the moment the walk opens still returns to the map', async ({ page }) => {
   await open(page, '/storm', DURING);
-  await page.getByRole('button', { name: 'Start walking' }).evaluate((b: HTMLElement) => { b.click(); window.history.back(); });
+  await page.getByRole('button', { name: /^Freestyle/ }).evaluate((b: HTMLElement) => { b.click(); window.history.back(); });
   await expect(page).toHaveURL(/\/storm$/);
-  await expect(page.getByRole('button', { name: 'Start walking' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
 });
 
 test('while it loads there is only blank paper: no footer in sight, no tab bar', async ({ page }) => {
@@ -611,8 +680,8 @@ test('a check-in refused as too early is sent again on the next visit, once', as
   await page.addInitScript(() => { if (!localStorage.getItem('fixmypvd.storm.v1')) localStorage.setItem('fixmypvd.storm.v1', JSON.stringify({ walk: null, prints: [{ id: 'c1', thumb: '', day: '2026-12-29', lat: 41.8443, lng: -71.3915, corner: 'c-101', place: 'Cole Ave & Faunce Dr', hood: 'Blackstone', kind: 'checkin', dhash: null, state: 'no', why: 'closed' }] })); });
   let n = 0, shut = true;
   await open(page, '/', DURING, { signedIn: true });
-  const posts = await crewServer(page);
-  await page.route(`${API}/api/storm/checkin`, (r) => { n++; return shut ? r.fulfill({ status: 403, json: { error: 'storm_closed' } }) : r.fallback(); });
+  await crewServer(page);
+  await page.route(`${API}/api/storm/checkin`, (r) => { n++; return shut ? r.fulfill({ status: 403, json: { error: 'storm_closed' } }) : r.fulfill({ json: { checks: [] } }); });
   await page.goto('/storm');
   await expect.poll(() => n).toBe(1);
   await expect.poll(async () => (await saved(page))[0]).toMatchObject({ state: 'no', why: 'closed' });
@@ -621,7 +690,7 @@ test('a check-in refused as too early is sent again on the next visit, once', as
   shut = false;
   await page.reload();
   await expect.poll(async () => (await saved(page))[0].state).toBe('ok');
-  expect(posts).toHaveLength(1);
+  expect(n).toBe(2);
 });
 
 test('without the map the page still says what to look for', async ({ page }) => {

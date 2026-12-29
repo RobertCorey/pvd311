@@ -7,8 +7,6 @@ export interface StageHandle { map: StormMap | null }
 interface Props {
   city: Promise<CityJson>;
   scene: Partial<Scene>;
-  /** A tap on the map (not a drag). */
-  onTap?: (at: { lat: number; lng: number }) => void;
   /** Shows the button that brings the map back to where they are. */
   onMe?: () => void;
   onReady?: () => void;
@@ -18,12 +16,12 @@ interface Props {
 
 /** The storm map's canvas with its gestures: drag, pinch, wheel, double tap, + and −. It is a picture of what the page
  *  below says in words and lists, so it is hidden from screen readers. */
-export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onTap, onMe, onReady, onFail, children }, ref) {
+export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onMe, onReady, onFail, children }, ref) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const map = useRef<StormMap | null>(null);
-  const latest = useRef({ scene, onTap, onReady, onFail });
-  latest.current = { scene, onTap, onReady, onFail };
+  const latest = useRef({ scene, onReady, onFail });
+  latest.current = { scene, onReady, onFail };
   useImperativeHandle(ref, () => ({ get map() { return map.current; } }), []);
 
   useEffect(() => {
@@ -59,7 +57,6 @@ export default forwardRef<StageHandle, Props>(function StormStage({ city, scene,
       const p = pts.get(e.pointerId), m = map.current;
       pts.delete(e.pointerId); pinch = 0;
       if (!p || !m || moved > 6 || pts.size || e.type !== 'pointerup') return;
-      if (latest.current.onTap) { latest.current.onTap(m.at(p.x, p.y)); return; }
       if (e.timeStamp - lastTap < 320) { m.zoom(1.8, p.x, p.y); lastTap = 0; } else lastTap = e.timeStamp;
     };
     const wheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const p = at(e as unknown as PointerEvent); map.current?.zoom(Math.exp(-e.deltaY / 200), p.x, p.y); };

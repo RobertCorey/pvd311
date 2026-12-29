@@ -32,7 +32,7 @@ test('storm: a failed refresh keeps the last numbers; no analytics and no player
   await page.route(`${API}/api/admin/storm`, (r) => (n++ ? r.fulfill({ status: 500, body: '{}' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...stormWatch(), players: [], page: null }) })));
   await page.goto('/admin#storm');
   const tab = page.locator('.admin-storm');
-  await expect(tab).toContainText('Nobody has checked in or sent anything yet.');
+  await expect(tab).toContainText('Nobody has cleared a route or sent anything yet.');
   await expect(tab).toContainText('page visits unavailable');
   await tab.getByRole('button', { name: 'Refresh' }).click();
   await expect(tab.getByRole('alert')).toContainText("Couldn't refresh");

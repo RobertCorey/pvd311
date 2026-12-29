@@ -202,7 +202,7 @@ export interface StormWatchReport {
 }
 export interface StormPlayer {
   uid: string; email: string | null; guest: number | null; /** An admin's own account. */ you: boolean; first: string; last: string;
-  hood: string | null; points: number; checks: { corner: string; lat: number; lng: number; day: string; at: string }[]; reports: StormWatchReport[];
+  hood: string | null; points: number; checks: { corner: string; lat: number; lng: number; day: string; at: string }[]; patrols?: { id: string; minutes: number; day: string; at: string }[]; drains?: { id: string; day: string; at: string; x: number }[]; reports: StormWatchReport[];
 }
 export interface StormWatch {
   at: string; day: string; players: StormPlayer[]; truncated: boolean;

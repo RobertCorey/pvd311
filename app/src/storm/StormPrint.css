@@ -21,7 +21,7 @@ body:has(.storm-game) { background: var(--bg) var(--specks-ink); background-blen
 .storm-game .btn-primary { --plate: var(--ember); }
 .storm-game .btn:active::after { translate: 0 0; }
 .storm-app { --plate: var(--mustard); }
-.storm-game .btn[aria-disabled="true"] { --plate: var(--disabled-bg); }
+.storm-game .btn:is([aria-disabled="true"], :disabled) { --plate: var(--disabled-bg); }
 .storm-game .btn-ghost::before { border-width: 2px; }
 .storm-going.is-here { --plate: var(--sky); }
 .storm-news { --plate: var(--ember); }
@@ -51,7 +51,7 @@ body:has(.storm-game) { background: var(--bg) var(--specks-ink); background-blen
 .storm-stage::before { content: ''; position: absolute; inset: 0; z-index: 1; background: var(--specks); opacity: 0.5; pointer-events: none; }
 .storm-stage > :not(canvas) { z-index: 2; }
 .storm-stage > canvas { z-index: 0; }
-.storm-quit, .storm-pts, .storm-taphint, .storm-zoom button { border-width: 3px; box-shadow: 3px 3px 0 var(--hot); }
+.storm-quit, .storm-pts, .storm-zoom button { border-width: 3px; box-shadow: 3px 3px 0 var(--hot); }
 .storm-zoom button { border-radius: 10px 13px 9px 12px; }
 .storm-shutter i { border-width: 4px; border-radius: 48% 52% 51% 49% / 52% 48% 53% 47%; box-shadow: 5px 5px 0 var(--mustard), inset 0 0 0 4px #FFF9EA; }
 .storm-shutter:active i { box-shadow: 0 0 0 var(--mustard), inset 0 0 0 4px #FFF9EA; }
