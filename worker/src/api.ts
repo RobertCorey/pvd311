@@ -248,9 +248,9 @@ async function intake(request: Request, env: Env, { store }: ApiDeps): Promise<R
 
 // ── GET /api/reports/:id ─────────────────────────────────────
 
-const PUBLIC_STATUS: Record<string, string> = { pending: 'received', awaiting_review: 'received', processing: 'sending', submitted: 'sent', failed: 'needs_attention', rejected: 'rejected', 'auto-rejected': 'rejected' };
+export const PUBLIC_STATUS: Record<string, string> = { pending: 'received', awaiting_review: 'received', processing: 'sending', submitted: 'sent', failed: 'needs_attention', rejected: 'rejected', 'auto-rejected': 'rejected' };
 
-function toIso(t: unknown): string | null {
+export function toIso(t: unknown): string | null {
   if (!t) return null;
   if (typeof t === 'string') return t;
   const ts = t as { seconds?: number; toDate?: () => Date };
