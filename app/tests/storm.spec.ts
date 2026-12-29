@@ -31,7 +31,7 @@ test('the home banner opens /storm; a kind opens the report form', async ({ page
 });
 
 test('before it opens: locked, one email address to be told, and it opens by itself at 9 AM', async ({ page }) => {
-  await open(page, '/', '2026-12-29T08:40:00-05:00');
+  await open(page, '/', '2026-12-29T06:40:00-05:00');
   const asked: object[] = [];
   await page.route(`${API}/api/storm/notify`, (r) => { if (r.request().method() === 'POST') asked.push(r.request().postDataJSON() as object); return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{"ok":true}' }); });
   await expect(page.locator('.storm-banner')).toContainText('Opens Tuesday at 9 AM');

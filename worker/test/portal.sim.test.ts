@@ -160,6 +160,17 @@ describe('portal simulator — happy path', () => {
     expect(s.cases.find((c) => c.pvd === res.caseId)).toMatchObject({ status: 'Submitted' });
   });
 
+  it('a slow page whose button still says "Submit" after 5 s, with no error from the city (2026-12-29): the case IS filed, never called a refusal', async () => {
+    sim.mutate('slow-postback', { ms: '100', quiet: '8000' });
+    const portal = createPortal(makeEnv(sim.url), { auth: memAuthStore() });
+    await portal.launch();
+    const res = await portal.submitReport(makeReport(), { mode: 'live' });
+    await portal.close();
+    expect(res.caseId).toMatch(/^PVD2026-\d{5}$/);
+    expect(res.caseIdConfirmed).toBe(true);
+    expect(sim.snapshot().casesCreated).toBe(1);
+  });
+
   it('hung Submit postback (no answer in 60 s): recorded as filed with the case number unconfirmed (draft PVD as candidate) — a throw would retry and file it twice', async () => {
     sim.mutate('slow-postback', { ms: '75000' });
     const portal = createPortal(makeEnv(sim.url), { auth: memAuthStore() });

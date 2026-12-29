@@ -23,7 +23,8 @@
  * Controls (for the mutation suite)
  *   GET  /_sim/reset                               reset state to the golden seed
  *   GET  /_sim/mutate?name=...&from=...&to=...      arm a drift/fault mutation (lookup-pager-stall: modal page 2+ never renders rows;
- *                                                  slow-postback&ms=N: Step-3 Submit is a real form POST answered after N ms;
+ *                                                  slow-postback&ms=N: Step-3 Submit is a real form POST answered after N ms
+ *                                                  (&quiet=N: the button stays "Submit" for N ms first);
  *                                                  sticky-detail-modal: a case-detail modal covers the grid and will not close;
  *                                                  grid-window&n=N: the grid renders only its newest N rows, the search box finds older ones;
  *                                                  slow-search&ms=N: the grid's search box answers Enter after N ms)
@@ -408,10 +409,11 @@ function step3Html(session: WizardSession, state: SimState): string {
   const controls = applyStep3Mutations(readFixture(category), state);
   // slow-postback: the live Submit is a full-page ASP.NET postback ("Processing..." + disabled), not AJAX.
   const postback = state.mutations.has('slow-postback');
+  const quiet = Number(state.mutations.get('slow-postback')?.params.quiet ?? 0); // the button stays "Submit" this long first
   const nextBtn = state.mutations.has('drop-next')
     ? '<!-- #NextButton dropped by mutation -->'
     : postback
-      ? `<input type="button" id="NextButton" value="Submit" class="btn btn-primary button next submit-btn" onclick="this.value='Processing...';this.disabled=true;document.getElementById('postbackform').submit();">`
+      ? `<input type="button" id="NextButton" value="Submit" class="btn btn-primary button next submit-btn" onclick="${quiet ? `setTimeout(function(){document.getElementById('postbackform').submit()},${quiet})` : "this.value='Processing...';this.disabled=true;document.getElementById('postbackform').submit();"}">`
       : `<input type="button" id="NextButton" value="Submit" class="btn btn-primary button next submit-btn">`;
   return page('New Request — Step 3', `
     <div class="username">test@pvdsnow.org</div>

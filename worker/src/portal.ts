@@ -576,11 +576,15 @@ class WorkerPortal implements Portal {
       : await Promise.race([
           navPromise.then((ok) => (ok ? 'navigated' : 'nav_timeout') as 'navigated' | 'nav_timeout'),
           page.waitForTimeout(5_000).then(async () => {
-            const btnValue = await page.$eval('#NextButton', (el: any) => el.value).catch(() => '');
-            if (btnValue === 'Processing...') return (await navPromise) ? ('navigated' as const) : ('nav_timeout' as const);
+            // No button to read means the page is changing under us (2026-12-29, 9:00: that was called a refusal). Look twice.
+            const readButton = () => page.$eval('#NextButton', (el: any) => el.value as string).catch(() => null);
+            const btnValue = (await readButton()) ?? (await page.waitForTimeout(3_000).then(readButton));
+            if (btnValue == null || btnValue === 'Processing...') return (await navPromise) ? ('navigated' as const) : ('nav_timeout' as const);
             const errorText = await page
               .$eval('.validation-summary-errors', (el: any) => el.textContent?.trim())
               .catch(() => '');
+            // The city says why when it refuses. Silence may just be a slow page, so give it 15 s more before giving up.
+            if (!errorText && await Promise.race([navPromise, page.waitForTimeout(15_000).then(() => false, () => false)])) return 'navigated' as const;
             return { validation: errorText || '' } as const;
           }),
         ]);
