@@ -26,7 +26,7 @@ export interface Scene {
   /** The storm is gone (after Sunday): the whole city is in the clear. */
   over: boolean;
 }
-export interface Insets { top: number; right: number; bottom: number; left: number; /** The corner the title covers, px: no names printed under it. */ title?: { w: number; h: number } }
+export interface Insets { top: number; right: number; bottom: number; left: number }
 
 const INK = '#1C1838', EMBER = '#FF5B1F', PAPER = '#F4EAD3', SKY = '#A9DDD6';
 interface Print { sea: string; land: string; hood: string; park: string; water: string; minor: string; major: string; highway: string; rail: string; line: string; text: string }
@@ -235,10 +235,14 @@ export class StormMap {
     const size = clamp(9 + s * 26, 10, 15);
     g.font = `800 ${size}px "Bricolage Grotesque", "Bricolage Fallback", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const used: [number, number, number, number][] = [];
+    const marks = this.scene.finds.map((f) => this.screen(...this.xy(f.lat, f.lng))).sort((a, b) => a[1] - b[1]);
     for (const h of this.hoodPaths) {
-      const [x, y] = this.screen(h.cx, h.cy), tw = g.measureText(h.name).width / 2 + 5, th = size * 0.75;
+      const [x, y0] = this.screen(h.cx, h.cy), tw = g.measureText(h.name).width / 2 + 5, th = size * 0.75;
+      // Their own marks stay on top of nothing: a name under them moves below the lowest one, or goes.
+      let y = y0;
+      for (const [px, py] of marks) if (Math.abs(px - x) < tw + 11 && y + th > py - 24 && y - th < py + 11) y = py + 11 + th;
+      if (y > y0 + 70) continue;
       if (x < -tw || x > this.w + tw || y < 0 || y > this.h) continue;
-      if (this.inset.title && x - tw < this.inset.title.w && y - th < this.inset.title.h) continue;
       if (used.some(([a, b, c2, e]) => x - tw < c2 && x + tw > a && y - th < e && y + th > b)) continue;
       used.push([x - tw, y - th, x + tw, y + th]);
       g.lineWidth = 3; g.lineJoin = 'round'; g.strokeStyle = p.land; g.globalAlpha = 0.85; g.strokeText(h.name, x, y);
