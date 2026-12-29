@@ -568,6 +568,7 @@ test('signed out: a find is sent from its card, then a code on the same page, an
   await page.locator('#sic-code').fill('204816');
   await expect.poll(() => sent).toContain('Elmgrove Ave');
   expect(sent).toContain('name="photo"');
+  expect(sent).toContain('Branch or tree down.'); // the city sends back a report without a description
   await expect(camera(page)).toBeAttached();
   await expect(page.locator('.gate')).toHaveCount(0);
 });

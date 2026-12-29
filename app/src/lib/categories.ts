@@ -3,7 +3,7 @@ import { CATEGORIES, GROUP_CATCH_ALL, GROUP_ORDER, type CategoryConfig, type Gro
 export type { GroupKey };
 
 export interface UiCategory {
-  key: string; label: string; short: string; photoRequired: boolean; seasonal: 'winter' | null;
+  key: string; label: string; short: string; photoRequired: boolean; describe: boolean; seasonal: 'winter' | null;
   /** extra-question keys (`extra.<key>` sources in shared/categories.ts) */
   extra: string[];
   group: GroupKey;
@@ -29,7 +29,7 @@ export const ALL_CATEGORIES: UiCategory[] = Object.entries(CATEGORIES as Record<
   key,
   label: c.label,
   short: SHORT[key] ?? c.label,
-  photoRequired: c.photoRequired !== false,
+  photoRequired: c.photoRequired !== false, describe: !!c.describe,
   seasonal: c.seasonal ?? null,
   extra: Object.values(c.fields ?? {}).map((f) => ('from' in f ? f.from.replace(/^extra\./, '') : '')).filter(Boolean),
   group: c.group,

@@ -110,10 +110,16 @@ async function address(p: Print): Promise<string> {
 }
 /** What the city's list and ours already have of this kind, close by. */
 const nearby = async (p: Print): Promise<NearbyItem[]> => (await getNearby(p.lat, p.lng, p.what, 40)).items;
+/** What they tapped, in English for the city: its own type name can say less ("Tree problem"), and it sends back a report
+ *  that has no description. */
+const SAYS: Record<string, string> = {
+  tree: 'Branch or tree down.', traffic_sign: 'Broken street sign.', storm_drain: 'Blocked storm drain.', sinkhole: 'Sunken pavement.',
+  pothole: 'Pothole.', storm_drain_damaged: 'Broken storm drain grate.', storm_property: 'Building damaged in the storm.',
+};
 /** Send a problem as it stands on the card they just approved: into this phone's outbox, which sends it once they are
  *  signed in and online. The print's id is the report's idempotency key. */
 async function send(p: Print, photo: Blob, address: string, words = ''): Promise<void> {
-  await outbox.add({ category: p.what!, description: words, address, lat: p.lat, lng: p.lng, extra: null, photo: new File([photo], 'photo.jpg', { type: 'image/jpeg' }) }, p.id);
+  await outbox.add({ category: p.what!, description: words || (SAYS[p.what!] ?? ''), address, lat: p.lat, lng: p.lng, extra: null, photo: new File([photo], 'photo.jpg', { type: 'image/jpeg' }) }, p.id);
   sentDrafts.add(p.id);
 }
 /** Hand a problem photo to the normal report form, filled in; true when the form should open now. The print's id is the
@@ -121,7 +127,7 @@ async function send(p: Print, photo: Blob, address: string, words = ''): Promise
 async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | null): Promise<boolean> {
   // Refused before: exactly what they had written then, not the storm map's first version.
   if (kept) return draftStore.save({ category: kept.category, address: kept.address, lat: kept.lat ?? null, lng: kept.lng ?? null, extra: kept.extra ?? {}, description: kept.description, descriptionOriginal: kept.descriptionOriginal ?? null, photo, clientId: p.id, reason: 'autosave' });
-  return draftStore.save({ category: p.what ?? 'storm_drain', address: await address(p), lat: p.lat, lng: p.lng, extra: {}, description: '', descriptionOriginal: null, photo, clientId: p.id, reason: 'autosave' });
+  return draftStore.save({ category: p.what ?? 'storm_drain', address: await address(p), lat: p.lat, lng: p.lng, extra: {}, description: SAYS[p.what ?? 'storm_drain'] ?? '', descriptionOriginal: null, photo, clientId: p.id, reason: 'autosave' });
 }
 
 export const env = {
