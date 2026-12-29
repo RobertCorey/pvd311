@@ -29,7 +29,7 @@ export interface Campaign {
 
 export const CAMPAIGNS: readonly Campaign[] = [{
   id: 'storm_2026',
-  sendAt: null,
+  sendAt: '2026-12-30T10:00:00-05:00', // Rob, 2026-12-29: send it, without a mailing address
   until: '2027-01-03T15:00:00-05:00',
   subject: 'The storm broke some things. Come find them.',
   path: '/storm?utm_source=storm_news&utm_medium=email',
