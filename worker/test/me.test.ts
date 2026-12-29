@@ -123,10 +123,10 @@ const withDottedPatch = (s: ReturnType<typeof memStore>) => {
 describe('PATCH /api/me prefs', () => {
   it('GET answers emailUpdates + weekDigest only; the cut street watch\'s keys and the old account-wide streetDigest are ignored, not stored', async () => {
     const s = withDottedPatch(memStore());
-    expect(((await (await call(s, 'alice', '/api/me')).json()) as any).prefs).toEqual({ emailUpdates: true, weekDigest: false });
-    const me = (await (await send(s, 'alice', 'PATCH', '/api/me', { prefs: { streetWatch: true, watchGroups: ['streets'], streetDigest: true, weekDigest: true } })).json()) as any;
-    expect(me.prefs).toEqual({ emailUpdates: true, weekDigest: true });
-    expect(s.users.get('uid_alice')!.prefs).toEqual({ emailUpdates: true, weekDigest: true });
+    expect(((await (await call(s, 'alice', '/api/me')).json()) as any).prefs).toEqual({ emailUpdates: true, weekDigest: false, promoEmails: true });
+    const me = (await (await send(s, 'alice', 'PATCH', '/api/me', { prefs: { streetWatch: true, watchGroups: ['streets'], streetDigest: true, weekDigest: true, promoEmails: true } })).json()) as any;
+    expect(me.prefs).toEqual({ emailUpdates: true, weekDigest: true, promoEmails: true });
+    expect(s.users.get('uid_alice')!.prefs).toEqual({ emailUpdates: true, weekDigest: true, promoEmails: true });
   });
 
   it('a stored stale street-watch pref is never returned', async () => {
@@ -134,7 +134,7 @@ describe('PATCH /api/me prefs', () => {
     await call(s, 'alice', '/api/me');
     const u = s.users.get('uid_alice')!;
     s.users.set('uid_alice', { ...u, prefs: { ...u.prefs, streetWatch: true, watchGroups: ['streets'] } as UserDoc['prefs'] });
-    expect(((await (await call(s, 'alice', '/api/me')).json()) as any).prefs).toEqual({ emailUpdates: true, weekDigest: false });
+    expect(((await (await call(s, 'alice', '/api/me')).json()) as any).prefs).toEqual({ emailUpdates: true, weekDigest: false, promoEmails: true });
   });
 });
 

@@ -61,9 +61,9 @@ export function createMailer(env: Env): Mailer {
   }
 
   /** Reporter-facing mail. Never throws. */
-  async function sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string; idempotencyKey?: string } & EmailMeta): Promise<boolean> {
+  async function sendTo(to: string, subject: string, html: string, opts?: { replyTo?: string; idempotencyKey?: string; text?: string; headers?: Record<string, string> } & EmailMeta): Promise<boolean> {
     if (!enabled) { console.log(`[email] (no RESEND_API_KEY) to=${to} ${subject}`); return true; }
-    const r = await deliver({ from: env.NOTIFY_FROM, to, subject, html, replyTo: opts?.replyTo ?? null, idempotencyKey: opts?.idempotencyKey }, inferKind(subject, [to.toLowerCase()], env), opts, 'reporter');
+    const r = await deliver({ from: env.NOTIFY_FROM, to, subject, html, text: opts?.text, headers: opts?.headers, replyTo: opts?.replyTo ?? null, idempotencyKey: opts?.idempotencyKey }, inferKind(subject, [to.toLowerCase()], env), opts, 'reporter');
     if (!r.ok) console.error(`[email] reporter mail failed: ${r.error}`);
     return r.ok;
   }

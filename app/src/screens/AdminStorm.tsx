@@ -159,7 +159,7 @@ function Feed({ d, players, all, color, corners, t }: { d: StormWatch; players: 
   }
   if (all && d.page) {
     for (const [i, a] of d.page.arrivals.entries()) {
-      const from = /reddit/.test(a.source) ? 'Reddit' : a.source === 'storm_open' ? t('admin.storm.from.email') : a.source;
+      const from = /reddit/.test(a.source) ? 'Reddit' : a.source === 'storm_open' || a.source === 'storm_news' ? t('admin.storm.from.email') : a.source;
       rows.push({ at: a.at, key: `a${a.at}${i}`, text: from ? t('admin.storm.feed.openedFrom', { from }) : t('admin.storm.feed.opened') });
     }
     for (const [i, a] of d.page.acts.entries()) rows.push({ at: a.at, key: `x${a.at}${i}`, text: t(a.event === 'storm_walk' ? 'admin.storm.feed.walk' : 'admin.storm.feed.photo') });

@@ -126,7 +126,7 @@ test('tabs: "Account" | "Updates" are real links with aria-current; Account keep
   await expect(page).toHaveURL(/\/account\/updates$/);
   await expect(upd).toHaveAttribute('aria-current', 'page');
   await expect(acct).not.toHaveAttribute('aria-current', 'page');
-  await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Your reports', 'Your streets', 'Requests you follow', 'Monday city email', 'This phone']);
+  await expect(main.getByRole('heading', { level: 2 })).toHaveText(['Your reports', 'Your streets', 'Requests you follow', 'Monday city email', 'News and events', 'This phone']);
   await expect(main.locator('.account-summary')).toHaveCount(0);
   await expect(main).not.toContainText("What you'll hear about");
   await expect(main.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
@@ -158,6 +158,16 @@ test('Your reports: one switch for prefs.emailUpdates — PATCH that pref alone;
   await sw.click();
   await expect(sw).toBeChecked();
   await expect(sec.getByRole('alert')).toHaveCount(0);
+});
+
+test('News and events: on until turned off, and the switch PATCHes that pref alone', async ({ page }) => {
+  const calls = await account(page);
+  await page.goto('/account/updates');
+  const sw = section(page, 'News and events').getByRole('switch', { name: 'Email me about FixMyPVD news and events' });
+  await expect(sw).toBeChecked();
+  await sw.click();
+  await expect(sw).not.toBeChecked();
+  await expect.poll(() => writes(calls)).toEqual([{ method: 'PATCH', path: '/api/me', body: { prefs: { promoEmails: false } } }]);
 });
 
 test('Your streets: a row per saved street — name, address, its "Monday email" switch, Remove; the switch PUTs that address back whole with the flag flipped and the rows stay in place; Remove → DELETE', async ({ page }) => {
@@ -347,7 +357,7 @@ test('Spanish: the tabs, the section titles and the switches', async ({ page }) 
   await page.goto('/account/updates');
   const tabs = page.getByRole('navigation', { name: 'Secciones de la cuenta' });
   await expect(tabs.getByRole('link')).toHaveText(['Cuenta', 'Actualizaciones']);
-  await expect(page.locator('main').getByRole('heading', { level: 2 })).toHaveText(['Tus reportes', 'Tus calles', 'Solicitudes que sigues', 'Correo de la ciudad los lunes', 'Este teléfono']);
+  await expect(page.locator('main').getByRole('heading', { level: 2 })).toHaveText(['Tus reportes', 'Tus calles', 'Solicitudes que sigues', 'Correo de la ciudad los lunes', 'Noticias y eventos', 'Este teléfono']);
   await expect(page.getByRole('switch', { name: 'Correo del lunes — Home' })).toBeChecked();
   await expect(page.getByRole('switch', { name: 'Esta semana en Providence' })).toBeVisible();
 });
