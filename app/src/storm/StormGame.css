@@ -303,6 +303,10 @@
 .storm-kindpic.is-pothole { background-position: 50% 100%; }
 .storm-kindpic.is-storm_drain_damaged { background-position: 100% 100%; }
 .storm-kindpic.is-storm_property { background-size: cover; }
+.storm-cards > h2 { margin: 0; padding: 0 20px; font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; line-height: 1.15; text-align: center; }
+.storm-cards > img, .storm-cards video { display: block; align-self: center; width: 100%; max-width: 560px; height: auto; min-height: 0; object-fit: contain; }
+.storm-cards > img { max-height: 56dvh; border: solid var(--ink); border-width: 3px 0; object-fit: cover; object-position: 50% 0; }
+.storm-cards video { max-height: calc(100dvh - 110px); }
 .storm-in { min-height: 64px; margin-top: 8px; font-size: 1.35rem; gap: 10px; }
 .storm-in small { font-size: 1.05rem; }
 .storm-blown { display: flex; align-items: center; gap: 10px; margin-top: 6px; text-align: left; }

@@ -18,7 +18,7 @@ import { useSavedReports } from './useSavedReports';
 import { homeOf } from './home';
 import { hoodOfSync, loadNeighborhoods, type NeighborhoodTable } from '../lib/neighborhoods';
 import { env, type Before, type CrewCount, type Fix, type StormReportItem } from './env';
-import Film, { filmDue } from './Film';
+import Film, { Clip, filmDue, readyClip, type Mode } from './Film';
 import HowTo, { howDue } from './HowTo';
 import Notify from './Notify';
 import type { CityJson, Find } from './map';
@@ -160,8 +160,12 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [film, setFilm] = useState(() => phase !== 'after' && !load().prints.length && filmDue());
   /** How to play: before the first walk, with where it leads, or `look` when asked for. */
   const [how, setHow] = useState<'walk' | 'pick' | 'look' | null>(null);
-  const head = (to: 'walk' | 'pick') => { if (to === 'pick') { setSeed(0); setOffers(null); setStart(null); } setView(to); };
-  const go = (to: 'walk' | 'pick') => { if (howDue()) setHow(to); else head(to); };
+  const head = (to: 'walk' | 'pick') => { if (to === 'pick') { setSeed(0); setOffers(null); setStart(null); readyClip('patrol', lang); } else if (!saved.walk) setClip('freestyle'); setView(to); };
+  /** The five seconds at the start of a patrol or freestyle, not on the way back to a route. */
+  const [clip, setClip] = useState<Mode | null>(null);
+  const clipped = useRef<Mode | null>(null);
+  useEffect(() => { if (clipped.current && !clip) top.current?.querySelector<HTMLElement>('.storm-panel h2[tabindex]')?.focus({ preventScroll: true }); clipped.current = clip; }, [clip]); // it held the focus
+  const go = (to: 'walk' | 'pick') => { if (howDue()) { readyClip(to === 'pick' ? 'patrol' : 'freestyle', lang); setHow(to); } else head(to); };
   const uid = session?.uid;
   /** A guest's offer to sign in, opened. A code that is on its way opens it again after a reload. */
   const [joining, setJoining] = useState(() => !!codeSentTo());
@@ -349,7 +353,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       if (near && ul.scrollWidth > ul.clientWidth + 4) preview(near.s);
     }, 90);
   };
-  const take = (r: Route) => { track('storm_walk', { category: r.style ?? 'new', meta: String(Math.round(r.minutes)) }); setSaved((s) => ({ ...s, walk: { route: r, start: start!, day: today, t: env.now() }, at: Date.now() })); setView('walk'); };
+  const take = (r: Route) => { track('storm_walk', { category: r.style ?? 'new', meta: String(Math.round(r.minutes)) }); setSaved((s) => ({ ...s, walk: { route: r, start: start!, day: today, t: env.now() }, at: Date.now() })); setClip('patrol'); setView('walk'); };
 
   // ── Where they are: the game runs on it ──
   const [me, setMe] = useState<Fix | null>(null);
@@ -482,8 +486,9 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   };
   /** The second photo of a drain they cleared. Null when it counts; nothing goes to the city then. */
   const dried = async (p: Print, f: File): Promise<string | null> => {
-    const [s, now] = await Promise.all([develop(f), env.locate().catch(() => null)]);
-    const last = fix.current, at = now ?? (last && Date.now() - last.t < 180_000 ? last : null);
+    // The walk already knows where they stand. Asking again can take seconds on a phone that isn't moving.
+    const last = fix.current, known = last && Date.now() - last.t < 180_000 ? last : null;
+    const [s, at] = await Promise.all([develop(f), known ?? env.locate().catch(() => null)]);
     if (!s) return 'storm.shot.bad';
     if (!at) return 'storm.shot.lost';
     if (metres(at, p) > 80) return 'storm.clear.far';
@@ -558,7 +563,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   /** The one landing on the screen now. Each is shown once, after whatever the photo itself did. */
   const [award, setAward] = useState<Patch | null>(null);
   useEffect(() => {
-    if (award || cheer || film || how || sending || (view !== 'home' && view !== 'walk')) return;
+    if (award || cheer || film || clip || how || sending || (view !== 'home' && view !== 'walk')) return;
     const fresh = PATCHES.filter((p) => have.split(' ').includes(p.id) && !saved.patches?.includes(p.id));
     if (!fresh.length) return;
     const id = setTimeout(() => {
@@ -567,7 +572,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       if (navigator.vibrate) try { navigator.vibrate([40, 60, 40, 60, 120]); } catch { /* not allowed */ }
     }, 350);
     return () => clearTimeout(id);
-  }, [have, saved.patches, award, cheer, film, how, sending, view]);
+  }, [have, saved.patches, award, cheer, film, clip, how, sending, view]);
   useEffect(() => { if (!award) return; const id = setTimeout(() => setAward(null), 3400); return () => clearTimeout(id); }, [award]);
   const crewCard = phase !== 'before' && crew && (phase === 'on' || crew.people > 0) && (
     <section className={`storm-crewcard${phase === 'on' ? ' is-row' : ''}`} aria-labelledby="storm-crew-h">
@@ -747,6 +752,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       </StormStage>
 
       {film && <Film src={env.base + FILM.src} poster={env.base + FILM.poster} onDone={() => setFilm(false)} />}
+      {clip && <Clip mode={clip} onDone={() => setClip(null)} />}
       {how && !film && <HowTo walk={how !== 'look'} onDone={(ok) => { setHow(null); if (ok && how !== 'look') head(how); }} />}
       {award && (view === 'walk' || view === 'home') && (
         <div className="storm-award" role="status" key={award.id}><PatchArt id={award.id} size={148} /><p><small>{t('storm.patch.new')}</small><b>{patch.name(award)}</b><span>{t(`storm.patch.${award.id}.say`)}</span></p></div>

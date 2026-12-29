@@ -5,7 +5,7 @@ import { SESSION } from './street-mocks';
 const API = 'https://pvd311-worker.pvd311-worker.workers.dev';
 const DURING = '2026-12-29T13:00:00-05:00';
 
-async function open(page: Page, path: string, at: string, o: { items?: object[]; signedIn?: boolean; guest?: boolean; film?: boolean } = {}) {
+async function open(page: Page, path: string, at: string, o: { items?: object[]; signedIn?: boolean; guest?: boolean; film?: boolean; clips?: boolean } = {}) {
   await page.clock.install({ time: new Date(at) });
   if (!o.film) await page.addInitScript(() => { localStorage.setItem('fixmypvd.storm.film', '1'); localStorage.setItem('fixmypvd.storm.how', '1'); }); // seen already
   if (o.signedIn) await page.addInitScript((s) => localStorage.setItem('fixmypvd.session', JSON.stringify(s)), { ...SESSION, expiresAt: Date.parse('2027-06-01') });
@@ -15,6 +15,7 @@ async function open(page: Page, path: string, at: string, o: { items?: object[];
   // A phone that can be a guest, or by default can't: then the sign-in card is what's left.
   await page.route(/identitytoolkit/, (r) => (o.guest ? r.fulfill({ json: { localId: 'g1', idToken: 'gtok', refreshToken: 'grt', expiresIn: '864000' } }) : r.fulfill({ status: 400, json: { error: { message: 'OPERATION_NOT_ALLOWED' } } })));
   if (o.guest) await page.route(`${API}/api/me`, (r) => r.fulfill({ json: { uid: 'g1', email: null, prefs: {}, addresses: [], quota: null } }));
+  if (!o.clips) await page.route(/(patrol|freestyle)(-es)?\.mp4$/, (r) => r.abort()); // the five seconds before each mode have their own test
   await page.goto(path);
 }
 const item = (n: number, status: string, createdAt = '2026-12-29T17:00:00Z', category = 'graffiti') => ({ id: `r${n}`, category, categoryLabel: 'x', address: 'x', createdAt, status });
@@ -183,6 +184,29 @@ test('freestyle, signed out: no route and nothing to tap, a photo is only for so
   await expect(page.locator('.storm-app')).toContainText("Potholes don't");
 });
 
+test('five seconds of the crew at the start of each mode: a tap skips it, and it is not in the way back to a route', async ({ page }) => {
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => new Promise(() => {}); Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { get: () => 1 }); });
+  await open(page, '/storm', DURING, { clips: true });
+  await page.context().grantPermissions(['geolocation']);
+  await stand(page, 0);
+  const clip = page.locator('dialog.storm-film');
+  await page.getByRole('button', { name: /^Freestyle/ }).click();
+  await expect(clip.locator('video')).toHaveAttribute('src', /freestyle\.mp4$/);
+  await clip.locator('video').click();
+  await expect(clip).toHaveCount(0);
+  await expect(camera(page)).toBeAttached();
+  await page.getByRole('button', { name: "I'm done" }).click();
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  await page.locator('.storm-offers .btn').first().click();
+  await expect(clip.locator('video')).toHaveAttribute('src', /patrol\.mp4$/);
+  await clip.getByRole('button', { name: 'Skip' }).click();
+  await expect(clear(page)).toBeVisible();
+  await page.getByRole('button', { name: "I'm done" }).click();
+  await page.getByRole('button', { name: 'Back to your route' }).click();
+  await expect(clear(page)).toBeVisible();
+  await expect(clip).toHaveCount(0);
+});
+
 test('a blocked drain they clear: is it safe, a second photo, a bonus, and never a report', async ({ page }) => {
   await open(page, '/storm', DURING, { guest: true });
   await crewServer(page);
@@ -294,7 +318,7 @@ test('the film leaves its buttons off the picture, and does not start for people
   expect(skip.y + skip.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
-test('nobody walks before the pictures: no Skip, once per phone, then a tap away', async ({ page }) => {
+test('nobody walks before the pictures or the video: no Skip, once per phone, then a tap away', async ({ page }) => {
   await open(page, '/storm', DURING, { film: true });
   await page.locator('.storm-film').getByRole('button', { name: 'Skip' }).click();
   await page.context().grantPermissions(['geolocation']);
@@ -305,6 +329,7 @@ test('nobody walks before the pictures: no Skip, once per phone, then a tap away
   await expect(cards).toHaveCount(0);
   await expect(camera(page)).toHaveCount(0);
   await page.getByRole('button', { name: /^Freestyle/ }).click();
+  await cards.getByRole('button', { name: 'Swipe 4 pictures' }).click();
   await expect(cards).toContainText('Look for storm damage');
   for (let i = 0; i < 3; i++) {
     await expect(start).toHaveCount(0);
@@ -324,6 +349,25 @@ test('nobody walks before the pictures: no Skip, once per phone, then a tap away
   await cards.getByRole('button', { name: 'Close' }).click();
   await expect(cards).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
+});
+
+test('the video instead: the walk starts once it has ended, and a video that will not play gives way to the pictures', async ({ page }) => {
+  await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => ((window as { broken?: boolean }).broken ? Promise.reject(new Error('no')) : Promise.resolve()); }); // the rules, not the codec
+  await open(page, '/storm', DURING);
+  await page.evaluate(() => localStorage.removeItem('fixmypvd.storm.how'));
+  const cards = page.locator('.storm-cards');
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  await cards.getByRole('button', { name: /Watch the video/ }).click();
+  await expect(cards.getByRole('button')).toHaveText(['Swipe the pictures instead']);
+  await cards.locator('video').dispatchEvent('ended');
+  await cards.getByRole('button', { name: 'Start walking' }).click();
+  await expect(page.getByRole('heading', { name: 'Your walk' })).toHaveCount(0);
+  await expect(page.locator('.storm-need')).toBeAttached();
+  await page.goBack();
+  await page.evaluate(() => { (window as { broken?: boolean }).broken = true; });
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await cards.getByRole('button', { name: /Watch the video/ }).click();
+  await expect(cards).toContainText('Look for storm damage');
 });
 
 
