@@ -71,7 +71,7 @@ export default function Storm() {
             {STORM_KINDS.map((k) => {
               const body = (
                 <>
-                  <span className="storm-icon"><CategoryIcon k={k === 'storm_drain_damaged' ? 'storm_drain' : k} size={40} /></span>
+                  <span className="storm-icon"><CategoryIcon k={k === 'storm_drain_damaged' ? 'storm_drain' : k === 'storm_property' ? 'property' : k} size={40} /></span>
                   <span className="storm-text">
                     <span className="storm-name">{t(`storm.kind.${k}`)}</span>
                     <span className="storm-tip">{t(`storm.kind.${k}.tip`)}</span>

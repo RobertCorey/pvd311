@@ -14,7 +14,7 @@ export const STORM_PHOTOS_END = '2027-01-05T00:00:00-05:00';
 
 /** Storm damage worth reporting, as shared/categories.ts keys. The event is about all of it, no one kind more than another
  * (Rob, 2026-12-28). Downed wires are left out on purpose: people must stay away. */
-export const STORM_KINDS = ['tree', 'traffic_sign', 'storm_drain', 'sinkhole', 'pothole', 'storm_drain_damaged'] as const;
+export const STORM_KINDS = ['tree', 'traffic_sign', 'storm_drain', 'sinkhole', 'pothole', 'storm_drain_damaged', 'storm_property'] as const;
 
 export type StormPhase = 'before' | 'on' | 'after';
 export function stormPhase(now: number): StormPhase {

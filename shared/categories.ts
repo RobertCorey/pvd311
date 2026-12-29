@@ -632,6 +632,16 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
     fields: { cop_typeofproperty: { from: 'extra.propertyType' } }, // asked in the app; a skip leaves it blank
     requestType: '3',
   },
+  // Added by the city on 2026-12-29, during the December floods. Its Step-3 questions haven't been seen yet: the engine leaves
+  // any it finds blank and names them in the description, and the first filing records them (cityquestions.ts).
+  storm_property: {
+    group: 'property', demand: 8, synonyms: ['storm damage', 'roof damage', 'flooded basement', 'missing shingles', 'siding', 'chimney', 'fence blown down', 'wind damage', 'flood damage', 'broken window'],
+    label: 'Storm damage to a home or building',
+    portalCaseTypeName: 'Report Storm Property Damage',
+    portalCaseTypeGuid: '5ad37b5d-dc02-f211-b017-001dd80fdad3',
+    portalSearchTerm: '*Storm Property*',
+    photoRequired: false,
+  },
   building_code: {
     group: 'property', demand: 3, synonyms: ['unpermitted work', 'unsafe building', 'code violation', 'collapsing porch', 'illegal construction'],
     label: 'Building code violation',

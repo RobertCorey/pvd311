@@ -4,11 +4,13 @@ import { diffCaseTypes, caseTypesChanged, summarizeCaseTypes, caseTypesHtml, ass
 import { CATEGORIES, GROUP_CATCH_ALL, GROUP_ORDER } from '../../shared/categories';
 
 const census = JSON.parse(readFileSync(new URL('../../scripts/case-type-census-2026-08-21.json', import.meta.url), 'utf8')) as { caseTypes: { id: string; name: string }[] };
-const live = census.caseTypes.map((t) => ({ id: t.id, name: t.name.trim() }));
+/** Types the city added after that census, as the daily check reported them. */
+const ADDED = [{ id: '5ad37b5d-dc02-f211-b017-001dd80fdad3', name: 'Report Storm Property Damage' }]; // 2026-12-29
+const live = [...census.caseTypes.map((t) => ({ id: t.id, name: t.name.trim() })), ...ADDED];
 
 describe('registry integrity (shared/categories.ts)', () => {
   const entries = Object.entries(CATEGORIES);
-  it('every GUID is unique and exists in the Aug-21 census', () => {
+  it('every GUID is unique and exists in the Aug-21 census or was added since', () => {
     const ids = entries.map(([, c]) => c.portalCaseTypeGuid);
     expect(new Set(ids).size).toBe(ids.length);
     const censusIds = new Set(live.map((t) => t.id));

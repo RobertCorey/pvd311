@@ -15,6 +15,7 @@ const ART: Record<string, [string, ReactNode]> = {
   traffic_sign: [S, <><path d="M38 40l5 24" strokeWidth="5" /><path d="M29 14l15-2 11 9 2 14-9 11-14 2-12-9-2-14z" fill={O} /><path d="M28 34l22-6" stroke={P} strokeWidth="6" /></>],
   sinkhole: [K, <><path d="M12 36h16l5 14h14l5-14h16v24H12z" fill={L} /><path d="M33 40l9-24 7 21z" fill={O} /><path d="M37 29l9-1" stroke={P} strokeWidth="4" /></>],
   storm_drain_damaged: [T, <><rect x="17" y="22" width="46" height="36" rx="4" fill={P} /><path d="M26 28v24M35 28v10M44 40v12M54 28v24" strokeWidth="6" /><path d="M31 44l8-6 5 5 8-7" stroke={H} fill="none" /></>],
+  storm_property: [S, <><path d="M22 36h36v26H22z" fill={O} /><path d="M35 48h10v14H35z" fill={P} /><path d="M14 38l26-22 11 9-5 5 6 1-4 5 18 2z" fill={L} /><path d="M56 17l9-4 3 8-9 3z" fill={H} /></>],
   pothole: [O, <><path d="M12 42q26-12 56 0v18H12z" fill={L} /><path d="M24 47q8-8 18-4 12-3 15 5-7 8-17 5-12 3-16-6z" fill={I} /><path d="M41 47V17l15 6-15 7" fill={M} /></>],
   record: [P, <><rect x="22" y="17" width="36" height="46" rx="3" fill={M} /><rect x="27" y="24" width="26" height="34" fill={P} /><rect x="32" y="13" width="16" height="9" rx="2" fill={L} /><path d="M32 41l6 7 11-14" stroke={H} strokeWidth="5" fill="none" /></>],
   back: [L, <><path d="M14 42Q17 18 40 18t26 24q-6-5-13 0-6-5-13 0-7-5-13 0-7-5-13 0z" fill={K} /><path d="M40 13v40q0 8-7 8t-6-6" fill="none" /></>],
