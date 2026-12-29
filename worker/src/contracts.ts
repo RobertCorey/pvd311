@@ -6,7 +6,7 @@ import type { Report, ReportStatus } from '../../shared/types.js';
 import type { PortalControl } from './scout.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailKind, EmailRecord, EmailMeta } from './emaillog.js';
-import type { StormCheck } from '../../shared/stormPoints.js';
+import type { StormCheck, StormDrain, StormPatrol } from '../../shared/stormPoints.js';
 
 export interface Env {
   BROWSER: Fetcher;
@@ -70,6 +70,7 @@ export interface UserDoc {
   trusted?: boolean;                       // admin override for the per-account trust ramp
 }
 /** `keep`: they signed up after the page stopped saying the address gets deleted (2026-12-28). Without it, it is. */
+export interface StormWalkDoc { checks: StormCheck[]; patrols: StormPatrol[]; drains: StormDrain[] }
 export interface StormNotify { email: string; lang: 'en' | 'es'; at: string; keep?: boolean }
 
 /** One update waiting for a combined email (mailqueue.ts). `mail` = the email it would have been on its own. */
@@ -179,12 +180,12 @@ export interface Store {
   getPushOwner(id: string): Promise<{ uid: string } | null>;
   setPushOwner(id: string, uid: string): Promise<void>;
   /** stormWalks/{uid} — one doc per walker for the whole event (storm.ts). `rev` = the doc's updateTime, null when there is none. */
-  getStormWalk(uid: string): Promise<{ checks: StormCheck[]; rev: string | null }>;
+  getStormWalk(uid: string): Promise<StormWalkDoc & { rev: string | null }>;
   /** Write the list if the doc is still at `rev`; false = it changed, read again. */
-  saveStormWalk(uid: string, checks: StormCheck[], rev: string | null): Promise<boolean>;
+  saveStormWalk(uid: string, walk: StormWalkDoc, rev: string | null): Promise<boolean>;
   /** Every walker's list, last changed first (stormwatch.ts, admin only). One read each. */
-  listStormWalks(limit: number): Promise<{ uid: string; checks: StormCheck[] }[]>;
-  /** Add n check-ins to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
+  listStormWalks(limit: number): Promise<(StormWalkDoc & { uid: string })[]>;
+  /** Add n patrols or check-ins to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
   bumpStormCrew(day: string, person: string, n: number): Promise<void>;
   /** Reports the city got since an instant: an aggregation, one read. */
   countSubmittedSince(iso: string): Promise<number>;

@@ -9,7 +9,7 @@
  */
 import { TERMINAL_PORTAL_STATUS } from './contracts.js';
 import type { Report, ReportStatus } from '../../shared/types.js';
-import type { StormCheck } from '../../shared/stormPoints.js';
+import type { StormCheck, StormDrain, StormPatrol } from '../../shared/stormPoints.js';
 import type { Store, AuthStore, Env, MailQueueDoc, ReportDoc, PortalDraft, StormNotify, UserDoc } from './contracts.js';
 import type { CityQuestionsDoc } from './cityquestions.js';
 import type { EmailRecord } from './emaillog.js';
@@ -341,6 +341,12 @@ function emailFromDoc(doc: FsDocument): EmailRecord {
   const ts = data.at as { toDate?: () => Date } | string | null;
   const at = !ts ? '' : typeof ts === 'string' ? ts : typeof ts.toDate === 'function' ? ts.toDate().toISOString() : '';
   return { ...(data as unknown as EmailRecord), id: doc.name.split('/').pop() as string, at };
+}
+
+/** What a stormWalks document holds; one from before patrols has none. */
+function walkOf(d: { fields?: Record<string, FsValue> } | null) {
+  const f = decodeFields(d?.fields ?? {});
+  return { checks: (f.checks as StormCheck[] | undefined) ?? [], patrols: (f.patrols as StormPatrol[] | undefined) ?? [], drains: (f.drains as StormDrain[] | undefined) ?? [] };
 }
 
 export function createStore(env: Env): Store {
@@ -892,18 +898,18 @@ export function createStore(env: Env): Store {
     // ── The After-Storm Walk (storm.ts) ──
     async getStormWalk(uid) {
       const doc = await getDoc(env, `stormWalks/${uid}`);
-      return { checks: doc ? ((decodeFields(doc.fields ?? {}).checks as StormCheck[] | undefined) ?? []) : [], rev: doc?.updateTime ?? null };
+      return { ...walkOf(doc), rev: doc?.updateTime ?? null };
     },
 
-    async saveStormWalk(uid, checks, rev): Promise<boolean> {
+    async saveStormWalk(uid, { checks, patrols, drains }, rev): Promise<boolean> {
       return (await commit(env, [
-        { update: { name: docName(env, `stormWalks/${uid}`), fields: encodeFields({ checks, updatedAt: new Date().toISOString() }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
+        { update: { name: docName(env, `stormWalks/${uid}`), fields: encodeFields({ checks, patrols, drains, updatedAt: new Date().toISOString() }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
       ])) !== null;
     },
 
     async listStormWalks(limit) {
       const docs = await runQuery(env, { from: [{ collectionId: 'stormWalks' }], orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'DESCENDING' }], limit });
-      return docs.map((d) => ({ uid: d.name.split('/').pop() as string, checks: (decodeFields(d.fields ?? {}).checks as StormCheck[] | undefined) ?? [] }));
+      return docs.map((d) => ({ uid: d.name.split('/').pop() as string, ...walkOf(d) }));
     },
 
     async bumpStormCrew(day, person, n) {

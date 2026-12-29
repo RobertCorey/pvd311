@@ -7,8 +7,8 @@ import { draftStore, sentDrafts } from '../lib/draft';
 import { reverseGeocode } from '../lib/geo';
 import { outbox } from '../lib/outbox';
 import { STORM_START } from '@shared/storm';
-import type { StormCheck, StormReport } from '@shared/stormPoints';
-import type { Print } from './roll';
+import type { StormCheck, StormDrain, StormPatrol, StormReport } from '@shared/stormPoints';
+import type { Patrol, Print } from './roll';
 
 export type StormReportItem = StormReport & { id: string; category: string; address?: string; clientId?: string | null };
 
@@ -22,12 +22,35 @@ async function checkIn(ps: readonly Print[]): Promise<StormCheck[]> {
     return ((await r.json()) as { checks: StormCheck[] }).checks;
   } finally { t.done(); }
 }
-async function checks(): Promise<StormCheck[]> {
+/** Tell the server about finished patrols: how long and which day, never where. */
+async function clear(ps: readonly Patrol[]): Promise<StormPatrol[]> {
+  const t = withTimeout(20_000);
+  try {
+    const patrols = ps.slice(0, 50).map(({ id, minutes, day }) => ({ id, minutes, day }));
+    const r = await apiFetch('/api/storm/patrol', { method: 'POST', body: JSON.stringify({ patrols }), signal: t.signal, headers: { 'content-type': 'application/json', ...(await authHeaders()) } });
+    if (!r.ok) throw await parseError(r);
+    return ((await r.json()) as { patrols: StormPatrol[] }).patrols;
+  } finally { t.done(); }
+}
+/** A blocked drain they cleared: both photos, for the check only. Never the place. The answer carries the bonus drawn. */
+async function dry(p: Print, before: Blob, after: Blob): Promise<StormDrain[]> {
+  const t = withTimeout(45_000);
+  try {
+    const body = new FormData();
+    body.set('id', p.id); body.set('day', p.day); body.set('before', before, 'before.jpg'); body.set('after', after, 'after.jpg');
+    const r = await apiFetch('/api/storm/drain', { method: 'POST', body, signal: t.signal, headers: await authHeaders() });
+    if (!r.ok) throw await parseError(r);
+    return ((await r.json()) as { drains: StormDrain[] }).drains;
+  } finally { t.done(); }
+}
+/** Everything this account did. */
+async function mine(): Promise<{ checks: StormCheck[]; patrols: StormPatrol[]; drains: StormDrain[] }> {
   const t = withTimeout(15_000);
   try {
     const r = await apiFetch('/api/storm/me', { signal: t.signal, headers: await authHeaders() });
     if (!r.ok) throw await parseError(r);
-    return ((await r.json()) as { checks: StormCheck[] }).checks;
+    const { checks, patrols, drains } = (await r.json()) as { checks: StormCheck[]; patrols?: StormPatrol[]; drains?: StormDrain[] };
+    return { checks, patrols: patrols ?? [], drains: drains ?? [] };
   } finally { t.done(); }
 }
 /** The crew's citywide numbers (GET /api/storm/crew): real people only, and never where they were. */
@@ -104,7 +127,7 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  checkIn, checks, crew, notify, before, locate, watch, toForm, address, nearby, send,
+  checkIn, clear, dry, mine, crew, notify, before, locate, watch, toForm, address, nearby, send,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
   preview: null as null | { label: string; photo: () => Promise<File> },

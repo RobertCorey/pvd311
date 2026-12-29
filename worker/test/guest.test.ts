@@ -28,8 +28,8 @@ function mem() {
     findByClientId: async (c: string) => [...reports.values()].find((r) => r.clientId === c) ?? null,
     patchReport: async (id: string, f: object) => { reports.set(id, { ...reports.get(id), id, ...f } as ReportDoc); },
     findReportsByOwner: async (uid: string) => [...reports.values()].filter((r) => r.ownerUid === uid),
-    getStormWalk: async (uid: string) => structuredClone(walks.get(uid) ?? { checks: [], rev: null }),
-    saveStormWalk: async (uid: string, checks: unknown[], was: string | null) => { if ((walks.get(uid)?.rev ?? null) !== was) return false; walks.set(uid, { checks, rev: String(++rev) }); return true; },
+    getStormWalk: async (uid: string) => structuredClone(walks.get(uid) ?? { checks: [], patrols: [], drains: [], rev: null }),
+    saveStormWalk: async (uid: string, walk: object, was: string | null) => { if ((walks.get(uid)?.rev ?? null) !== was) return false; walks.set(uid, { ...walk, rev: String(++rev) }); return true; },
     bumpStormCrew: async () => {}, addEvent: async () => {},
   };
   return { store: store as unknown as Store, meta, users, reports, walks };
@@ -93,15 +93,17 @@ describe('a guest', () => {
 });
 
 describe('POST /api/me/claim', () => {
-  it("moves the guest's reports, corners and quota to the account, once", async () => {
+  it("moves the guest's reports, patrols, corners and quota to the account, once", async () => {
     const s = mem();
     await call(s, 'ann', '/api/storm/checkin', { places: [place('a')] });
     await call(s, 'g1', '/api/storm/checkin', { places: [place('a'), place('b')] });
+    await call(s, 'g1', '/api/storm/patrol', { patrols: [{ id: 'patrol-1', minutes: 40, day: '2026-12-29' }] });
     const id = (await report(s, 'g1', 'mine')).body.id;
     for (let i = 0; i < 2; i++) expect(await call(s, 'ann', '/api/me/claim', { guestToken: 'g1' })).toEqual({ status: 200, body: { reports: i ? 0 : 1 } });
     expect(s.reports.get(id)).toMatchObject({ ownerUid: 'uid_ann', reporterEmail: 'ann@example.com', quotaSlot: { key: 'u_ann@example.com' } });
-    const { checks } = (await call(s, 'ann', '/api/storm/me')).body;
+    const { checks, patrols } = (await call(s, 'ann', '/api/storm/me')).body;
     expect(checks.map((c: any) => c.corner).sort()).toEqual(['a', 'b']);
+    expect(patrols.map((p: any) => p.minutes)).toEqual([40]);
     expect(new Set(checks.map((c: any) => c.at)).size).toBe(2);
     expect((await call(s, 'ann', '/api/me')).body.quota.dayUsed).toBe(1);
     // The phone's retry of that same report, now as the account, is not filed twice.

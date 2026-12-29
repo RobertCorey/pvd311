@@ -1,5 +1,5 @@
 /**
- * What a walker did (/storm): corners checked in at, and problems photographed. A problem's photo is shrunk, and kept in
+ * What a walker did (/storm): routes patrolled and problems photographed (and corners checked in at, before patrols). A problem's photo is shrunk, and kept in
  * IndexedDB only until it is dealt with; the list itself (no photo, a 96 px thumbnail) is in localStorage.
  */
 import { compressImage } from '../lib/geo';
@@ -21,12 +21,15 @@ export interface Print {
   near?: boolean;
   hood: string | null;
   kind: 'checkin' | 'problem';
-  /** Check-in only: the shortest walk from the one before (trail.ts), empty when there is none. Never sent. */
+  /** Check-in only: the shortest walk from the one before, empty when there is none. Never sent. */
   way?: [number, number][];
   /** Problem only: the report category. */
   what?: string;
+  /** Blocked drain only: they are clearing it themselves; then the bonus they drew. Nothing goes to the city. */
+  clearing?: boolean;
+  cleared?: number;
   dhash: string | null;
-  /** new: a check-in the server doesn't have yet · ok: it does · no: didn't count (`why`) · todo: a problem, on its way once it is in lib/draft's sentDrafts, otherwise still to send. */
+  /** new: a check-in the server doesn't have yet · ok: it does · no: didn't count (`why`) · todo: a problem, on its way once it is in lib/draft's sentDrafts, otherwise still to send · done: a drain they cleared. */
   state: 'new' | 'ok' | 'no' | 'todo' | 'done';
   why?: string;
   /** Problem only: the last news about its report shown to the walker, so each is celebrated once. */
@@ -34,6 +37,8 @@ export interface Print {
   /** Goes up when a step is undone, so the undone copy in storage or in another tab doesn't win. */
   rev?: number;
 }
+/** A route walked and marked clear. The corners and the line stay on this phone: they say where someone lives. */
+export interface Patrol { id: string; minutes: number; day: string; t: number; corners: { id: string; lat: number; lng: number }[]; path: [number, number][]; meters: number; state: 'new' | 'ok' | 'no'; why?: string }
 export interface Shot { id: string; photo: Blob; thumb: string; gps: { lat: number; lng: number }; dhash: string | null }
 
 const SPEC: StoreSpec = { db: 'fixmypvd-storm', store: 'photos' };
@@ -54,7 +59,7 @@ export const photos = {
 
 const RANK = { new: 0, todo: 1, done: 2, ok: 2, no: 2 } as const;
 /** Two tabs keep one list (email sign-in opens a second one): every print once, the one further along. */
-export function merge(a: readonly Print[], b: readonly Print[]): Print[] {
+export function merge<T extends { id: string; state: Print['state']; rev?: number }>(a: readonly T[], b: readonly T[]): T[] {
   const out = new Map(a.map((p) => [p.id, p]));
   for (const p of b) { const q = out.get(p.id); const later = (p.rev ?? 0) - (q?.rev ?? 0); if (!q || later > 0 || (!later && RANK[p.state] > RANK[q.state])) out.set(p.id, p); }
   return [...out.values()];

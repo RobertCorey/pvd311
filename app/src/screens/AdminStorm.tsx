@@ -10,7 +10,7 @@ import './AdminStorm.css';
 
 type Tr = ReturnType<typeof useT>;
 const REFRESH_MS = 60_000;
-/** Someone who checked in or sent something this recently is still out. */
+/** Someone who finished a patrol or sent something this recently is still out. */
 const OUT_MS = 20 * 60_000;
 const FEED = 60;
 const LINES = ['#E8336D', '#25B3A0', '#8C7BD0', '#C98A00', '#1D5C99', '#1C1838'];
@@ -76,8 +76,8 @@ export default function AdminStorm({ go }: { go: (hash: string) => void }) {
   if (!d) return err ? <div className="notice notice-error" role="alert">{t('admin.storm.loadError')} <button type="button" className="btn btn-ghost" onClick={load}>{t('account.retry')}</button></div> : <p className="muted" aria-busy="true">{t('account.loading')}</p>;
 
   const real = players.filter((p) => !p.you), today = (iso: string) => dayOf(iso) === d.day;
-  const checks = real.flatMap((p) => p.checks), reports = real.flatMap((p) => p.reports);
-  const played = real.filter((p) => [...p.checks.map((c) => c.at), ...p.reports.map((r) => r.createdAt)].some(today)).length;
+  const patrols = real.flatMap((p) => p.patrols ?? []), reports = real.flatMap((p) => p.reports);
+  const played = real.filter((p) => [...[...(p.patrols ?? []), ...(p.drains ?? [])].map((x) => x.at), ...p.checks.map((c) => c.at), ...p.reports.map((r) => r.createdAt)].some(today)).length;
   return (
     <div className="admin-storm">
       <div className="admin-filters">
@@ -90,7 +90,7 @@ export default function AdminStorm({ go }: { go: (hash: string) => void }) {
         <Tile n={d.page?.now ?? '—'} label={t('admin.storm.tile.page')} sub={t('admin.storm.tile.pageWhat')} live />
         <Tile n={d.page?.today ?? '—'} label={t('admin.storm.tile.opened')} sub={d.page ? t('admin.storm.inAll', { n: d.page.total }) : t('admin.storm.noPage')} />
         <Tile n={played} label={t('admin.storm.tile.played')} sub={t('admin.storm.inAll', { n: real.length })} />
-        <Tile n={checks.filter((c) => today(c.at)).length} label={t('admin.storm.tile.checkins')} sub={t('admin.storm.inAll', { n: checks.length })} />
+        <Tile n={patrols.filter((x) => today(x.at)).length} label={t('admin.storm.tile.patrols')} sub={t('admin.storm.inAll', { n: patrols.length })} />
         <Tile n={reports.filter((r) => today(r.createdAt)).length} label={t('admin.storm.tile.reports')} sub={t('admin.storm.tile.reportsWhat', { n: reports.length, filed: reports.filter((r) => r.status === 'submitted').length })} />
       </div>
 
@@ -110,7 +110,7 @@ export default function AdminStorm({ go }: { go: (hash: string) => void }) {
                     <span className="sw-line" style={{ background: color.get(p.uid) }} aria-hidden="true" />
                     <span className="sw-name">{nameOf(p, t)}</span>
                     {isOut(p) ? <span className="sw-out">{t('admin.storm.out')}</span> : <span className="admin-meta"><When iso={p.last} t={t} /></span>}
-                    <span className="admin-meta sw-sum">{[p.hood, t('admin.storm.nCheckins', { n: p.checks.length }), t('admin.storm.nReports', { n: p.reports.length }), t('admin.storm.nPoints', { n: p.points })].filter(Boolean).join(' · ')}</span>
+                    <span className="admin-meta sw-sum">{[p.hood, p.patrols?.length && t('admin.storm.nPatrols', { n: p.patrols.length }), p.drains?.length && t('admin.storm.nDrains', { n: p.drains.length }), p.checks.length && t('admin.storm.nCheckins', { n: p.checks.length }), t('admin.storm.nReports', { n: p.reports.length }), t('admin.storm.nPoints', { n: p.points })].filter(Boolean).join(' · ')}</span>
                   </button>
                   {p.reports.length > 0 && (
                     <ul className="sw-reports">
@@ -150,6 +150,8 @@ function Feed({ d, players, all, color, corners, t }: { d: StormWatch; players: 
   const rows: { at: string; key: string; text: string; uid?: string }[] = [];
   for (const p of players) {
     const who = nameOf(p, t);
+    for (const x of p.patrols ?? []) rows.push({ at: x.at, key: `p${x.id}`, uid: p.uid, text: t('admin.storm.feed.patrol', { who, n: x.minutes }) });
+    for (const x of p.drains ?? []) rows.push({ at: x.at, key: `d${x.id}`, uid: p.uid, text: t('admin.storm.feed.drain', { who, x: x.x }) });
     for (const c of p.checks) rows.push({ at: c.at, key: `c${p.uid}${c.at}`, uid: p.uid, text: t('admin.storm.feed.checkin', { who, where: corners.get(c.corner) ?? t('admin.storm.aCorner') }) });
     for (const r of p.reports) {
       const what = shortLabel(r.category, t);

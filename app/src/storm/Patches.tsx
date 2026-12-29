@@ -44,7 +44,7 @@ export function usePatchText() {
   const { t, lang } = useI18n(), num = (n: number) => n.toLocaleString(lang === 'es' ? 'es-US' : 'en-US');
   return {
     name: (p: Patch) => t(`storm.patch.${p.id}`),
-    how: (p: Patch) => (p.kind ? t('storm.patch.how.kind', { what: t(`storm.what.${p.kind}`) }) : p.of ? t(p.n === 1 ? 'storm.patch.how.first' : `storm.patch.how.${p.of}`, { n: num(p.n!) }) : t(`storm.patch.how.${p.id}`)),
+    how: (p: Patch) => (p.kind ? t('storm.patch.how.kind', { what: t(`storm.what.${p.kind}`) }) : p.of ? t(`storm.patch.how.${p.of}`, { n: num(p.of === 'minutes' ? p.n! / 60 : p.n!) }) : t(`storm.patch.how.${p.id}`)),
   };
 }
 
@@ -62,7 +62,7 @@ export default function Patches({ tally, over }: { tally: Tally; over: boolean }
       <li key={p.id} className={on ? 'is-earned' : ''}>
         <PatchArt id={p.id} on={on} />
         <b>{name(p)}</b>
-        <span>{half ? t('storm.patch.half') : how(p)}{!on && p.n && p.n > 1 && n > 0 ? `. ${t('storm.patch.sofar', { n })}` : ''}</span>
+        <span>{half ? t('storm.patch.half') : how(p)}{!on && p.n && p.n > 1 && n > 0 ? `. ${t(p.of === 'minutes' ? 'storm.patch.sofarMin' : 'storm.patch.sofar', { n })}` : ''}</span>
       </li>
     );
   };
