@@ -111,7 +111,7 @@ export interface Store {
   patchUser(uid: string, fields: Record<string, unknown>): Promise<void>;
   countUsers(): Promise<number>;
   /** Admin lists (newest first). `before` = ISO timestamp cursor. */
-  listReports(opts: { status?: ReportStatus | null; category?: string | null; before?: string | null; limit: number }): Promise<ReportDoc[]>;
+  listReports(opts: { status?: ReportStatus | null; category?: string | null; before?: string | null; since?: string | null; limit: number }): Promise<ReportDoc[]>;
   listUsers(opts: { before?: string | null; limit: number }): Promise<UserDoc[]>;
   listEvents(opts: { level?: string | null; kind?: string | null; reportId?: string | null; before?: string | null; limit: number }): Promise<({ id: string; at: string; level: string; kind: string; msg: string; reportId?: string | null; data?: Record<string, unknown> | null })[]>;
   countResolved(): Promise<number>;                           // submitted AND portalStatus in the resolved set
@@ -166,6 +166,8 @@ export interface Store {
   getStormWalk(uid: string): Promise<{ checks: StormCheck[]; rev: string | null }>;
   /** Write the list if the doc is still at `rev`; false = it changed, read again. */
   saveStormWalk(uid: string, checks: StormCheck[], rev: string | null): Promise<boolean>;
+  /** Every walker's list, last changed first (stormwatch.ts, admin only). One read each. */
+  listStormWalks(limit: number): Promise<{ uid: string; checks: StormCheck[] }[]>;
   /** Add n check-ins to one hashed account's count for the day in meta/stormCrew (0 = they were out). Never a place. One write, no read. */
   bumpStormCrew(day: string, person: string, n: number): Promise<void>;
   /** Reports the city got since an instant: an aggregation, one read. */

@@ -696,11 +696,12 @@ export function createStore(env: Env): Store {
       return docs.map(docToReport);
     },
 
-    async listReports({ status, category, before, limit }): Promise<ReportDoc[]> {
+    async listReports({ status, category, before, since, limit }): Promise<ReportDoc[]> {
       const filters: unknown[] = [];
       if (status) filters.push(fieldFilter('status', 'EQUAL', { stringValue: status }));
       if (category) filters.push(fieldFilter('category', 'EQUAL', { stringValue: category }));
       if (before) filters.push(fieldFilter('timestamp', 'LESS_THAN', { timestampValue: before }));
+      if (since) filters.push(fieldFilter('timestamp', 'GREATER_THAN_OR_EQUAL', { timestampValue: new Date(since).toISOString() }));
       const docs = await runQuery(env, {
         from: [{ collectionId: 'reports' }],
         ...(filters.length ? { where: filters.length === 1 ? filters[0] : andFilter(...filters) } : {}),
@@ -883,6 +884,11 @@ export function createStore(env: Env): Store {
       return (await commit(env, [
         { update: { name: docName(env, `stormWalks/${uid}`), fields: encodeFields({ checks, updatedAt: new Date().toISOString() }) }, currentDocument: rev ? { updateTime: rev } : { exists: false } },
       ])) !== null;
+    },
+
+    async listStormWalks(limit) {
+      const docs = await runQuery(env, { from: [{ collectionId: 'stormWalks' }], orderBy: [{ field: { fieldPath: 'updatedAt' }, direction: 'DESCENDING' }], limit });
+      return docs.map((d) => ({ uid: d.name.split('/').pop() as string, checks: (decodeFields(d.fields ?? {}).checks as StormCheck[] | undefined) ?? [] }));
     },
 
     async bumpStormCrew(day, person, n) {
