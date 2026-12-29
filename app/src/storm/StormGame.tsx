@@ -828,7 +828,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                   <p className="storm-vh label" tabIndex={-1}>{t('storm.roll.what')}</p>
                   <p className="storm-wire">{t('storm.roll.wire')}</p>
                   {(msg || again) && <p className="storm-msg storm-stop" role="alert">{msg ?? t('storm.why.same_photo')}</p>}
-                  <ul className="storm-what">{WHAT.map((k) => <li key={k}><button type="button" onClick={() => name(k)}>{k === 'unsure' ? <CategoryIcon k={k} size={40} /> : <i className={`storm-kindpic is-${k}`} style={{ backgroundImage: `url(${env.base}kinds.webp)` }} aria-hidden="true" />}{t(`storm.what.${k}`)}</button></li>)}</ul>
+                  <ul className="storm-what">{WHAT.map((k) => <li key={k}><button type="button" onClick={() => name(k)}>{k === 'unsure' ? <CategoryIcon k={k} size={40} /> : <i className={`storm-kindpic is-${k}`} style={{ backgroundImage: `url(${env.base}${k === 'storm_property' ? 'kind-house' : 'kinds'}.webp)` }} aria-hidden="true" />}{t(`storm.what.${k}`)}</button></li>)}</ul>
                 </div>
               </div>
             )}

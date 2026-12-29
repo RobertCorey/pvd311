@@ -24,7 +24,7 @@ test('the home banner opens /storm; a kind opens the report form', async ({ page
   await page.locator('.storm-banner').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Providence Storm Cleanup Crew');
   await page.locator('.storm-part summary', { hasText: 'What to look for' }).click();
-  await expect(page.locator('.storm-row')).toHaveCount(6);
+  await expect(page.locator('.storm-row')).toHaveCount(7);
   await page.locator('.storm-row[data-category="storm_drain"]').click();
   await expect(page).toHaveURL(/\/\?c=storm_drain$/);
   await expect(page.locator('#address')).toBeVisible();
@@ -610,7 +610,7 @@ test('while it loads there is only blank paper: no footer in sight, no tab bar',
 test('without the map the page still says what to look for', async ({ page }) => {
   await page.route('**/storm/city.json', (r) => r.fulfill({ status: 500, body: '' }));
   await open(page, '/storm', DURING);
-  await expect(page.locator('.storm-row')).toHaveCount(6);
+  await expect(page.locator('.storm-row')).toHaveCount(7);
   await expect(page.locator('.storm-wires')).toBeVisible();
   await expect(box(page)).toHaveCount(0);
 });

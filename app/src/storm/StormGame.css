@@ -299,13 +299,14 @@
 .storm-cards-dots i { width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; }
 .storm-cards-dots i.on { background: var(--ember); }
 .storm-wire { margin: 0 0 10px; font-weight: 600; }
-/* The same six pictures, to tap: what kind of problem? */
+/* The same six pictures and a house (kind-house.webp), to tap: what kind of problem? */
 .storm-kindpic { flex: none; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 4px; background-size: 300% 200%; }
 .storm-kindpic.is-traffic_sign { background-position: 50% 0; }
 .storm-kindpic.is-storm_drain { background-position: 100% 0; }
 .storm-kindpic.is-sinkhole { background-position: 0 100%; }
 .storm-kindpic.is-pothole { background-position: 50% 100%; }
 .storm-kindpic.is-storm_drain_damaged { background-position: 100% 100%; }
+.storm-kindpic.is-storm_property { background-size: cover; }
 .storm-cards > h2 { margin: 0; padding: 0 20px; font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; line-height: 1.15; text-align: center; }
 .storm-cards > img, .storm-cards video { display: block; align-self: center; width: 100%; max-width: 560px; height: auto; min-height: 0; object-fit: contain; }
 .storm-cards > img { max-height: 56dvh; border: solid var(--ink); border-width: 3px 0; object-fit: cover; object-position: 50% 0; }
