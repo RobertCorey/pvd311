@@ -13,8 +13,8 @@ import type { Env, Store, StormNotify } from './contracts.js';
 import { logEvent } from './health.js';
 
 const PER_IP = { n: 12, windowMs: 60 * 60_000 };
-/** Stop trying after 13 hours: "it's open" at 3 AM helps nobody. */
-const SEND_UNTIL = Date.parse(STORM_START) + 13 * 3_600_000;
+/** Stop trying after 14 hours: "it's open" at 3 AM helps nobody. */
+const SEND_UNTIL = Date.parse(STORM_START) + 14 * 3_600_000;
 const PER_TICK = 100;
 /** Resend allows 10 requests a second; this leaves room for sign-in links. */
 const AT_ONCE = 5;

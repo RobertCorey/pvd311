@@ -77,7 +77,7 @@ describe('told when the storm event opens', () => {
     mail.mockImplementationOnce(async () => new Response('bad', { status: 422 }));
     await sendStormOpen(env, store, OPEN + 60_000); expect(list.size).toBe(0);
     vi.setSystemTime(OPEN - HOUR); await ask(store, { email: 'c@example.com' }); mail.mockClear();
-    await sendStormOpen(env, store, OPEN + 13.5 * HOUR);
+    await sendStormOpen(env, store, OPEN + 14.5 * HOUR);
     expect(list.size).toBe(0); expect(mail).not.toHaveBeenCalled();
   });
   it('on the free plan, leaves room for sign-in links and goes on after midnight UTC', async () => {

@@ -4,8 +4,8 @@
  * switches itself on and off by these dates. Any kind of problem counts, however many one person sends (Rob,
  * 2026-12-28: don't hold back someone who walks 5 miles and reports 20 problems); a report that isn't sent never does.
  */
-/** An hour after the flood warning ends (NWS moved it from 7 to 9 AM), so nobody is sent out into the flood. */
-export const STORM_START = '2026-12-29T10:00:00-05:00';
+/** Tuesday morning. Rob chose to open that day although a flood warning runs to 5:15 PM. */
+export const STORM_START = '2026-12-29T09:00:00-05:00';
 /** Exclusive: midnight ending Sunday. */
 export const STORM_END = '2027-01-04T00:00:00-05:00';
 
