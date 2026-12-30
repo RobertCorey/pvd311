@@ -9,6 +9,8 @@ interface Props {
   scene: Partial<Scene>;
   /** Shows the button that brings the map back to where they are. */
   onMe?: () => void;
+  /** They tapped a problem spot, or the map beside them (null). */
+  onSpot?: (id: string | null) => void;
   onReady?: () => void;
   onFail: () => void;
   children?: ReactNode;
@@ -16,12 +18,12 @@ interface Props {
 
 /** The storm map's canvas with its gestures: drag, pinch, wheel, double tap, + and −. It is a picture of what the page
  *  below says in words and lists, so it is hidden from screen readers. */
-export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onMe, onReady, onFail, children }, ref) {
+export default forwardRef<StageHandle, Props>(function StormStage({ city, scene, onMe, onSpot, onReady, onFail, children }, ref) {
   const t = useT();
   const canvas = useRef<HTMLCanvasElement>(null);
   const map = useRef<StormMap | null>(null);
-  const latest = useRef({ scene, onReady, onFail });
-  latest.current = { scene, onReady, onFail };
+  const latest = useRef({ scene, onSpot, onReady, onFail });
+  latest.current = { scene, onSpot, onReady, onFail };
   useImperativeHandle(ref, () => ({ get map() { return map.current; } }), []);
 
   useEffect(() => {
@@ -44,6 +46,7 @@ export default forwardRef<StageHandle, Props>(function StormStage({ city, scene,
     const down = (e: PointerEvent) => { el.setPointerCapture(e.pointerId); pts.set(e.pointerId, at(e)); if (pts.size === 1) moved = 0; else pinch = 0; };
     const move = (e: PointerEvent) => {
       const was = pts.get(e.pointerId), m = map.current;
+      if (!was && m && e.pointerType === 'mouse') { const p = at(e); el.style.cursor = m.spotAt(p.x, p.y) ? 'pointer' : ''; }
       if (!was || !m) return;
       const p = at(e);
       pts.set(e.pointerId, p);
@@ -57,6 +60,9 @@ export default forwardRef<StageHandle, Props>(function StormStage({ city, scene,
       const p = pts.get(e.pointerId), m = map.current;
       pts.delete(e.pointerId); pinch = 0;
       if (!p || !m || moved > 6 || pts.size || e.type !== 'pointerup') return;
+      const spot = m.spotAt(p.x, p.y);
+      latest.current.onSpot?.(spot);
+      if (spot) { lastTap = 0; return; }
       if (e.timeStamp - lastTap < 320) { m.zoom(1.8, p.x, p.y); lastTap = 0; } else lastTap = e.timeStamp;
     };
     const wheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const p = at(e as unknown as PointerEvent); map.current?.zoom(Math.exp(-e.deltaY / 200), p.x, p.y); };
