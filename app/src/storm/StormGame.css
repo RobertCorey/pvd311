@@ -212,8 +212,19 @@
 .storm-boots b { align-self: center; font: 800 1.15rem/1 var(--font-display); }
 .storm-crewsum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; font-size: 0.86rem; line-height: 1.25; }
 .storm-crewsum b { display: block; font: 800 1.5rem/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
-.storm-been { display: flex; gap: 10px; align-items: flex-start; font-size: 0.92rem; line-height: 1.35; }
-.storm-been svg { flex: none; }
+/* A problem spot: the one tapped on the map, or the one they stand at. */
+.storm-trouble { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; font-size: 0.92rem; line-height: 1.35; }
+.storm-trouble h3 { margin: 0; font: 800 1.2rem/1.15 var(--font-display); letter-spacing: -0.02em; outline: none; }
+.storm-trouble h3 span { display: block; margin-top: 2px; font: 500 0.88rem/1.3 var(--font-body, inherit); letter-spacing: 0; color: var(--muted); overflow-wrap: anywhere; }
+.storm-trouble > button { width: 44px; height: 44px; margin-right: -8px; border: 0; background: none; color: var(--ink); font-size: 1.7rem; line-height: 1; cursor: pointer; }
+.storm-trouble > div { grid-column: 1 / -1; display: grid; gap: 6px; }
+.storm-trouble p { margin: 0; }
+.storm-trouble q { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 2px 0; font-style: italic; }
+.storm-trouble a { font-weight: 600; }
+.storm-trouble-go { justify-self: start; min-height: 32px; display: grid; align-items: center; }
+.storm-nearest { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 0.88rem; line-height: 1.3; text-align: left; cursor: pointer; }
+.storm-nearest svg { flex: none; }
+.storm-nearest b { display: block; font-size: 1rem; text-decoration: underline; text-underline-offset: 3px; }
 
 /* The opening screen: the cleanup crew's poster, until the first place is checked. */
 .storm-game.is-fresh .storm-stage { height: auto; background: #AADDD7; transition: none; }

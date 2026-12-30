@@ -18,8 +18,9 @@ export interface Scene {
   /** Where the route ends: that's where it gets marked clear. */
   end: { lat: number; lng: number } | null;
   start: { lat: number; lng: number } | null;
-  /** Where someone already told the city about something. */
-  before: readonly { lat: number; lng: number }[];
+  /** Where someone already told the city about something (trouble.ts), and the one that is open below. */
+  before: readonly { id: string; lat: number; lng: number; open: boolean }[];
+  picked: string | null;
   /** The storm is gone (after Sunday): the whole city is in the clear. */
   over: boolean;
 }
@@ -59,7 +60,7 @@ export class StormMap {
   private cam = { x: 0, y: 0, s: 0.04 };
   private fly: { from: { x: number; y: number; s: number }; to: { x: number; y: number; s: number }; t0: number; ms: number } | null = null;
   private inset: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
-  private scene: Scene = { finds: [], hood: null, route: null, trail: [], end: null, start: null, before: [], over: false };
+  private scene: Scene = { finds: [], hood: null, route: null, trail: [], end: null, start: null, before: [], picked: null, over: false };
   private readonly bursts = new Map<string, number>();
   private closing: { f: Find; t0: number } | null = null;
   private readonly dark = document.createElement('canvas');
@@ -120,6 +121,14 @@ export class StormMap {
     const [mx, my] = this.mid;
     return { lng: this.west + ((px - mx) / this.cam.s + this.cam.x) / this.kx, lat: this.north - ((py - my) / this.cam.s + this.cam.y) / this.ky };
   }
+  /** The problem spot under a finger, at any zoom: the nearest one within reach. */
+  spotAt(px: number, py: number): string | null {
+    let best: string | null = null, d = 24;
+    for (const b of this.scene.before) { const [x, y] = this.screen(...this.xy(b.lat, b.lng)), m = Math.hypot(x - px, y - py); if (m < d) { d = m; best = b.id; } }
+    return best;
+  }
+  /** Bring a problem spot to the middle, close enough to read the streets around it, and stay there. */
+  look(at: { lat: number; lng: number }) { this.flyTo(at.lat, at.lng, Math.max(this.cam.s, 0.3), 500); this.moved = true; }
   get metersPerPx() { return 1 / this.cam.s; }
 
   resize() {
@@ -345,14 +354,18 @@ export class StormMap {
     this.marks(g, now);
   }
 
-  /** Someone was here before: a pair of footprints, close up only. */
+  /** Problem spots: a road-work diamond, ! still on the city's list, ? closed by the city. Far out, only a speck. */
   private earlier(g: CanvasRenderingContext2D) {
-    if (this.cam.s < 0.09) return;
-    for (const b of this.scene.before) {
-      const [x, y] = this.screen(...this.xy(b.lat, b.lng));
-      if (x < -10 || x > this.w + 10 || y < -10 || y > this.h + 10) continue;
-      g.fillStyle = '#F3B61F'; g.strokeStyle = INK; g.lineWidth = 1.2;
-      for (const [dx, dy] of [[-4, 3], [4, -3]]) for (const [cy, ry] of [[-2, 4.2], [5, 2.2]]) { g.beginPath(); g.ellipse(x + dx, y + dy + cy, 2.6, ry, 0, 0, 7); g.fill(); g.stroke(); }
+    const near = this.cam.s >= 0.09, list = this.scene.before, on = list.find((b) => b.id === this.scene.picked);
+    g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    for (const b of on ? [...list.filter((x) => x !== on), on] : list) {
+      const [x, y] = this.screen(...this.xy(b.lat, b.lng)), r = b === on ? 19 : near ? 13 : 4.5;
+      if (x < -20 || x > this.w + 20 || y < -20 || y > this.h + 20) continue;
+      g.beginPath(); g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath();
+      if (b === on) { g.strokeStyle = '#E8336D'; g.lineWidth = 9; g.stroke(); }
+      g.fillStyle = b.open ? '#F3B61F' : '#FFFAEE'; g.fill(); g.strokeStyle = INK; g.lineWidth = r > 5 ? 2.2 : 1.2; g.stroke();
+      if (r < 5) continue;
+      g.fillStyle = INK; g.font = `800 ${Math.round(r * 1.15)}px "Bricolage Grotesque", "Bricolage Fallback", system-ui, sans-serif`; g.fillText(b.open ? '!' : '?', x, y + r * 0.4);
     }
   }
 

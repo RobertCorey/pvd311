@@ -384,14 +384,53 @@ test('the crew: real numbers only, a word when someone else clears a route, and 
   await expect(page.locator('.storm-crewcard')).toContainText('Nobody yet');
   await expect(page.locator('.storm-crewsum')).toHaveCount(0); // no row of zeros
   await walk(page);
-  await expect(page.locator('.storm-been')).toContainText('Already reported December 12: Pothole');
+  await expect(page.locator('.storm-trouble')).toContainText(/Pothole.*Reported December 12\. Still on the city's list\. No need to send it again\./);
+  await expect(page.getByRole('link', { name: 'Directions' })).toHaveCount(0); // they stand at it
   await page.context().setGeolocation({ latitude: SIDE[0], longitude: SIDE[1], accuracy: 8 });
-  await expect(page.locator('.storm-been')).toHaveCount(0); // a car is somebody's, and a report from today could be a player's: neither is shown
+  await expect(page.locator('.storm-trouble')).toHaveCount(0); // a car is somebody's, and a report from today could be a player's: neither is shown
   crew = { ...crew, today: 2, people: 2, clears: 3 };
   await page.clock.fastForward(91_000);
   await expect(page.locator('.storm-cheer')).toContainText('The crew just cleared 3 more routes');
   await page.getByRole('button', { name: "I'm done" }).click();
   await expect(page.locator('.storm-crewcard')).toContainText('2 people so far');
+});
+
+test('problem spots: a tap opens one from any distance and zoom, with or without a location, and says what the city did', async ({ page }) => {
+  await open(page, '/storm', DURING);
+  const min = (d: string) => Date.parse(d) / 60_000, far = [AT[0][0] + 0.004, AT[0][1]]; // about 1,450 feet north
+  await page.route(`${API}/api/street/map*`, (r) => r.fulfill({ json: { v: 1, days: 30, at: DURING, total: 3, located: 3, truncated: false, firstDay: null, types: [['Pothole', 'pothole'], ['Tree', 'tree']], statuses: ['Submitted', 'Resolved', 'Merged'],
+    items: [['g1', 0, 1, min('2026-12-12T15:00:00Z'), min('2026-12-14T15:00:00Z'), far[0], far[1], '12 Elmgrove Ave', 'Filled.'], ['g2', 0, 2, min('2026-12-10T15:00:00Z'), 0, far[0], far[1], '12 Elmgrove Ave', null], ['g3', 1, 0, min('2026-12-20T15:00:00Z'), 0, 41.81806, -71.425, 'a branch fell and it is blocking the whole road here', null]] } }));
+  await walk(page);
+  const card = page.locator('.storm-trouble');
+  await expect(card).toHaveCount(0);
+  await page.getByRole('button', { name: /Nearest problem spot\s*Pothole, 0\.3 mi|Nearest problem spot\s*Pothole, [\d,]+ ft/ }).click();
+  await expect(page.locator('#storm-trouble-h')).toBeFocused();
+  await expect(card).toContainText(/12 Elmgrove Ave/);
+  await expect(card).toContainText('Reported 2 times since December 10. The city closed it and wrote:');
+  await expect(card).toContainText('Filled.');
+  await expect(card).toContainText('Still broken? Photograph it.');
+  await expect(card.getByRole('link', { name: 'Directions' })).toHaveAttribute('href', new RegExp(`destination=${far[0].toFixed(5)},`));
+  await expect(card.getByRole('link', { name: 'See the case' })).toHaveAttribute('href', '/street?case=g1');
+  // The map went there: closed, then tapped in the middle of the map, then from far out.
+  await card.getByRole('button', { name: 'Close' }).click();
+  await expect(card).toHaveCount(0);
+  await page.clock.runFor(1000);
+  const middle = async () => { const b = (await page.locator('.storm-stage canvas').boundingBox())!; await page.mouse.click(b.x + (b.width - 46) / 2, b.y + (b.height + 56) / 2); };
+  await middle();
+  await expect(card).toContainText('12 Elmgrove Ave');
+  await card.getByRole('button', { name: 'Close' }).click();
+  for (let i = 0; i < 5; i++) { await page.getByRole('button', { name: 'Zoom out' }).click(); await page.clock.runFor(400); }
+  await middle();
+  await expect(card).toContainText('12 Elmgrove Ave');
+  await page.addInitScript(() => { navigator.geolocation.watchPosition = (_ok, no) => { setTimeout(() => no?.({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError), 0); return 1; }; });
+  await page.goto('/storm');
+  await page.getByRole('button', { name: /Freestyle/ }).click();
+  await expect(page.locator('.storm-need')).toBeVisible();
+  await page.clock.runFor(1000);
+  await middle(); // the whole city, and the tree in its middle
+  await expect(card).toContainText("Reported December 20. Still on the city's list.");
+  await expect(card).not.toContainText('a branch fell'); // a sentence is not an address
+  await expect(card.getByRole('link', { name: 'Directions' })).toBeVisible();
 });
 
 test('without location there is no game: it says how to turn it on, and starts once it is', async ({ page }) => {
