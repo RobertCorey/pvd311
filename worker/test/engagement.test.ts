@@ -248,4 +248,11 @@ describe('GET /api/admin/engagement', () => {
     expect((await handleAdmin(req, new URL(req.url), env, {} as Store, { ...admin, provider: 'password' })).status).toBe(403);
     expect((await handleAdmin(req, new URL(req.url), env, {} as Store, null)).status).toBe(401);
   });
+
+  it('one report carries the stored copy of the city case page', async () => {
+    const req = new Request('https://api.test/api/admin/reports/abcdefghij');
+    const portalDetail = { capturedAt: '2026-12-30T11:05:44.000Z', fields: { description: { label: 'Description', value: 'Issue reported', readonly: false } }, notes: [] };
+    const store = { fetchReport: async () => ({ id: 'abcdefghij', status: 'submitted', category: 'tree', address: 'x', portalDetail }) } as unknown as Store;
+    expect(await (await handleAdmin(req, new URL(req.url), env, store, admin)).json()).toMatchObject({ id: 'abcdefghij', portalDetail });
+  });
 });

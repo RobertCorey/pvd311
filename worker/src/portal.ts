@@ -26,12 +26,13 @@ import type {
   Portal,
   PortalDraft,
   ReportDoc,
+  Store,
   SubmitMode,
   SubmitOptions,
   SubmitResult,
 } from './contracts.js';
 import type { PortalControl } from './scout.js';
-import { chooseStep2Source, buildDescription } from './address.js';
+import { chooseStep2Source, buildDescription, photoId } from './address.js';
 import { SEED } from './cityquestions.js';
 
 declare const document: any;
@@ -59,6 +60,8 @@ type SetInputFilesArg = Parameters<Page['setInputFiles']>[1];
 
 export interface PortalDeps {
   auth: AuthStore;
+  /** Our stored photos, by report id. */
+  photo?: Store['getPhoto'];
 }
 
 export function createPortal(env: Env, deps: PortalDeps): Portal {
@@ -546,7 +549,8 @@ class WorkerPortal implements Portal {
       }
     }
 
-    if (photo) await this.uploadPhoto(photo);
+    const attached = !!photo && await this.uploadPhoto(photo);
+    const photoMissing = !!report.photo && !attached;
 
     if (mode === 'inspect') {
       const proofPath = await this.saveProof(opts, report.id, 'inspect');
@@ -599,11 +603,11 @@ class WorkerPortal implements Portal {
       // unconfirmed (engine: submitted + caseIdPending); the watcher confirms it by the draft's PVD number, and
       // requeues it if the portal still shows a Draft. Throwing here would retry and could file it twice.
       const proofPath = await this.saveProof(opts, report.id, 'submit-unconfirmed');
-      return { mode, proofPath, controls, leftBlank, entityId: entityId ?? undefined, caseIdConfirmed: false, caseIdCandidate: candidate ?? undefined };
+      return { mode, proofPath, controls, leftBlank, photoMissing, entityId: entityId ?? undefined, caseIdConfirmed: false, caseIdCandidate: candidate ?? undefined };
     }
     const caseId = await this.extractCaseId(candidate);
     const proofPath = await this.saveProof(opts, report.id, caseId ?? 'submitted');
-    return { mode, caseId, proofPath, controls, leftBlank, entityId: entityId ?? undefined, caseIdConfirmed: !!caseId, caseIdCandidate: candidate ?? undefined };
+    return { mode, caseId, proofPath, controls, leftBlank, photoMissing, entityId: entityId ?? undefined, caseIdConfirmed: !!caseId, caseIdCandidate: candidate ?? undefined };
   }
 
   // ── Proof ──────────────────────────────────────────────────
@@ -627,6 +631,15 @@ class WorkerPortal implements Portal {
   /** The report photo as base64 (data: URL or our /api/photos URL); null when unreadable — never throws. */
   private async loadPhoto(photoSource: string): Promise<{ base64: string; mimeType: string; name: string } | null> {
     try {
+      // Our own photos come straight from the store. Never over the web: Cloudflare answers a Worker that fetches its own
+      // workers.dev address with a 404, so three reports of 2026-12-29 reached the city without their photo and it sent
+      // all three back.
+      const own = photoId(photoSource);
+      if (own && this.deps.photo) {
+        const p = await this.deps.photo(own).catch(() => this.deps.photo!(own)); // one retry
+        if (!p) return null;
+        return { base64: (nodeBufferFrom(p.bytes) as { toString(enc: string): string }).toString('base64'), mimeType: p.contentType || 'image/jpeg', name: 'report-photo.jpg' };
+      }
       if (photoSource.startsWith('data:')) {
         const matches = photoSource.match(/^data:image\/(\w+);base64,(.+)$/);
         if (!matches) return null; // invalid data URL — skip photo
@@ -641,7 +654,7 @@ class WorkerPortal implements Portal {
     }
   }
 
-  private async uploadPhoto(photo: { base64: string; mimeType: string; name: string }): Promise<void> {
+  private async uploadPhoto(photo: { base64: string; mimeType: string; name: string }): Promise<boolean> {
     const page = this.getPage();
     try {
       const buffer = nodeBufferFrom(photo.base64, 'base64');
@@ -651,8 +664,9 @@ class WorkerPortal implements Portal {
         if (typeof window.chooseAttachment === 'function') window.chooseAttachment();
       });
       await page.waitForTimeout(500);
+      return true;
     } catch {
-      /* non-fatal: submit without the photo rather than fail the whole report */
+      return false; // non-fatal: the description links the photo, and the engine logs that it is missing
     }
   }
 

@@ -43,8 +43,10 @@ export interface CategoryConfig {
   /** Whether a photo is required before auto-submission (default true). */
   photoRequired?: boolean;
   /** The type's name doesn't say what is wrong, so the report form asks for a few words: the city sent a tree report
-   *  back for having no description (PVD2026-92326, 2026-12-29). */
-  describe?: true;
+   *  back for having no description (PVD2026-92326, 2026-12-29).
+   *  'request' also asks what the city should do: it closed PVD2026-90105 because "without a specific request included,
+   *  there is nothing for DPW Traffic to resolve". */
+  describe?: true | 'request';
   /** Seasonal categories are hidden from the picker out of season. */
   seasonal?: 'winter';
   /** Picker group (level 1). */
@@ -236,7 +238,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   traffic_control: {
     group: 'traffic', demand: 8, synonyms: ['one way', 'speed bump', 'traffic pattern', 'turn restriction'],
     label: 'Traffic control issue (speeding, signage, striping)',
-    describe: true,
+    describe: 'request',
     portalCaseTypeName: 'Traffic Control Issues or Changes',
     portalCaseTypeGuid: '9ce8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*Traffic Control*',
@@ -452,7 +454,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   traffic_sign_request: {
     group: 'traffic', object: 'sign_request', facet: { q: 'signKind', a: 'traffic' }, demand: 4, synonyms: ['new stop sign', 'need a sign', 'request sign', 'children at play sign'],
     label: 'Request a new traffic sign',
-    describe: true,
+    describe: 'request',
     portalCaseTypeName: 'Request a New Traffic Sign',
     portalCaseTypeGuid: '98e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*New Traffic Sign*',
@@ -462,7 +464,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   parking_sign_request: {
     group: 'traffic', object: 'sign_request', facet: { q: 'signKind', a: 'parking' }, demand: 1, synonyms: ['new parking sign', 'no parking sign request'],
     label: 'Request a new parking sign',
-    describe: true,
+    describe: 'request',
     portalCaseTypeName: 'Request a New Parking Sign',
     portalCaseTypeGuid: '34e8b671-7a2e-ef11-840a-001dd8039400',
     portalSearchTerm: '*New Parking Sign*',
@@ -481,7 +483,7 @@ export const CATEGORIES: Record<string, CategoryConfig> = {
   speeding: {
     group: 'traffic', demand: 2, synonyms: ['speeding cars', 'speed bump request', 'traffic calming', 'drag racing', 'cars going too fast'],
     label: 'Speeding or traffic calming request',
-    describe: true,
+    describe: 'request',
     portalCaseTypeName: 'Speeding and Traffic Calming Concerns',
     portalCaseTypeGuid: 'ef3410cc-cd3f-ef11-8409-001dd800f706',
     portalSearchTerm: '*Traffic Calming*',

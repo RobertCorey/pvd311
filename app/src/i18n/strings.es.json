@@ -87,6 +87,7 @@
   "report.details.choose": "Elegir…",
   "report.description.label": "¿Qué está pasando? (opcional)",
   "report.description.labelNeeded": "¿Qué pasa?",
+  "report.description.labelRequest": "¿Qué pasa y qué debería hacer la ciudad?",
   "report.description.placeholder": "Cualquier detalle que ayude a la ciudad a encontrarlo y arreglarlo…",
   "report.description.counter": "{count} / {max}",
   "report.emergency.text": "Si alguien está en peligro, llama al 911. El servicio 311 de la ciudad es para problemas no urgentes de la ciudad.",

@@ -374,6 +374,24 @@ describe('portal simulator — happy path', () => {
     expect(s.casesCreated).toBe(0);
   });
 
+  it('the photo comes from our store and reaches the form, whatever host its address names; a lost one is said, and linked', async () => {
+    const photo = 'https://pvd311-worker.pvd311-worker.workers.dev/api/photos/abcdefghij';
+    const file = async (got: { bytes: Uint8Array; contentType: string } | null) => {
+      const portal = createPortal(makeEnv(sim.url), { auth: memAuthStore(), photo: async (id) => (id === 'abcdefghij' ? got : null) });
+      await portal.launch();
+      const res = await portal.submitReport(makeReport({ photo }), { mode: 'live' });
+      await portal.close();
+      return { missing: res.photoMissing, ...sim.snapshot().lastSubmit! };
+    };
+    const ok = await file({ bytes: new Uint8Array(321), contentType: 'image/jpeg' });
+    expect(ok.missing).toBe(false);
+    expect(ok.files).toEqual([321]);
+    const lost = await file(null);
+    expect(lost.missing).toBe(true);
+    expect(lost.files).toEqual([]);
+    expect(lost.description).toContain('Photo: https://api.fixmypvd.org/api/photos/abcdefghij');
+  });
+
   it('no AI fill (Rob, 2026-10-17): a city question the reporter skipped is left blank and named in the description; the report still files', async () => {
     const report = makeReport({ category: 'noise', extra: null, photo: null }); // noise asks "Where is the noise from" in the app; skipped here
     const portal = createPortal(makeEnv(sim.url), { auth: memAuthStore() });

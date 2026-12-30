@@ -216,7 +216,7 @@ async function createReport(request: Request, env: Env, { store }: ApiDeps, auth
   if (hasPhoto) {
     // Spark plan: no server-side bucket writes. Photo bytes live in Firestore (photos/{id}) and are served by /api/photos/:id.
     await store.putPhoto(id, new Uint8Array(await photo.arrayBuffer()), photo.type);
-    photoUrl = `${new URL(request.url).origin}/api/photos/${id}`;
+    photoUrl = `${env.HITL_BASE_URL ?? new URL(request.url).origin}/api/photos/${id}`;
     mark('photo');
   }
   const now = new Date();

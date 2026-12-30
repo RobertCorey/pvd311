@@ -205,7 +205,7 @@ const clean = async () => [] as string[];
 describe('answerCityAsk', () => {
   const now = new Date('2026-10-16T21:00:00Z');
   it('mails the city from the relay address, "RE: <city subject>" (CRM token kept) + case id, threaded, with the original report', async () => {
-    const d = deps(asked());
+    const d = deps(asked({}, { photo: 'https://x.workers.dev/api/photos/abcdefghij' }));
     const res = await answerCityAsk(env, { ...d, moderate: clean }, d.report!, { text: '  The noise is from 30 Example St, back yard, after 11pm.  ', via: 'app' }, now);
     expect(res.ok).toBe(true);
     const mail = (d.mailer.sendAsRelay as any).mock.calls[0][0];
@@ -217,6 +217,7 @@ describe('answerCityAsk', () => {
     expect(mail.text).toContain('service request PVD2026-90113 (Noise complaint)');
     expect(mail.text).toContain('Address: 25 Dorrance St');
     expect(mail.text).toContain('https://maps.google.com/?q=41.823600,-71.412800');
+    expect(mail.text).toContain('Photo: https://api.fixmypvd.org/api/photos/abcdefghij');
     expect(mail.text).toContain(`[FixMyPVD ref:${ID}]`);
     expect(mail.html).not.toContain('<script');
     const answers = d.report!.cityAsks![0].answers!;

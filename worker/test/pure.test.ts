@@ -78,8 +78,8 @@ describe('Step 2 address choice (PVD2026-89374 went to the city as "India St" wh
     expect(chooseStep2Source('201 India street', null)).toBe('typed');
   });
   it('description always names the issue, and carries the typed address, the pin link, the ref tag, and the note to city staff', () => {
-    const d = buildDescription({ id: 'abc', category: 'traffic_sign', photo: 'p', description: null, address: '201 India street', lat: 41.81786944, lng: -71.39075833 } as any, 'FixMyPVD');
-    expect(d).toBe('Issue reported: Damaged or missing traffic sign. Please see the attached photo.\n\nAddress given by reporter: 201 India street\n\nExact location: https://maps.google.com/?q=41.817869,-71.390758\n\n[Submitted via FixMyPVD — ref:abc]\n\n' + CITY_NOTE);
+    const d = buildDescription({ id: 'abc', category: 'traffic_sign', photo: 'https://pvd311-worker.pvd311-worker.workers.dev/api/photos/abcdefghij', description: null, address: '201 India street', lat: 41.81786944, lng: -71.39075833 } as any, 'FixMyPVD');
+    expect(d).toBe('Issue reported: Damaged or missing traffic sign. Please see the photo.\n\nAddress given by reporter: 201 India street\n\nExact location: https://maps.google.com/?q=41.817869,-71.390758\n\nPhoto: https://api.fixmypvd.org/api/photos/abcdefghij\n\n[Submitted via FixMyPVD — ref:abc]\n\n' + CITY_NOTE);
     const e = buildDescription({ id: 'abc', description: '  Wire down across the sidewalk. ', address: '', lat: null, lng: null } as any, 'FixMyPVD');
     expect(e).toBe('Wire down across the sidewalk.\n\n[Submitted via FixMyPVD — ref:abc]\n\n' + CITY_NOTE);
   });

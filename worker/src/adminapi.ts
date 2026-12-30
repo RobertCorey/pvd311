@@ -407,7 +407,8 @@ export async function handleAdmin(request: Request, url: URL, env: Env, store: S
     const [, id, action] = one;
     if (m === 'GET' && !action) {
       const r = await store.fetchReport(id);
-      return r ? json(adminProjection(r)) : json({ error: 'not_found' }, 404);
+      // What the signed-in portal showed for the case when the watcher last read it (casedetail.ts).
+      return r ? json({ ...adminProjection(r), portalDetail: r.portalDetail ?? null, portalDetailCheckedAt: r.portalDetailCheckedAt ?? null }) : json({ error: 'not_found' }, 404);
     }
     if (m === 'POST' && action) {
       const r = await store.fetchReport(id);

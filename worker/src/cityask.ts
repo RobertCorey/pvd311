@@ -27,6 +27,7 @@ import type { CityAsk, CityAskAnswer, CityMailKind } from '../../shared/types.js
 import { TERMINAL_PORTAL_STATUS, type Env, type Mailer, type ReportDoc, type Store } from './contracts.js';
 import { aiJson, readAiJson } from './ai.js';
 import { moderate } from './moderation.js';
+import { photoLink } from './address.js';
 import { logEvent } from './health.js';
 import { logPushes, pushOwner, type PushPayload } from './push.js';
 
@@ -351,6 +352,7 @@ export function cityAnswerMail(report: ReportDoc, ask: CityAsk, answer: string):
   if (caseId && !subject.includes(caseId)) subject = `${subject} (${caseId})`;
   const label = CATEGORIES[report.category]?.label ?? report.category;
   const map = report.lat != null && report.lng != null ? `https://maps.google.com/?q=${report.lat.toFixed(6)},${report.lng.toFixed(6)}` : null;
+  const photo = photoLink(report.photo);
   const lines = [
     'Hello PVD311 team,',
     '',
@@ -362,6 +364,7 @@ export function cityAnswerMail(report: ReportDoc, ask: CityAsk, answer: string):
     `Address: ${report.address}`,
     ...(map ? [`Exact location: ${map}`] : []),
     ...(report.description ? [`Description: ${report.description}`] : []),
+    ...(photo ? [`Photo: ${photo}`] : []),
     '',
     'Thank you,',
     'FixMyPVD, on behalf of the resident who filed this request at fixmypvd.org',
@@ -369,7 +372,7 @@ export function cityAnswerMail(report: ReportDoc, ask: CityAsk, answer: string):
   ];
   const html = `<p>Hello PVD311 team,</p><p>This is the information you asked for on service request <b>${esc(caseId)}</b> (${esc(label)}). The resident who reported it wrote:</p>`
     + quote(answer)
-    + `<p><b>Original report</b><br>Address: ${esc(report.address)}${map ? `<br>Exact location: <a href="${map}">${map}</a>` : ''}${report.description ? `<br>Description: ${esc(report.description)}` : ''}</p>`
+    + `<p><b>Original report</b><br>Address: ${esc(report.address)}${map ? `<br>Exact location: <a href="${map}">${map}</a>` : ''}${report.description ? `<br>Description: ${esc(report.description)}` : ''}${photo ? `<br>Photo: <a href="${photo}">${photo}</a>` : ''}</p>`
     + `<p>Thank you,<br>FixMyPVD, on behalf of the resident who filed this request at fixmypvd.org<br>[FixMyPVD ref:${esc(report.id)}]</p>`;
   return { subject, text: lines.join('\n'), html };
 }

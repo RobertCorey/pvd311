@@ -768,8 +768,8 @@ export default function Report() {
           </div>
         )}
         <div className="field">
-          <label className="label" htmlFor="description">{t(cat.describe ? 'report.description.labelNeeded' : 'report.description.label')}</label>
-          <textarea id="description" className="textarea" rows={3} aria-required={cat.describe || undefined} maxLength={DESC_MAX} placeholder={t('report.description.placeholder')} value={description}
+          <label className="label" htmlFor="description">{t(cat.describe === 'request' ? 'report.description.labelRequest' : cat.describe ? 'report.description.labelNeeded' : 'report.description.label')}</label>
+          <textarea id="description" className="textarea" rows={3} aria-required={!!cat.describe || undefined} maxLength={DESC_MAX} placeholder={t('report.description.placeholder')} value={description}
             onChange={(e) => { setDescription(e.target.value); if (wordingApplied !== null && e.target.value !== intakeRes?.polishedDescription) setWordingApplied(null); }} />
           {description.length >= DESC_COUNTER_AT && (
             <p className="char-count" aria-live="polite">{t('report.description.counter', { count: new Intl.NumberFormat(lang).format(description.length), max: new Intl.NumberFormat(lang).format(DESC_MAX) })}</p>
