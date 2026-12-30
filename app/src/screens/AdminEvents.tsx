@@ -5,7 +5,7 @@ import { adminEvents, type AdminEvent } from '../api/admin';
 import { Dot, When, abs } from './adminUtil';
 
 const LEVELS = ['', 'info', 'warn', 'error'];
-const KINDS = ['', 'report.created', 'hitl.requested', 'hitl.approved', 'hitl.rejected', 'submit.ok', 'submit.failed', 'tick.reaped', 'tick.auto_rejected', 'engine.breaker', 'watcher.status', 'canary.drift', 'retention.photo_deleted', 'auth.link_sent', 'intake.flagged', 'admin.pause', 'admin.resume', 'admin.trust'];
+const KINDS = ['', 'admin.pause', 'admin.resume', 'admin.trust', 'auth.code_used', 'auth.link_sent', 'canary.casetypes', 'canary.drift', 'canary.golden_minted', 'city.answer_sent', 'city.ask', 'engine.breaker', 'guest.claimed', 'hitl.approved', 'hitl.rejected', 'hitl.requested', 'intake.flagged', 'mail.combined', 'promo.sent', 'promo.unsubscribed', 'push.sent', 'reconcile.empty_scan', 'relay.answer', 'relay.dropped', 'relay.forwarded', 'report.begin', 'report.created', 'retention.photo_deleted', 'storm.open_sent', 'street.digest', 'submit.failed', 'submit.left_blank', 'submit.ok', 'tick.auto_rejected', 'tick.reaped', 'watcher.detail_captured', 'watcher.detail_changed', 'watcher.status', 'watcher.status_mail_skipped', 'week.digest'];
 
 /** Events tab — the full 14-day stream with level / kind / report filters, cursor paging, and a raw `data` toggle per row. */
 export default function AdminEvents({ initialReportId = '' }: { initialReportId?: string }) {
