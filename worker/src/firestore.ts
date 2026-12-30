@@ -349,6 +349,9 @@ function walkOf(d: { fields?: Record<string, FsValue> } | null) {
   return { checks: (f.checks as StormCheck[] | undefined) ?? [], patrols: (f.patrols as StormPatrol[] | undefined) ?? [], drains: (f.drains as StormDrain[] | undefined) ?? [] };
 }
 
+/** How many events a filtered list looks through (listEvents). */
+const EVENT_SCAN = 1000;
+
 export function createStore(env: Env): Store {
   const reportPath = (id: string) => `reports/${id}`;
 
@@ -743,23 +746,21 @@ export function createStore(env: Env): Store {
     },
 
     async listEvents({ level, kind, reportId, before, limit }) {
-      const filters: unknown[] = [];
-      if (level) filters.push(fieldFilter('level', 'EQUAL', { stringValue: level }));
-      if (kind) filters.push(fieldFilter('kind', 'EQUAL', { stringValue: kind }));
-      if (reportId) filters.push(fieldFilter('reportId', 'EQUAL', { stringValue: reportId }));
-      if (before) filters.push(fieldFilter('at', 'LESS_THAN', { timestampValue: before }));
+      // Filtered here: a filter plus the newest-first order would need a composite index each, and none is deployed for
+      // events. 14 days of them is a few hundred, so a filtered list reads the newest EVENT_SCAN.
+      const filtered = !!(level || kind || reportId);
       const docs = await runQuery(env, {
         from: [{ collectionId: 'events' }],
-        ...(filters.length ? { where: filters.length === 1 ? filters[0] : andFilter(...filters) } : {}),
+        ...(before ? { where: fieldFilter('at', 'LESS_THAN', { timestampValue: before }) } : {}),
         orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }],
-        limit,
+        limit: filtered ? Math.max(limit, EVENT_SCAN) : limit,
       });
       return docs.map((d) => {
         const data = decodeFields(d.fields ?? {}) as Record<string, unknown>;
         const ts = data.at as { toDate?: () => Date; seconds?: number } | string | null;
         const at = !ts ? '' : typeof ts === 'string' ? ts : typeof ts.toDate === 'function' ? ts.toDate().toISOString() : typeof ts.seconds === 'number' ? new Date(ts.seconds * 1000).toISOString() : '';
         return { id: d.name.split('/').pop() as string, at, level: String(data.level ?? 'info'), kind: String(data.kind ?? ''), msg: String(data.msg ?? ''), reportId: (data.reportId as string | null) ?? null, data: (data.data as Record<string, unknown> | null) ?? null };
-      });
+      }).filter((e) => (!level || e.level === level) && (!kind || e.kind === kind) && (!reportId || e.reportId === reportId)).slice(0, limit);
     },
 
     async countUsers(): Promise<number> {
