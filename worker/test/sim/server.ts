@@ -68,7 +68,7 @@ interface SimState {
   mutations: Map<string, Mutation>;
   submitPosts: number;
   /** What the last AJAX submit carried: the description + every cop_* control's value (blank = left unanswered). */
-  lastSubmit: { description: string; fields: Record<string, string> } | null;
+  lastSubmit: { description: string; fields: Record<string, string>; files: number[] } | null;
   casesCreated: number;
   step1Posts: number;
   step2Posts: number;
@@ -453,7 +453,8 @@ const STEP3_SUBMIT_JS = `
       else fields[el.id] = el.value || '';
     });
     var description = (document.getElementById('description') || {}).value || '';
-    fetch('/submit', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ entityId: entityId, description: description, fields: fields }) })
+    var files = Array.from(document.getElementById('AttachFile').files).map(function(f){ return f.size; });
+    fetch('/submit', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ entityId: entityId, description: description, fields: fields, files: files }) })
       .then(function(r){ if (r.status !== 200) throw new Error('status ' + r.status); return r.json(); })
       .then(function(j){ window.location.href = '/my-requests/New-Request/confirmation?case=' + encodeURIComponent(j.caseId || ''); })
       .catch(function(){
@@ -782,7 +783,7 @@ export async function startSim(): Promise<Sim> {
         try {
           const body = JSON.parse(raw || '{}');
           entityId = body.entityId || '';
-          state.lastSubmit = { description: String(body.description ?? ''), fields: body.fields ?? {} };
+          state.lastSubmit = { description: String(body.description ?? ''), fields: body.fields ?? {}, files: body.files ?? [] };
         } catch { /* ignore */ }
         state.submitPosts++;
 

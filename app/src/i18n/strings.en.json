@@ -87,6 +87,7 @@
   "report.details.choose": "Choose…",
   "report.description.label": "What's going on? (optional)",
   "report.description.labelNeeded": "What's wrong?",
+  "report.description.labelRequest": "What's wrong, and what should the city do?",
   "report.description.placeholder": "Anything that helps the city find and fix it…",
   "report.description.counter": "{count} / {max}",
   "report.emergency.text": "If someone is in danger, call 911. The city's 311 service is for non-emergency city issues.",

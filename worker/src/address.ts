@@ -41,6 +41,17 @@ export const CITY_NOTE =
   'it is not part of the City. We want to make your job easier. If there is anything we should do ' +
   'differently, or stop doing, please email rob@fixmypvd.org.';
 
+/** The photo's public address, for the city: a backstop when the attachment doesn't make it. Always our own domain. */
+export function photoLink(photo: string | null | undefined): string | null {
+  const id = photoId(photo);
+  return id ? `https://api.fixmypvd.org/api/photos/${id}` : null;
+}
+
+/** The id of a photo in our own store, from the address on the report. */
+export function photoId(photo: string | null | undefined): string | null {
+  return /^https:\/\/[^/]+\/api\/photos\/([A-Za-z0-9_-]{10,64})$/.exec(photo ?? '')?.[1] ?? null;
+}
+
 /**
  * Step 3 description: the reporter's words, the address they typed (the portal's Step 2 record may be
  * coarser than what they wrote — see chooseStep2Source), the exact pin, our ref tag, and the note to staff.
@@ -53,11 +64,13 @@ export function buildDescription(
   // No words from the reporter: say the type they picked. The city sends back a report whose description names no issue.
   const label = CATEGORIES[report.category]?.label;
   if (report.description?.trim()) parts.push(report.description.trim());
-  else if (label) parts.push(`Issue reported: ${label}.${report.photo ? ' Please see the attached photo.' : ''}`);
+  else if (label) parts.push(`Issue reported: ${label}.${report.photo ? ' Please see the photo.' : ''}`);
   if (report.address?.trim()) parts.push(`Address given by reporter: ${report.address.trim()}`);
   if (report.lat && report.lng) {
     parts.push(`Exact location: https://maps.google.com/?q=${report.lat.toFixed(6)},${report.lng.toFixed(6)}`);
   }
+  const photo = photoLink(report.photo);
+  if (photo) parts.push(`Photo: ${photo}`);
   parts.push(`[Submitted via ${appName} — ref:${report.id}]`);
   parts.push(CITY_NOTE);
   return parts.join('\n\n');

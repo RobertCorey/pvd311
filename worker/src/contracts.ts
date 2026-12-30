@@ -11,6 +11,7 @@ import type { StormCheck, StormDrain, StormPatrol } from '../../shared/stormPoin
 export interface Env {
   BROWSER: Fetcher;
   PORTAL_BASE_URL: string;            // var
+  HITL_BASE_URL?: string;             // var: our own domain, for review links and photo addresses
   APP_NAME: string;                   // var: "FixMyPVD" — the description tag on every filed case
   HITL_MODE: 'review' | 'ramp' | 'auto'; // var
   FIREBASE_PROJECT_ID: string;        // var: pvd-snow-report
@@ -222,6 +223,7 @@ export interface SubmitResult {
   alreadyFiled?: boolean;     // check-before-create found the draft already converted; no wizard run
   caseIdCandidate?: string;   // PVD number read from the draft (input#title) before Submit
   leftBlank?: string[];       // city questions with no answer from the reporter — left blank, named in the description
+  photoMissing?: boolean;     // the report has a photo and the city's form didn't get it (its link is in the description)
 }
 
 /** portal.ts — the wizard driver on @cloudflare/playwright. One instance per cron tick; always close(). */

@@ -285,6 +285,8 @@ test('a type that does not say what is wrong needs a few words; one that does go
   await expectSendLooksDisabled(page, true);
   await page.fill('#description', 'Bench broken');
   await expectSendLooksDisabled(page, false);
+  await page.goto('/?c=speeding');
+  await expect(page.getByLabel("What's wrong, and what should the city do?")).toBeVisible();
   await page.goto('/?c=missed_trash');
   await page.fill('#address', '25 Dorrance St');
   await expect(page.getByLabel("What's going on? (optional)")).toBeVisible();
