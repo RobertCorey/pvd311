@@ -20,8 +20,9 @@ test('media kit: live numbers with their time, and every download exists', async
   await expect(page.locator('.media-numbers dd')).toHaveText(['41', '21', '7']);
   await expect(page.locator('.media')).toContainText('January 2, 2027 at 12:00');
   const files = await page.locator('.media-save').evaluateAll((l) => l.map((a) => a.getAttribute('href')!));
-  expect(files.length).toBe(15);
+  expect(files.length).toBe(35);
   for (const f of files) expect(existsSync(`public${f}`), f).toBe(true);
+  await expect(page.locator('.media-badges figure')).toHaveCount(19);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 

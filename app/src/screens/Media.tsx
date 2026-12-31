@@ -4,6 +4,8 @@ import { BRAND } from '../brand';
 import { useI18n } from '../i18n';
 import { getStats } from '../api/client';
 import { getCrew } from '../storm/env';
+import { usePatchText } from '../storm/Patches';
+import { PATCHES } from '../storm/patchList';
 import './Prose.css';
 import './Media.css';
 
@@ -27,6 +29,11 @@ const ART = [
   { id: 'turkey', src: '/media/turkey.png', preview: '/art/turkey.svg' },
 ] as const;
 
+/** Two the game explains elsewhere, so its own few words aren't enough here. */
+const HOW = new Set(['storm_drain', 'captain']);
+/** The pictures are the game's own patches (storm/Patches.tsx PatchArt), printed at 1000 px. Redo them when a patch changes. */
+const badge = (id: string) => `/media/badge-${id.replaceAll('_', '-')}`;
+
 function Copy({ text }: { text: string }) {
   const { t } = useI18n();
   const [done, setDone] = useState(false);
@@ -39,6 +46,7 @@ function Copy({ text }: { text: string }) {
 
 export default function Media() {
   const { t, lang } = useI18n();
+  const patch = usePatchText();
   const [n, setN] = useState(COUNTED);
   useEffect(() => {
     let on = true;
@@ -104,6 +112,18 @@ export default function Media() {
           <figure key={s}>
             <img src={`/media/thumb-${s}.webp`} width={390} height={844} loading="lazy" alt="" />
             <figcaption>{t(`media.screen.${s}`)} {save(`/media/screen-${s}.png`, t(`media.screen.${s}`))}</figcaption>
+          </figure>
+        ))}
+      </div>
+
+      <h2>{t('media.badges.h')}</h2>
+      <p className="lede">{t('media.badges.note')}</p>
+      <p>{t('media.badges.all')} {save('/media/badges-all.png', t('media.badges.all'))}</p>
+      <div className="media-grid media-badges">
+        {PATCHES.map((p) => (
+          <figure key={p.id}>
+            <img src={`${badge(p.id)}.webp`} width={216} height={216} loading="lazy" alt="" />
+            <figcaption><b>{patch.name(p)}</b> {HOW.has(p.id) ? t(`media.badges.${p.id}`) : patch.how(p)} {save(`${badge(p.id)}.png`, patch.name(p))}</figcaption>
           </figure>
         ))}
       </div>

@@ -1982,5 +1982,10 @@
   "media.art.logo": "Logotipo para fondos claros.",
   "media.art.logoLight": "Logotipo para fondos oscuros.",
   "media.art.mark": "El pin.",
-  "media.art.turkey": "El pavo."
+  "media.art.turkey": "El pavo.",
+  "media.badges.h": "Insignias",
+  "media.badges.note": "PNG, 1000 × 1000, con fondo transparente. En el juego se llaman parches. Los jugadores los ganan al caminar y reportar.",
+  "media.badges.all": "Las 19 en una sola imagen, con sus nombres en inglés.",
+  "media.badges.storm_drain": "Alcantarilla tapada, despejada sin riesgo o reportada a la ciudad",
+  "media.badges.captain": "Termina el sello de tu vecindario, que se llena mientras caminas"
 }

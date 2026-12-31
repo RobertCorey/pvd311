@@ -1915,5 +1915,10 @@
   "media.art.logo": "Logo, for light backgrounds.",
   "media.art.logoLight": "Logo, for dark backgrounds.",
   "media.art.mark": "The pin.",
-  "media.art.turkey": "The turkey."
+  "media.art.turkey": "The turkey.",
+  "media.badges.h": "Badges",
+  "media.badges.note": "PNG, 1000 × 1000, with clear backgrounds. The game calls them patches. Players earn them as they walk and report.",
+  "media.badges.all": "All 19 on one picture, with their names in English.",
+  "media.badges.storm_drain": "Blocked drain, cleared safely or reported to the city",
+  "media.badges.captain": "Finish your neighborhood's stamp, which fills in as you walk"
 }
