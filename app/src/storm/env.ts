@@ -56,7 +56,7 @@ async function mine(): Promise<{ checks: StormCheck[]; patrols: StormPatrol[]; d
 }
 /** The crew's citywide numbers (GET /api/storm/crew): real people only, and never where they were. */
 export interface CrewCount { today: number; yesterday: number; people: number; clears: number; sent: number }
-async function crew(): Promise<CrewCount> {
+export async function getCrew(): Promise<CrewCount> {
   const t = withTimeout(15_000);
   try {
     const r = await apiFetch('/api/storm/crew', { signal: t.signal });
@@ -132,7 +132,7 @@ async function toForm(p: Print, photo: Blob | null, kept?: ReportSubmission | nu
 export const env = {
   now: () => Date.now(),
   base: '/storm/',
-  checkIn, clear, dry, mine, crew, notify, before, locate, watch, toForm, address, nearby, send,
+  checkIn, clear, dry, mine, crew: getCrew, notify, before, locate, watch, toForm, address, nearby, send,
   reports: async (): Promise<StormReportItem[]> => (await myReports()).items,
   /** Set only by the preview (app/preview): nobody has to sign in, and a sample photo stands in for the camera. */
   preview: null as null | { label: string; photo: () => Promise<File> },
