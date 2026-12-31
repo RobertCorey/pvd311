@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadGraph, nearest, pathTo, planLoop, planOffers, type LatLng, type Minutes, type Route, type Spot, type Style } from '../src/storm/route';
+import { loadGraph, nearest, ownVia, parseVia, pathTo, planLoop, planOffers, planVia, type LatLng, type Minutes, type Route, type Spot, type Style } from '../src/storm/route';
 
 // The /storm walk planner on the real street graph (public/storm). Pure module, no browser.
 const read = (f: string) => JSON.parse(readFileSync(new URL(`../public/storm/${f}`, import.meta.url), 'utf8'));
@@ -114,4 +114,18 @@ test('quick enough for a phone', () => {
   const ms: number[] = [];
   for (const s of starts) { const t = performance.now(); planLoop(g, spots, s, { minutes: 120, seed: 3 }); ms.push(performance.now() - t); }
   ms.sort((a, b) => a - b); assert.ok(ms[ms.length >> 1] < 100, `median ${ms[ms.length >> 1]} ms`); // about 20 here; loose for a busy CI machine
+});
+
+test('a walk from a link goes through its points in turn, from anywhere near', () => {
+  const via = parseVia('41.84431,-71.3892;41.84253,-71.39687;41.84431,-71.3892')!;
+  assert.equal(via.length, 3);
+  for (const s of [{ lat: 41.84333, lng: -71.39262 }, { lat: 41.8469, lng: -71.3961 }, { lat: 41.84431, lng: -71.3892 }]) {
+    const r = planVia(g, spots, s, via)!;
+    sound(r, s, true);
+    let from = 0;
+    for (const p of via) { const i = r.path.findIndex((q, k) => k >= from && metres(q, [p.lat, p.lng]) < 40); assert.ok(i >= 0, `${p.lat} in turn`); from = i; }
+  }
+  assert.equal(planVia(g, spots, { lat: 42.4, lng: -71.1 }, via), null); // not in the city
+  for (const uid of [undefined, '', 'u1', 'g1']) assert.equal(ownVia(uid), null); // everyone else
+  for (const bad of [null, '', 'x', '41.8,-71.4;x', Array(16).fill('41.84431,-71.38920').join(';')]) assert.equal(parseVia(bad), null);
 });

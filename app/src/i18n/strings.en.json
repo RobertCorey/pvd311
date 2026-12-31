@@ -1487,6 +1487,7 @@
   "storm.style.scenic": "Scenic",
   "storm.style.winding": "Quiet streets",
   "storm.style.new": "New ground",
+  "storm.style.via": "Your route",
   "storm.offer.around": "Around {street}",
   "storm.offer.min": "{n} min",
   "storm.offer.mi": "{n} mi",

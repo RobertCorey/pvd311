@@ -1554,6 +1554,7 @@
   "storm.style.scenic": "Paseo bonito",
   "storm.style.winding": "Calles tranquilas",
   "storm.style.new": "Terreno nuevo",
+  "storm.style.via": "Tu ruta",
   "storm.offer.around": "Por {street}",
   "storm.offer.min": "{n} min",
   "storm.offer.mi": "{n} mi",
