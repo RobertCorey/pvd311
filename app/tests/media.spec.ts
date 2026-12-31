@@ -18,15 +18,16 @@ test('media kit: live numbers with their time, and every download exists', async
   await open(page, true);
   await expect(page).toHaveTitle('Media kit · FixMyPVD');
   await expect(page.locator('.media-numbers dd')).toHaveText(['41', '21', '7']);
-  await expect(page.locator('.media')).toContainText('January 2, 2027 at 12:00');
+  await expect(page.locator('.media')).toContainText("Live from FixMyPVD's own records. Read January 2, 2027 at 12:00");
   const files = await page.locator('.media-save').evaluateAll((l) => l.map((a) => a.getAttribute('href')!));
-  expect(files.length).toBe(15);
+  expect(files.length).toBe(35);
   for (const f of files) expect(existsSync(`public${f}`), f).toBe(true);
+  await expect(page.locator('.media-badges figure')).toHaveCount(19);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
-test('media kit: without the API, the numbers of the day it was written, dated so', async ({ page }) => {
+test('media kit: without the API there is no number at all, and it says so', async ({ page }) => {
   await open(page, false);
-  await expect(page.locator('.media-numbers dd')).toHaveText(['30', '10', '3']);
-  await expect(page.locator('.media')).toContainText('December 31, 2026 at 4:15');
+  await expect(page.locator('.media')).toContainText("The live numbers didn't load.");
+  await expect(page.locator('.media-numbers')).toHaveCount(0);
 });
