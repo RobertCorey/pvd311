@@ -805,3 +805,24 @@ test('too soon after the last one: the report is kept and goes by itself, with t
   expect(ids[0]).toBeTruthy();
   expect(ids[1]).toBe(ids[0]);
 });
+
+test('a link brings its own route: the only one offered, kept once taken, and others when asked', async ({ page }) => {
+  await open(page, '/storm?via=41.84431,-71.3892;41.84253,-71.39687', DURING);
+  await page.context().grantPermissions(['geolocation']);
+  await stand(page, 0);
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  await expect(page.locator('.storm-offers li')).toHaveCount(1);
+  await expect(page.locator('.storm-offers .storm-kind')).toHaveText('Your route');
+  await page.getByRole('button', { name: 'Show me three more' }).click();
+  await expect(page.locator('.storm-offers li')).not.toHaveCount(1);
+  await expect(page.locator('.storm-offers')).not.toContainText('Your route');
+  await page.reload(); // back on the first screen, with the link's route again
+  await page.getByRole('button', { name: /^Go on patrol/ }).click();
+  await page.locator('.storm-offers .btn').click();
+  await expect(clear(page)).toBeDisabled();
+  await page.reload();
+  await page.getByRole('button', { name: 'Back to your route' }).click();
+  await page.clock.fastForward(60 * 60_000);
+  await clear(page).click();
+  await expect(page.locator('.storm-cheer')).toContainText('Route clear.');
+});

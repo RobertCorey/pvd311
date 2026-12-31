@@ -4,6 +4,7 @@
  *   const g = loadGraph(walkJson)
  *   planOffers(g, spots, { lat, lng }, { minutes: 40, visited, seed }) three kinds of walk to choose from
  *   planLoop(g, spots, { lat, lng }, { minutes: 40, style, visited, seed })   one loop back to the start, or null
+ *   planVia(g, spots, { lat, lng }, points)                            a loop through given points, or null
  *   pathTo(g, { lat, lng }, spot)                                      one way to one spot, or null
  *
  * Units: metres and minutes. Walking 1.25 m/s, plus one minute at each stop.
@@ -475,6 +476,49 @@ export function pathTo(g: Graph, start: LatLng, spot: Spot): Route | null {
     for (const e of t.edges) { const v = nodes[nodes.length - 1]; nodes.push(g.A[e] === v ? g.B[e] : g.A[e]); }
     return finish(g, st, { nodes, edges: t.edges, out: t.end, home: 0, stops: [{ c: 0, i: nodes.length - 1 }], meters: 0, again: 0 }, () => spot, false, null);
   } catch { return null; }
+}
+
+/** The points in a link's `?via=`: "41.82817,-71.38555;41.8292,-71.38629". Null when there are none, too many or one that isn't a point. */
+export function parseVia(q: string | null): LatLng[] | null {
+  const l = (q ?? '').split(';').filter(Boolean).map((p) => { const m = /^(-?\d{1,3}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})$/.exec(p.trim()); return m ? { lat: +m[1], lng: +m[2] } : null; });
+  return l.length && l.length <= 15 && l.every((p) => p) ? (l as LatLng[]) : null;
+}
+
+/** A route set up for one account during the event, for a demo: the account by a hash, so nobody can read who. Goes with the event. */
+const OWN: Record<number, string> = { 3712386445: '41.82817,-71.38555;41.82920,-71.38629;41.82923,-71.38789;41.82842,-71.38860;41.83004,-71.38795;41.83264,-71.38861;41.83231,-71.38961;41.83143,-71.38610;41.83087,-71.38542' };
+export const ownVia = (uid: string | undefined): string | null => {
+  let h = 2166136261;
+  for (const c of uid ?? '') h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (uid && OWN[h >>> 0]) || null;
+};
+
+/** A walk somebody already worked out: from where the person stands through each point in turn, and back. The points
+ *  only shape it; its stops are the corners it goes past, as on any other walk. A street may be walked twice. */
+export function planVia(g: Graph, spots: readonly Spot[], start: LatLng, via: readonly LatLng[]): Route | null {
+  try {
+    const st = findStart(g, start), at = via.map((p) => nearest(g, p.lat, p.lng));
+    if (!st || !at.length || at.some((p) => p.distM > 200)) return null;
+    g.offer++; use(g, 'new');
+    const w: Walk = { nodes: [], edges: [], out: 0, home: 0, stops: [], meters: 0, again: 0 };
+    const lay = (edges: number[]) => { for (const e of edges) { const v = w.nodes[w.nodes.length - 1]; w.edges.push(e); w.nodes.push(g.A[e] === v ? g.B[e] : g.A[e]); } };
+    for (const { node } of at) {
+      g.walk++; // every leg on its own: going back the way they came is fine here
+      const last = w.nodes[w.nodes.length - 1];
+      if (last === node) continue;
+      if (!search(g, last ?? st, node, 1e9)) return null;
+      const t = trace(g, node);
+      if (last === undefined) { w.out = t.end; w.nodes.push(t.end === -2 ? g.A[st.e] : g.B[st.e]); }
+      lay(t.edges);
+    }
+    g.walk++;
+    const last = w.nodes[w.nodes.length - 1];
+    if (!search(g, st, last, 1e9)) return null;
+    const t = trace(g, last);
+    lay(t.edges.reverse()); w.home = t.end;
+    const byNode = new Map(spots.flatMap((s, c) => { const v = g.spots.get(s.id); return v === undefined ? [] : [[v, c] as const]; }));
+    w.nodes.forEach((v, i) => { const c = byNode.get(v); if (c !== undefined) { byNode.delete(v); w.stops.push({ c, i }); } });
+    return finish(g, st, w, (c) => spots[c], true, null);
+  } catch { return null; } finally { use(g, 'new'); }
 }
 
 const LENGTHS: Minutes[] = [20, 40, 60, 120];
