@@ -196,7 +196,7 @@ Someone picked a route, walked it and marked it clear at its end; or cleared a b
 
 **`POST /api/storm/patrol`** — JSON `{ patrols: [{ id, minutes, day }] }`, 1 to 50 of them: patrols finished signed out or offline wait on the phone and go together. `minutes`: whole fives, 5 to 240. `id`: the phone's own, each counts once. The route never leaves the phone. At most 600 minutes a day are kept; the rest are left out without an error. Errors: 400 `invalid_patrols`, `invalid_patrol` (one is wrong: none are kept).
 
-**`POST /api/storm/drain`** — multipart `id`, `day`, `before`, `after` (photos). The AI check compares the two (when it is down the drain counts); 422 `not_clear` when the second doesn't show the drain clear. The answer's new drain carries `x`, the bonus the server drew (2, 3 or 5). The photos are not kept, and no place is sent. At most 40 tries in 24 hours.
+**`POST /api/storm/drain`** — multipart `id`, `day`, `before`, `after` (photos). The AI check compares the two (when it is down the drain counts); it passes once water can get in, leaves left on the grate or not; 422 `not_clear` when the drain is still blocked or the photo shows something else. The answer's new drain carries `x`, the bonus the server drew (2, 3 or 5). The photos are not kept, and no place is sent. At most 40 tries in 24 hours.
 
 **`POST /api/storm/checkin`** — JSON `{ places: [{ corner, lat, lng, day }] }`, 1 to 200: the check-ins of the first day, before patrols. Kept so that a phone that still holds some, or a page still open, can hand them in. 400 `invalid_places`, `invalid_place`.
 
