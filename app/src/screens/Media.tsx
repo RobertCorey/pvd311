@@ -5,14 +5,15 @@ import { useI18n } from '../i18n';
 import { getStats } from '../api/client';
 import { getCrew } from '../storm/env';
 import { usePatchText } from '../storm/Patches';
+import { PROBLEM_POINTS } from '@shared/stormPoints';
 import { PATCHES } from '../storm/patchList';
 import './Prose.css';
 import './Media.css';
 
-/** /media: what a reporter can quote, check and download. Every number is ours and dated; when the API doesn't answer,
- *  the page falls back to the count of the day it was written. No places and nothing about players: with a few people
+/** /media: what a reporter can quote, check and download. Every count is read live from the API and labeled so (Rob,
+ *  2026-12-31): none is ever written here, and when the API doesn't answer the page says so. No places and nothing about players: with a few people
  *  out, any detail points at someone (docs/api.md, GET /api/storm/crew). */
-const COUNTED = { at: '2026-12-31T21:15:00Z', filed: 30, people: 3, sent: 10 };
+interface Live { at: string; filed: number; people: number; sent: number }
 const FACTS = ['cost', 'where', 'who', 'start', 'lang', 'public', 'ai', 'code'] as const;
 const STORM_FACTS = ['when', 'patrol', 'free', 'points', 'place'] as const;
 const RIGHT = ['fix', 'city', 'resolved', 'corners', 'cast', 'emergency'] as const;
@@ -47,15 +48,16 @@ function Copy({ text }: { text: string }) {
 export default function Media() {
   const { t, lang } = useI18n();
   const patch = usePatchText();
-  const [n, setN] = useState(COUNTED);
+  const [n, setN] = useState<Live | 'failed' | null>(null);
   useEffect(() => {
     let on = true;
     void Promise.all([getStats(), getCrew().catch(() => null)]).then(([s, c]) => {
-      if (on && s && c) setN({ at: new Date().toISOString(), filed: s.filed, people: c.people, sent: c.sent });
+      if (on) setN(s && c ? { at: new Date().toISOString(), filed: s.filed, people: c.people, sent: c.sent } : 'failed');
     });
     return () => { on = false; };
   }, []);
-  const at = new Date(n.at).toLocaleString(lang === 'es' ? 'es-US' : 'en-US', { timeZone: 'America/New_York', dateStyle: 'long', timeStyle: 'short' });
+  const live = n && n !== 'failed' ? n : null;
+  const at = live && new Date(live.at).toLocaleString(lang === 'es' ? 'es-US' : 'en-US', { timeZone: 'America/New_York', dateStyle: 'long', timeStyle: 'short' });
   const save = (href: string, name: string) => <a className="media-save" href={href} download aria-label={`${t('media.save')}: ${name}`}>{t('media.save')}</a>;
 
   return (
@@ -74,10 +76,12 @@ export default function Media() {
       ))}
 
       <h2>{t('media.numbers.h')}</h2>
-      <dl className="media-numbers">
-        {(['filed', 'sent', 'people'] as const).map((k) => <div key={k}><dt>{t(`media.numbers.${k}`)}</dt><dd>{n[k].toLocaleString(lang)}</dd></div>)}
-      </dl>
-      <p className="lede">{t('media.numbers.source', { at })}</p>
+      {n === 'failed' ? <p role="status">{t('media.numbers.failed')}</p> : <>
+        <dl className="media-numbers" aria-busy={!live}>
+          {(['filed', 'sent', 'people'] as const).map((k) => <div key={k}><dt>{t(`media.numbers.${k}`)}</dt><dd>{live ? live[k].toLocaleString(lang) : '…'}</dd></div>)}
+        </dl>
+        <p className="lede">{live ? t('media.numbers.source', { at: at! }) : t('media.numbers.loading')}</p>
+      </>}
       <p>{t('media.numbers.city')} <Link to="/week">{t('week.title')}</Link></p>
 
       <h2>{t('media.facts.h')}</h2>
@@ -87,7 +91,7 @@ export default function Media() {
 
       <h2>{t('media.storm.h')}</h2>
       <dl className="media-facts">
-        {STORM_FACTS.map((k) => <div key={k}><dt>{t(`media.storm.${k}.t`)}</dt><dd>{t(`media.storm.${k}.b`)}</dd></div>)}
+        {STORM_FACTS.map((k) => <div key={k}><dt>{t(`media.storm.${k}.t`)}</dt><dd>{t(`media.storm.${k}.b`, { n: PROBLEM_POINTS })}</dd></div>)}
       </dl>
       <p><Link to="/storm">{t('media.storm.play')}</Link></p>
 
@@ -118,7 +122,7 @@ export default function Media() {
 
       <h2>{t('media.badges.h')}</h2>
       <p className="lede">{t('media.badges.note')}</p>
-      <p>{t('media.badges.all')} {save('/media/badges-all.png', t('media.badges.all'))}</p>
+      <p>{t('media.badges.all', { n: PATCHES.length })} {save('/media/badges-all.png', t('media.badges.all', { n: PATCHES.length }))}</p>
       <div className="media-grid media-badges">
         {PATCHES.map((p) => (
           <figure key={p.id}>
