@@ -414,7 +414,18 @@ async function answerCity(id: string, request: Request, env: Env, deps: ApiDeps,
 
 // ── GET /api/photos/:id ─────────────────────────────────────
 
+/**
+ * Photos with a license plate in them, shown as a copy with the plate painted over (app/public/photos/<hash>.jpg).
+ * Keyed by a hash because a report's id is its read credential. The stored original is left alone: filing reads it from the store.
+ */
+const CLEAN_COPIES = new Set(['76f96c70b9149c59', 'b789452415caa0ea']);
+
 async function getPhoto(id: string, { store }: ApiDeps): Promise<Response> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
+  const hash = [...digest.subarray(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (CLEAN_COPIES.has(hash)) {
+    return new Response(null, { status: 302, headers: { location: `https://fixmypvd.org/photos/${hash}.jpg`, 'cache-control': 'no-cache' } });
+  }
   const p = await store.getPhoto(id);
   if (!p) return json({ error: 'not_found' }, 404);
   return new Response(p.bytes, { headers: { 'content-type': p.contentType, 'cache-control': 'public, max-age=31536000, immutable' } });
