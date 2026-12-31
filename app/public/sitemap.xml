@@ -4,5 +4,6 @@
   <url><loc>https://fixmypvd.org/street</loc><changefreq>hourly</changefreq><priority>0.6</priority></url>
   <url><loc>https://fixmypvd.org/week</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
   <url><loc>https://fixmypvd.org/about</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://fixmypvd.org/media</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
   <url><loc>https://fixmypvd.org/privacy</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

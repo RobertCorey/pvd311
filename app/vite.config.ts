@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 const PAGE_HEADS: Record<string, { title: string; description: string; image?: string }> = {
   week: { title: 'This week in Providence · FixMyPVD', description: "A week of Providence 311 requests: what was reported, what the city closed and the busiest neighborhoods, from the city's public list." },
   street: { title: 'Map · FixMyPVD', description: "Every request on Providence 311's public list, on a map: what's open on your street and what the city closed." },
+  media: { title: 'Media kit · FixMyPVD', description: 'Facts, numbers, films, phone screens and artwork for news coverage of FixMyPVD and the Providence Storm Cleanup Crew.', image: 'https://fixmypvd.org/storm/share.jpg' },
   storm: { title: 'Providence Storm Cleanup Crew', description: "Storm chasers get the glory. We get what's left. A walking game, Tuesday, December 29 to Sunday, January 3.", image: 'https://fixmypvd.org/storm/share.jpg' },
 };
 function pageHeads(): Plugin {

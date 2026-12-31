@@ -13,7 +13,7 @@ import AccountLink from './AccountLink';
  *  street/index.html (vite.config.ts) carry the same titles for link previews. */
 const TITLES: Record<string, string> = {
   '/street': 'nav.street', '/week': 'week.title', '/storm': 'storm.title', '/my': 'header.myReports', '/account': 'header.accountIn',
-  '/account/updates': 'account.tab.updates', '/about': 'nav.about', '/privacy': 'nav.privacy',
+  '/account/updates': 'account.tab.updates', '/about': 'nav.about', '/media': 'media.title', '/privacy': 'nav.privacy',
 };
 
 export default function Layout({ children }: { children: ReactNode }) {
@@ -44,6 +44,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <nav aria-label={t('footer.nav')}>
           <Link to="/">{t('nav.report')}</Link>
           <Link to="/about">{t('nav.about')}</Link>
+          <Link to="/media">{t('footer.media')}</Link>
           <Link to="/privacy">{t('nav.privacy')}</Link>
           <a href={BRAND.portalUrl} target="_blank" rel="noopener">{t('nav.portal')}</a>
         </nav>
