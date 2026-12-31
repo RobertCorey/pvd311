@@ -52,7 +52,7 @@ A guest is a Firebase **anonymous** login (`accounts:signUp`, made by the app's 
 - **`POST /api/me/claim`** `{ guestToken }` with the real account's bearer → `{ reports }`: reports, check-ins, used quota and the phone's push move to the account. Safe to repeat. Errors: `invalid_guest` (400), `auth_required` (401, the caller is a guest), `already_claimed` (409, by another account). A claimed guest's own token gets `401 auth_required` from then on.
 
 ## GET /api/photos/:id
-The report's photo bytes (immutable, cacheable).
+The report's photo bytes (immutable, cacheable). A few photos with a license plate in them answer 302 to a copy with the plate painted over (`CLEAN_COPIES` in `worker/src/api.ts`, files in `app/public/photos/`).
 
 ## GET /api/stats
 `{ filed }` — public counter of reports filed with the city. No resolved count (removed 2026-10-16: the city's Resolved often means referred, not fixed). (The PVD Snow-era rows were archived and purged 2026-09-30, so no date filter is needed.) Cached 5 min. For the home-page trust line.
