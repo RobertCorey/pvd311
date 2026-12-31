@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/contracts';
 import { AI_MODEL, readAiJson } from '../src/ai';
-import { moderate } from '../src/moderation';
+import { drainCleared, moderate } from '../src/moderation';
 import { aiAsksResident } from '../src/cityask';
 
 const env = { ANTHROPIC_API_KEY: 'test' } as Env;
@@ -30,6 +30,15 @@ describe('AI checks', () => {
   it.each(['refusal', 'max_tokens', 'schema_enforcement_failed'])('moderation throws on %s, so the report goes to a person instead of passing as clean', async (stop) => {
     reply(JSON.stringify(CLEAN), stop);
     await expect(moderate(env, report)).rejects.toThrow(stop);
+  });
+
+  it('a cleared drain passes with leaves left on it; only a blocked one or another photo is turned down', async () => {
+    const photo = { bytes: new Uint8Array([1, 2, 3]), contentType: 'image/jpeg' };
+    for (const [after, passes] of [['open', true], ['partly_open', true], ['still_blocked', false], ['wrong_photo', false]] as const) {
+      reply(JSON.stringify({ after }));
+      expect(await drainCleared(env, photo, photo), after).toBe(passes);
+      expect(sent.output_config.format.schema.properties.after.enum).toContain(after);
+    }
   });
 
   it('readAiJson rejects text that is not a JSON object', () => {
