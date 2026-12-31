@@ -485,7 +485,7 @@ export function parseVia(q: string | null): LatLng[] | null {
 }
 
 /** A route set up for one account during the event, for a demo: the account by a hash, so nobody can read who. Goes with the event. */
-const OWN: Record<number, string> = { 3712386445: '41.82817,-71.38555;41.82920,-71.38629;41.82923,-71.38789;41.82842,-71.38860;41.83004,-71.38795;41.83264,-71.38861;41.83231,-71.38961;41.83143,-71.38610;41.83087,-71.38542' };
+const OWN: Record<number, string> = { 3712386445: '41.82811,-71.38552;41.82879,-71.38529;41.82935,-71.38818;41.82863,-71.38840;41.83019,-71.38790;41.83264,-71.38861;41.83231,-71.38961;41.83143,-71.38610;41.83087,-71.38542' };
 export const ownVia = (uid: string | undefined): string | null => {
   let h = 2166136261;
   for (const c of uid ?? '') h = Math.imul(h ^ c.charCodeAt(0), 16777619);
