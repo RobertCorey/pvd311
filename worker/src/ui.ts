@@ -28,6 +28,8 @@ export const UI_EVENTS = [
   'storm_banner', 'storm_pick', 'storm_card', // the After-Storm Walk (shared/storm.ts): home banner tap, a kind picked on /storm, the line after sending
   // …and its walk: a walk offered, one started, a photo taken, one check-in or problem (even by someone who never signs in), a neighborhood stamp, the postcard
   'storm_offer', 'storm_walk', 'storm_roll', 'storm_find', 'storm_print', 'storm_stamp', 'storm_postcard', 'storm_notify',
+  // the Walk tab: a route offered, a walk started, a photo taken, a walk ended
+  'walk_offer', 'walk_start', 'walk_photo', 'walk_end',
   'week_view', 'week_share', 'week_post', 'week_digest_on', 'week_digest_off', 'push_on', 'push_off', 'track_near_view', 'track_near_map',
 ] as const;
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|embedly|monitor/i;

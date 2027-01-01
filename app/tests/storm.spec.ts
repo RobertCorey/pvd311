@@ -578,7 +578,7 @@ test('a second problem sent too soon goes out from the storm map, and only then 
   await expect(camera(page)).toBeAttached(); // and the walk goes on
   // The wait starts once the phone has read the answer, which may be after this line: move the clock until it is over.
   await expect(async () => {
-    if (n < 3) await page.clock.fastForward(45_000);
+    if (n < 3) await page.clock.fastForward(44_000);
     await expect.poll(() => n, { timeout: 1000 }).toBe(3);
   }).toPass({ timeout: 10_000 });
   await expect(page.locator('.storm-cheer')).toContainText('On its way'); // the clock stands still for it, however slow the answer

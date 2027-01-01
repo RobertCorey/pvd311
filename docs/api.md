@@ -206,6 +206,12 @@ All three: 403 `storm_closed` (before the walk, or after Monday, January 4: peop
 **Stored**: `stormWalks/{uid}` (`checks[]`, `patrols[]`, `drains[]`). There is no account-deletion or export code: a deletion asked for by email must now also remove `stormWalks/{uid}`.
 **Firestore**: 1 read, then 1 write for the list and 1 per day in it for the crew's count; nothing new costs the read alone. `GET /api/storm/me`: 1 read.
 
+## /api/walk/patrol · /drain · /me — the Walk tab, all year (added 2027-01-01)
+
+Same bodies, limits and answers as the three storm routes of those names above, kept in the same document per person (`stormWalks/{uid}`), so an account has one history. Differences: no closing date; a patrol or drain may be up to 30 days old (`day`, New York), never in the future; the answer holds every day, where the storm routes return the event's days only. Signed in or guest. The route, the line walked and the painted streets are never sent.
+
+The score is `walkScore` (`shared/walkPoints.ts`) over `GET /api/walk/me` and `GET /api/me/reports`: a point a minute on patrol, 20 a problem, 20 × `x` a cleared drain. **Extra points for weather**: add a line to `WEATHER` there (first day, last day, multiplier). It multiplies what was done on those days and puts a notice on the Walk tab.
+
 ## GET /api/storm/crew — how many people are out (added 2026-12-28)
 Public, no account, `cache-control: public, max-age=30`; read at most once a minute per isolate. → `{ day, today, yesterday, people, clears, sent }`: the New York day, how many accounts went out that day, the day before and in the whole event, routes cleared (and the first day's check-ins), and reports of any kind the city got through us since the start. All 0 before it.
 Someone was out when they marked a route clear, or when they sent a report of a `STORM_KINDS` category. **Citywide on purpose**: with a handful of people out, a neighborhood or a corner would say where someone lives, so no place is counted, kept or returned here. Never add one.

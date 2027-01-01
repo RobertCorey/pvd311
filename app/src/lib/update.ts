@@ -5,8 +5,8 @@
  */
 import { registerSW } from 'virtual:pwa-register';
 
-/** Out on a storm walk (the camera hides the page too), in its tutorial or film, or filling in a report. */
-const BUSY = '.storm-game:is(.is-walk, .is-pick, .is-shot), .storm-cards, .storm-film, #address';
+/** Out on a walk (the camera hides the page too), in its tutorial or film, or filling in a report. */
+const BUSY = '.storm-game:is(.is-walk, .is-pick, .is-shot), .walk:is(.is-plan, .is-out), .storm-cards, .storm-film, #address';
 const own = () => document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src');
 
 async function current(): Promise<boolean> {

@@ -16,6 +16,7 @@ const Account = lazy(() => import('./screens/Account'));
 const Admin = lazy(() => import('./screens/Admin'));
 const Street = lazy(() => import('./screens/Street'));
 const Storm = lazy(() => import('./screens/Storm'));
+const Walk = lazy(() => import('./walk/Walk'));
 const Week = lazy(() => import('./screens/Week'));
 
 /** While a route chunk loads, /week shows a screen-tall blank instead of nothing: with an empty <main> the footer paints
@@ -24,7 +25,7 @@ const Week = lazy(() => import('./screens/Week'));
  *  A /week link the Worker will 400 (lib/week.ts) is a short page too, so it gets no blank either. */
 function tallRoute(pathname: string, search: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/';
-  if (path === '/storm') return true;
+  if (path === '/storm' || path === '/walk') return true;
   return path === '/week' && weekLinkProblem(new URLSearchParams(search).get('until')) == null;
 }
 function RouteFallback() {
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/my" element={<MyReports />} />
           <Route path="/street" element={<Street />} />
           <Route path="/week" element={<Week />} />
+          <Route path="/walk" element={<Walk />} />
           <Route path="/storm" element={<Storm />} />
           <Route path="/account" element={<Account />} />
           <Route path="/account/updates" element={<Account />} />
