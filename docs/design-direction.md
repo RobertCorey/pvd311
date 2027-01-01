@@ -86,10 +86,14 @@ Lives at the **Send** step, not at the tile tap: the composed report stays above
 
 1. Tokens + fonts + grain + buttons (`tokens.css`, `index.css`, `index.html`).  2. Mark + wordmark + icons (`BrandMark`, `public/icons/*`, `og-image`).  3. Duotone category icon set + tiles (`CategoryIcon`, `Report.css`).  4. Shell: tab bar (`Layout.tsx`, strings).  5. Tracking rail (`Track.tsx/.css`).  6. Map tiles + pins + stat strip (`MapView`, `Feed`).  7. Illustrations + empty states.  8. Spec §2 updated to point here.
 
-## Walk tab (2027-01-01)
+## Walk (2027-01-01)
 
-`/walk`, the fourth tab (`app/src/walk/`): the storm game's map without the storm, all year. Patrol picks one route at a time, over the streets with the oldest paint; Freestyle has no route.
+`/walk` (`app/src/walk/`): the storm crew, all year. The way in is the crew card on home (`WalkCard.tsx`). It is not in the bottom bar: a fourth tab pushed Report off center and wrapped the labels on small phones.
+- Patrol picks one route at a time, over the streets with the oldest paint; Freestyle has no route.
 - **Paint** is the reward: streets walked are hot pink with an ink outline, and lose the outline, then break into dashes, then specks, a week each. It lives in `localStorage` (`fixmypvd.walk.v1`), by block number of `public/storm/walk.json`: a rebuilt graph with another number of blocks starts everyone's paint over.
 - **The line** comes from the page's own location while it is open (`line.ts`). When the phone slept, the shortest way is drawn dashed; faster than walking draws nothing.
-- No tutorial, film, ranks or patches. The map, one sentence and two buttons. During a storm one yellow notice, nothing else.
+- **The storm's look is Walk's look** (Rob, 2027-01-01): the crew's poster until someone has been out, three picture cards before the first walk (`HowTo`), the crew's five-second clip once a day for each mode, rays and the pinned photo for a find, the bonus spin for a drain, a patch landing on the screen, ranks on the scoreboard, and lost things turning up at the end of a walk. It reuses `src/storm/` files; don't delete that folder after the event.
+- **Ranks** are the storm's at twice the points, then three more (`WALK_LEVELS`). **Patches** are `WALK_PATCHES`; those shared with the storm are the same patch. Miles, days out, shown patches and the lost and found live on the phone.
+- On a storm day (`WEATHER`) the map goes dark, it rains, and points double. Every other day it is the clear print.
+- On a short phone the two buttons come before the score, above the bottom bar. Look at 320 by 568 in Spanish before changing the first screen.
 - Nothing reported in the last day is on the map, and there is no count of other walkers: with few people out either would show where somebody walks.

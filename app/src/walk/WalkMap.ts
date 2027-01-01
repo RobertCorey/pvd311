@@ -1,4 +1,5 @@
-/** The walk map: the storm map's clear-day print (src/storm/map.ts) without the storm, and with the walker's own paint. */
+/** The walk map: the storm map's two prints (src/storm/map.ts) with the walker's own paint. Clear on most days; on storm days the
+ *  city goes dark and it rains. */
 import type { NeighborhoodTable } from '../lib/neighborhoods';
 import type { CityJson } from '../storm/map';
 import type { Street } from '../storm/streets';
@@ -13,9 +14,11 @@ export interface Scene {
   /** This walk so far, and the part of it that was only worked out. */
   trails: readonly (readonly At[])[]; guess: readonly (readonly At[])[];
   me: At | null; end: At | null; spots: readonly Spot[]; picked: string | null; marks: readonly Mark[];
+  /** A storm day (shared/walkPoints.ts). */ storm: boolean;
 }
 const INK = '#1C1838', EMBER = '#FF5B1F', PAPER = '#F4EAD3', HOT = '#E8336D';
-const P = { sea: '#A9DDD6', land: '#F4EAD3', park: '#CBD48C', minor: '#DCCBA6', major: '#D2B98A', rail: '#B9AFCB', text: INK };
+const DAY = { sea: '#A9DDD6', land: '#F4EAD3', slip: '#FF7F9C', park: '#BFCB6E', minor: '#DCC9A0', major: '#F0C04A', rail: '#8C7BD0', highway: '#B9A9E6', text: INK, worn: ['#F0668C', '#EE7C9B', '#D9869A'], line: INK };
+const STORM: typeof DAY = { sea: '#1C1838', land: '#3F3670', slip: '#1C1838', park: '#332B5E', minor: '#564B8C', major: '#8C7BD0', rail: '#4A3F78', highway: '#6A5BB0', text: '#E6DFF7', worn: ['#E0517D', '#C04F80', '#9C4F86'], line: PAPER };
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 interface Cam { x: number; y: number; s: number }
 
@@ -30,7 +33,9 @@ export class WalkMap {
   private cam: Cam = { x: 0, y: 0, s: 0.1 };
   private fly: { from: Cam; to: Cam; t0: number; ms: number } | null = null;
   private inset = { top: 0, bottom: 0 };
-  private scene: Scene = { paint: [], route: null, trails: [], guess: [], me: null, end: null, spots: [], picked: null, marks: [] };
+  private scene: Scene = { paint: [], route: null, trails: [], guess: [], me: null, end: null, spots: [], picked: null, marks: [], storm: false };
+  private readonly drops = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), v: 0.75 + Math.random() * 0.6, l: 9 + Math.random() * 11 }));
+  private last = 0;
   private wet: Path2D[] = [];
   private readonly base = document.createElement('canvas');
   private readonly words = document.createElement('canvas');
@@ -66,6 +71,7 @@ export class WalkMap {
   }
   destroy() { this.dead = true; cancelAnimationFrame(this.raf); document.removeEventListener('visibilitychange', this.kick); }
 
+  private get P() { return this.scene.storm ? STORM : DAY; }
   private xy([lat, lng]: At): At { return [(lng - this.west) * this.kx, (this.north - lat) * this.ky]; }
   private get mid(): At { return [this.w / 2, (this.inset.top + this.h - this.inset.bottom) / 2]; }
   private px(at: At): At { const [x, y] = this.xy(at), [mx, my] = this.mid; return [(x - this.cam.x) * this.cam.s + mx, (y - this.cam.y) * this.cam.s + my]; }
@@ -79,7 +85,8 @@ export class WalkMap {
     if (!r.width || !r.height) return;
     this.w = r.width; this.h = r.height; this.dpr = Math.min(2, devicePixelRatio || 1);
     for (const c of [this.canvas, this.base, this.words]) { c.width = Math.round(this.w * this.dpr); c.height = Math.round(this.h * this.dpr); }
-    this.stale = true; this.kick();
+    // Drawn at once: a resized canvas is empty until then, and the panel under it changes size often.
+    this.stale = true; cancelAnimationFrame(this.raf); this.frame(performance.now());
   }
   insets(top: number, bottom: number) { this.inset = { top, bottom }; this.stale = true; this.kick(); }
   update(next: Partial<Scene>) {
@@ -88,6 +95,7 @@ export class WalkMap {
       this.wet = next.paint.map((lines) => { const p = new Path2D(); for (const l of lines) l.forEach((q, i) => { const [x, y] = this.xy(q); if (i) p.lineTo(x, y); else p.moveTo(x, y); }); return p; });
       this.stale = true;
     }
+    if (next.storm != null && next.storm !== this.scene.storm) this.stale = true;
     this.scene = { ...this.scene, ...next }; this.kick();
   }
   setStreets(list: readonly Street[]) {
@@ -118,6 +126,9 @@ export class WalkMap {
   private readonly frame = (now: number) => {
     this.raf = 0;
     if (this.dead || document.hidden || !this.w) return;
+    const rain = this.scene.storm && !this.still;
+    if (rain && !this.fly && !this.stale && now - this.last < 32) { this.kick(); return; } // rain is fine at 30 a second
+    const dt = Math.min(60, now - this.last); this.last = now;
     if (this.fly) {
       const { from, to, t0, ms } = this.fly, t = clamp((now - t0) / ms, 0, 1), e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2, s = from.s * (to.s / from.s) ** e;
       const k = Math.abs(to.s - from.s) < 1e-6 ? e : (1 / from.s - 1 / s) / (1 / from.s - 1 / to.s);
@@ -126,15 +137,17 @@ export class WalkMap {
       this.stale = true;
     }
     if (this.stale) { this.stale = false; this.print(); }
-    this.over(now);
-    if (this.fly || (this.scene.route && !this.still)) this.kick();
+    this.over(now, dt);
+    if (this.fly || rain || (this.scene.route && !this.still)) this.kick();
   };
 
   private print() {
+    const { P } = this;
     const g = this.base.getContext('2d')!, { s } = this.cam, [mx, my] = this.mid, ox = mx - this.cam.x * s, oy = my - this.cam.y * s, d = this.dpr;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = P.sea; g.fillRect(0, 0, this.base.width, this.base.height);
     g.setTransform(d * s, 0, 0, d * s, d * ox, d * oy); g.lineJoin = 'round'; g.lineCap = 'round';
     // The neighborhoods' own outlines leave slivers between them: one outline around all, and the slivers closed.
+    if (!this.scene.storm) { g.save(); g.translate(5 / s, 5 / s); g.fillStyle = g.strokeStyle = P.slip; g.lineWidth = 34; g.fill(this.paths.land); g.stroke(this.paths.land); g.restore(); } // the pink screen, a little off
     g.strokeStyle = INK; g.lineWidth = 34 + 4 / s; g.stroke(this.paths.land); g.strokeStyle = P.land; g.lineWidth = 34; g.stroke(this.paths.land);
     g.fillStyle = P.land; g.fill(this.paths.land);
     g.save(); g.clip(this.paths.land); g.fillStyle = P.park; g.fill(this.paths.park); g.restore();
@@ -144,19 +157,19 @@ export class WalkMap {
     g.save(); g.clip(this.paths.land);
     line(this.paths.minor, P.minor, s > 0.12 ? 1.6 : 0.8, 7);
     if (s > 0.09) { g.setLineDash([5 / s, 4 / s]); line(this.paths.path, P.major, 1); g.setLineDash([]); }
-    line(this.paths.major, P.major, 2, 11); line(this.paths.rail, P.rail, 0.8, 4); line(this.paths.highway, P.rail, 2.4, 14);
+    line(this.paths.major, P.major, 2, 11); line(this.paths.rail, P.rail, 0.8, 4); line(this.paths.highway, P.highway, 2.4, 14);
     g.restore();
     // Paint wears like road paint: outlined, then bare, then broken, then specks.
     const k = clamp(s / 0.2, 0.62, 1.5), [w0, w1, w2, w3] = this.wet;
-    if (w3) { g.setLineDash([0.1 / s, (7 * k) / s]); line(w3, '#D9869A', 2.8 * k); g.setLineDash([]); }
-    if (w2) { g.setLineDash([(7 * k) / s, (6.5 * k) / s]); line(w2, '#EE7C9B', 3.2 * k); g.setLineDash([]); }
-    if (w1) line(w1, '#F0668C', 4 * k);
-    if (w0) { line(w0, INK, 7.6 * k); line(w0, HOT, 4.4 * k); }
+    if (w3) { g.setLineDash([0.1 / s, (7 * k) / s]); line(w3, P.worn[2], 2.8 * k); g.setLineDash([]); }
+    if (w2) { g.setLineDash([(7 * k) / s, (6.5 * k) / s]); line(w2, P.worn[1], 3.2 * k); g.setLineDash([]); }
+    if (w1) line(w1, P.worn[0], 4 * k);
+    if (w0) { line(w0, P.line, 7.6 * k); line(w0, HOT, 4.4 * k); }
     this.letter(ox, oy);
   }
   /** Names, on their own sheet: the walk's line goes under them. */
   private letter(ox: number, oy: number) {
-    const g = this.words.getContext('2d')!, d = this.dpr, { s } = this.cam;
+    const g = this.words.getContext('2d')!, d = this.dpr, { s } = this.cam, { P } = this;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.words.width, this.words.height);
     g.setTransform(d, 0, 0, d, 0, 0);
     const used: number[][] = [];
@@ -171,7 +184,7 @@ export class WalkMap {
     } else this.streetNames(g, ox, oy);
   }
   private streetNames(g: CanvasRenderingContext2D, ox: number, oy: number) {
-    const { s } = this.cam, free: number[][] = [];
+    const { s } = this.cam, { P } = this, free: number[][] = [];
     g.font = '700 12px Inter, system-ui, sans-serif'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = P.land; g.fillStyle = P.text; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const { name, pts, box } of this.names) {
       if (box[2] * s + ox < 0 || box[0] * s + ox > this.w || box[3] * s + oy < this.inset.top || box[1] * s + oy > this.h) continue;
@@ -200,15 +213,24 @@ export class WalkMap {
     }
   }
 
-  private over(now: number) {
-    const { g, dpr: d, scene } = this;
+  private over(now: number, dt: number) {
+    const { g, dpr: d, scene } = this, edge = this.P.line;
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.base, 0, 0); g.setTransform(d, 0, 0, d, 0, 0); g.lineJoin = 'round'; g.lineCap = 'round';
     const path = (l: readonly At[], p = new Path2D()) => { l.forEach((q, i) => { const [x, y] = this.px(q); if (i) p.lineTo(x, y); else p.moveTo(x, y); }); return p; };
     const line = (p: Path2D, color: string, w: number) => { g.strokeStyle = color; g.lineWidth = w; g.stroke(p); };
     if (scene.route) { const p = path(scene.route); line(p, INK, 6.5); line(p, PAPER, 3.8); g.setLineDash([9, 7]); g.lineDashOffset = this.still ? 0 : -(now / 45) % 16; line(p, EMBER, 3.8); g.setLineDash([]); }
-    for (const l of scene.trails) { const p = path(l); line(p, INK, 11); line(p, HOT, 6.5); }
-    for (const l of scene.guess) { const p = path(l); line(p, INK, 11); line(p, PAPER, 6.5); g.setLineDash([3, 9]); line(p, HOT, 5); g.setLineDash([]); }
+    for (const l of scene.trails) { const p = path(l); line(p, edge, 11); line(p, HOT, 6.5); }
+    for (const l of scene.guess) { const p = path(l); line(p, edge, 11); line(p, PAPER, 6.5); g.setLineDash([3, 9]); line(p, HOT, 5); g.setLineDash([]); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.words, 0, 0); g.setTransform(d, 0, 0, d, 0, 0);
+    if (scene.storm) {
+      g.strokeStyle = 'rgba(169, 221, 214, 0.5)'; g.lineWidth = 1.3; g.beginPath();
+      for (const r of this.drops) {
+        if (!this.still) { r.y += (r.v * dt) / 900; if (r.y > 1.03) { r.y = -0.05; r.x = Math.random() * 1.1; } }
+        const x = r.x * (this.w + 40) - r.y * 40, y = r.y * this.h;
+        g.moveTo(x, y); g.lineTo(x - r.l * 0.24, y + r.l);
+      }
+      g.stroke();
+    }
     const far = this.cam.s < 0.09;
     g.textAlign = 'center'; g.textBaseline = 'alphabetic';
     for (const b of scene.spots) {

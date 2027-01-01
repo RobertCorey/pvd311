@@ -40,3 +40,21 @@ export function walkScore(o: WalkDone, weather: readonly Weather[] = WEATHER): n
   }
   return points;
 }
+
+/** Ranks. The first five are the storm crew's, at twice their points, since its days count double here: nobody loses one. */
+export const WALK_LEVELS = [
+  { id: 'storm.level.puddle_jumper', from: 1 },
+  { id: 'storm.level.gutter_scout', from: 60 },
+  { id: 'storm.level.drain_whisperer', from: 160 },
+  { id: 'storm.level.cloud_buster', from: 320 },
+  { id: 'storm.level.harbor_legend', from: 600 },
+  { id: 'walk.level.sommelier', from: 1200 },
+  { id: 'walk.level.names', from: 2500 },
+  { id: 'walk.level.turkey', from: 5000 },
+] as const;
+export type WalkLevel = (typeof WALK_LEVELS)[number];
+/** The rank reached (null before the first) and the next one (null at the top). */
+export function walkLevel(points: number): { level: WalkLevel | null; next: WalkLevel | null } {
+  const i = WALK_LEVELS.filter((l) => points >= l.from).length;
+  return { level: WALK_LEVELS[i - 1] ?? null, next: WALK_LEVELS[i] ?? null };
+}

@@ -27,11 +27,11 @@ export const JunkArt = ({ id, size = 64 }: { id: Junk; size?: number }) => (
 );
 
 /** What this person has picked up, with a gap for each thing still out there. */
-export default function Shelf({ have }: { have: readonly Junk[] }) {
+export default function Shelf({ have, title = 'storm.junk.title' }: { have: readonly Junk[]; title?: string }) {
   const { t } = useI18n();
   return (
     <section className="storm-patches storm-shelf" aria-labelledby="storm-shelf-h">
-      <h2 id="storm-shelf-h" className="storm-h">{t('storm.junk.title')}<span>{t('storm.patch.count', { n: have.length, of: JUNK.length })}</span></h2>
+      <h2 id="storm-shelf-h" className="storm-h">{t(title)}<span>{t('storm.patch.count', { n: have.length, of: JUNK.length })}</span></h2>
       <ul>
         {have.map((id) => <li key={id}><JunkArt id={id} /><b>{t(`storm.junk.${id}`)}</b><span>{t(`storm.junk.${id}.say`)}</span></li>)}
         {JUNK.length > have.length && <li className="is-out" aria-hidden="true"><b>?</b></li>}

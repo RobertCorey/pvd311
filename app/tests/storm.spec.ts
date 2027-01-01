@@ -20,9 +20,9 @@ async function open(page: Page, path: string, at: string, o: { items?: object[];
 }
 const item = (n: number, status: string, createdAt = '2026-12-29T17:00:00Z', category = 'graffiti') => ({ id: `r${n}`, category, categoryLabel: 'x', address: 'x', createdAt, status });
 
-test('the home banner opens /storm; a kind opens the report form', async ({ page }) => {
+test('the card on home opens /storm while the event is on; a kind opens the report form', async ({ page }) => {
   await open(page, '/', DURING);
-  await page.locator('.storm-banner').click();
+  await page.locator('.walk-card-storm').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Providence Storm Cleanup Crew');
   await page.locator('.storm-part summary', { hasText: 'What to look for' }).click();
   await expect(page.locator('.storm-row')).toHaveCount(7);
@@ -58,10 +58,10 @@ test('before it opens: locked, one email address to be told, and it opens by its
   await expect(lock).toHaveCount(0);
 });
 
-test('afterwards: no banner, and the page thanks people', async ({ page }) => {
+test('afterwards: no way in from home, and the page thanks people', async ({ page }) => {
   await open(page, '/', '2027-01-04T08:00:00-05:00');
   await expect(page.locator('.cat-tile').first()).toBeVisible();
-  await expect(page.locator('.storm-banner')).toHaveCount(0);
+  await expect(page.locator('.storm-banner, .walk-card-storm')).toHaveCount(0);
   await page.goto('/storm');
   await expect(page.locator('.storm-lede')).toContainText("That's a wrap");
   await expect(page.locator('.storm-list')).toHaveCount(0);

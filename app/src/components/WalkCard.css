@@ -1,0 +1,10 @@
+/* Home's way out to /walk. The whole card is the link; the storm event's own link sits on top of it while it is on. */
+.walk-card { position: relative; display: grid; grid-template-columns: 44% minmax(0, 1fr); margin-bottom: 16px; overflow: hidden; border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--mustard); box-shadow: 4px 4px 0 var(--ember); color: var(--ink); }
+.walk-card img { display: block; width: 100%; height: 100%; min-height: 76px; max-height: 128px; object-fit: cover; object-position: 30% 22%; border-right: 3px solid var(--ink); }
+.walk-card > div { display: grid; align-content: center; gap: 2px; padding: 10px 12px; font-size: 0.92rem; line-height: 1.3; }
+.walk-card strong { font: 800 1.15rem/1.1 var(--font-display); letter-spacing: -0.02em; }
+.walk-card-go { color: inherit; text-decoration: none; }
+.walk-card-go::after { content: ''; position: absolute; inset: 0; }
+.walk-card-go:focus-visible { outline: none; } .walk-card:has(.walk-card-go:focus-visible) { outline: 3px solid var(--ink); outline-offset: 3px; }
+.walk-card-storm { position: relative; z-index: 1; justify-self: start; min-height: 32px; display: grid; align-items: center; color: inherit; font-weight: 700; }
+.walk-card.is-storm { background: var(--ink); color: #FFF9EA; box-shadow: 4px 4px 0 var(--hot); }

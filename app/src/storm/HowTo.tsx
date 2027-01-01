@@ -14,10 +14,10 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** How to play, as a video or as four pictures to swipe through: the one place the game is explained. `walk`: they are on
  *  their way out and have to finish one of the two (Rob, 2026-12-28), so the button that starts the walk is at the end of
  *  both and nowhere else; Back or Escape returns to the first screen. */
-export default function HowTo({ walk, onDone }: { walk: boolean; onDone: (go: boolean) => void }) {
-  const { t, lang } = useI18n();
+export default function HowTo({ walk, pages, onDone }: { walk: boolean; /** Other pictures, and the keys of their words: then there is no video. */ pages?: readonly (readonly [string, string])[]; onDone: (go: boolean) => void }) {
+  const { t, lang } = useI18n(), cards = pages ?? PAGES.map((n) => [`how${n}.webp`, `storm.how.${n}`] as const);
   const box = useRef<HTMLDialogElement>(null), list = useRef<HTMLOListElement>(null), video = useRef<HTMLVideoElement>(null);
-  const [way, setWay] = useState<'ask' | 'video' | 'slides'>(lang === 'es' ? 'slides' : 'ask');
+  const [way, setWay] = useState<'ask' | 'video' | 'slides'>(pages || lang === 'es' ? 'slides' : 'ask');
   const [at, setAt] = useState(0);
   const [ended, setEnded] = useState(false);
   useEffect(() => { box.current?.showModal(); }, []);
@@ -28,8 +28,8 @@ export default function HowTo({ walk, onDone }: { walk: boolean; onDone: (go: bo
     const slow = setTimeout(() => { if (!video.current?.currentTime) slides(); }, 8000);
     return () => clearTimeout(slow);
   }, [way]);
-  const done = () => { done1 = true; try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } onDone(walk); };
-  const last = at === PAGES.length - 1;
+  const done = () => { if (!pages) { done1 = true; try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } } onDone(walk); };
+  const last = at === cards.length - 1;
   const next = () => { const ol = list.current; if (last) done(); else ol?.scrollTo({ left: (at + 1) * ol.clientWidth, behavior: calm() ? 'auto' : 'smooth' }); };
   const finish = t(walk ? 'storm.game.roam' : 'storm.how.close');
   return (
@@ -52,9 +52,9 @@ export default function HowTo({ walk, onDone }: { walk: boolean; onDone: (go: bo
       {way === 'slides' && (
         <>
           <ol ref={list} tabIndex={0} aria-label={t('storm.howto')} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
-            {PAGES.map((n) => <li key={n}><img src={`${env.base}how${n}.webp`} alt="" width="720" height="600" /><p>{t(`storm.how.${n}`)}</p></li>)}
+            {cards.map(([src, words]) => <li key={src}><img src={env.base + src} alt="" width="720" height="600" /><p>{t(words)}</p></li>)}
           </ol>
-          <div className="storm-cards-dots" aria-hidden="true">{PAGES.map((n, i) => <i key={n} className={i === at ? 'on' : ''} />)}</div>
+          <div className="storm-cards-dots" aria-hidden="true">{cards.map(([src], i) => <i key={src} className={i === at ? 'on' : ''} />)}</div>
           <button type="button" className="btn btn-primary" autoFocus onClick={next}>{last ? finish : t('storm.how.next')}</button>
         </>
       )}

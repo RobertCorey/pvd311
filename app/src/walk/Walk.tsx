@@ -1,5 +1,5 @@
 /**
- * Walk, the fourth tab, all year (Rob, 2026-12-30 and 2027-01-01). Patrol: we pick the streets. Freestyle: they do. Streets
+ * Walk, all year, with the storm crew (Rob, 2026-12-30 and 2027-01-01). Patrol: we pick the streets. Freestyle: they do. Streets
  * walked are painted on their own map and wear off in four weeks. What they find goes to the city as a normal report, or a
  * blocked drain gets cleared on the spot. Points: shared/walkPoints.ts, more of them on storm days.
  * The paint, the route and the line walked never leave this phone: together they show where someone lives.
@@ -18,14 +18,22 @@ import { streets } from '../storm/streets';
 import { troubles, type Trouble } from '../storm/trouble';
 import { useAwake } from '../storm/useAwake';
 import { useSavedReports } from '../storm/useSavedReports';
+import HowTo from '../storm/HowTo';
+import Patches, { PatchArt, usePatchText } from '../storm/Patches';
+import { WALK_PATCHES, earned, type Patch, type Tally } from '../storm/patchList';
+import Shelf, { JunkArt } from '../storm/Shelf';
+import { JUNK, chances, junkOf, type Junk } from '../storm/junk';
+import Bonus from '../storm/Bonus';
+import { Clip, readyClip, type Mode } from '../storm/Film';
 import { PROBLEM_POINTS, etDay, patrolMinutes } from '@shared/stormPoints';
-import { patrolWorth, walkScore, weatherOn } from '@shared/walkPoints';
+import { patrolWorth, walkLevel, walkScore, weatherOn, type WalkLevel } from '@shared/walkPoints';
 import { ApiError } from '../api/types';
 import FindCard, { useKind } from './FindCard';
 import { NONE, hear, walked } from './line';
 import { blocks, favor, lineOf, metres, wear, type At, type Paint } from './paint';
 import { getMine, load, loadPaint, save, sendPatrols, type Found, type Mine, type Out } from './store';
 import { WalkMap, type Mark } from './WalkMap';
+import '../storm/StormGame.css';
 import './Walk.css';
 
 type View = 'home' | 'plan' | 'out' | 'end';
@@ -38,6 +46,10 @@ const NEAR = 40;
 /** This close to a route, a problem is on it. */
 const ON_ROUTE = 45;
 const CLOSE_UP = 0.42;
+/** The one place Walk is explained: three pictures, once. */
+const HOW = [['how-paint.webp', 'walk.how.1'], ['how3.webp', 'walk.how.2'], ['how4.webp', 'walk.how.3']] as const;
+/** Patches the storm game already showed on this phone aren't new. */
+const stormPatches = (): string[] => { try { return (JSON.parse(localStorage.getItem('fixmypvd.storm.v1') ?? '{}') as { patches?: string[] }).patches ?? []; } catch { return []; } };
 const CITY: At[] = [[41.852, -71.44], [41.795, -71.385]];
 const mi = (m: number) => (m / 1609.34).toFixed(1);
 const at = (p: { lat: number; lng: number }): At => [p.lat, p.lng];
@@ -101,7 +113,8 @@ export default function Walk() {
   // ── The walk under way: kept on the phone, so a reload or a call doesn't end it ──
   const [out, setOut] = useState<Out | null>(() => load().out);
   const [view, setView] = useState<View>(out ? 'out' : 'home');
-  const [end, setEnd] = useState<{ out: Out; painted: number; points: number; x: number } | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [end, setEnd] = useState<{ out: Out; painted: number; points: number; x: number; junk: Junk[]; up: WalkLevel | null } | null>(null);
   useEffect(() => { save({ out }); }, [out]);
   // Looking for a route is one step deeper, so the phone's Back button returns to the first screen.
   const deep = !!(loc.state as { plan?: boolean } | null)?.plan;
@@ -158,12 +171,19 @@ export default function Walk() {
     return () => clearTimeout(id);
   }, [view, data, minutes, turn, start]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (r: Route | null) => {
+  // ── Before setting out: the cards, once ever; then the crew's five seconds, once a day for each mode ──
+  const [how, setHow] = useState<{ r: Route | null } | null>(null);
+  const [clip, setClip] = useState<Mode | null>(null);
+  useEffect(() => { if (view === 'plan') readyClip('patrol', lang); else if (view === 'home' && data) readyClip('freestyle', lang); }, [view, lang, data]);
+  const go = (r: Route | null) => { if (load().how) setOutNow(r); else setHow({ r }); };
+  const setOutNow = (r: Route | null) => {
+    const mode = r ? 'patrol' : 'freestyle', was = load().clip;
+    if (was?.[mode] !== today) { save({ clip: { ...was, [mode]: today } }); setClip(mode); }
     track('walk_start', { category: r ? 'patrol' : 'freestyle', ...(r ? { minutes: patrolMinutes(r.minutes) } : {}) });
     // From the route picker the phone already knows where they are, and won't say it again until they move.
     const f = view === 'plan' ? fix.current : null;
     told.current = 0; fix.current = f; setMe(f);
-    setOut({ route: r, t: env.now(), line: f ? hear(NONE, { ...f, t: env.now() }, data!.g) : NONE, found: [] }); setPicked(null); setShut(null); setSay(null); setView('out');
+    setOut({ route: r, t: env.now(), line: f ? hear(NONE, { ...f, t: env.now() }, data!.g) : NONE, found: [], from: points }); setPicked(null); setShut(null); setSay(null); setView('out');
   };
 
   // ── Points and reports ──
@@ -192,13 +212,44 @@ export default function Walk() {
   useEffect(() => { const back = () => setLater((n) => n + 1); window.addEventListener('online', back); return () => window.removeEventListener('online', back); }, []);
   const points = walkScore({ checks: mine?.checks, patrols: [...(mine?.patrols ?? []), ...patrols], drains: mine?.drains ?? [], reports });
 
-  // ── A photo ──
-  const [photo, setPhoto] = useState<File | null>(null);
+  // ── Ranks, patches, and what turned up: the storm crew's, kept going ──
+  const [meters, setMeters] = useState(() => load().meters);
+  const [days, setDays] = useState(() => load().days ?? []);
+  const [junk, setJunk] = useState(() => load().junk);
+  const [shownPatches, setShownPatches] = useState(() => load().patches ?? stormPatches());
+  useEffect(() => { save({ meters, days, junk, patches: shownPatches }); }, [meters, days, junk, shownPatches]);
+  // Someone who walked before this was counted starts from their paint; a shelf starts with what the storm blew in.
+  useEffect(() => { if (data && meters == null) setMeters([...paint.keys()].reduce((n, e) => n + data.g.len[e], 0)); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (mine?.patrols.length && !junk) setJunk(junkOf([...mine.patrols].sort((a, b) => a.at.localeCompare(b.at)).flatMap(chances))); }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const patch = usePatchText();
+  const tally = useMemo<Tally>(() => {
+    const done = [...new Map([...(mine?.patrols ?? []), ...patrols].map((p) => [p.id, p])).values()], drains = mine?.drains ?? [], filed = reports.filter((r) => r.status === 'sent');
+    const out = new Set([...days, ...[...done, ...drains, ...(mine?.checks ?? [])].map((x) => x.day)]), cleared = drains.length ? ['storm_drain'] : [];
+    return { out: out.size > 0, minutes: done.reduce((n, p) => n + p.minutes, 0), had: new Set(shownPatches), days: out.size, daysLeft: 999, stamp: false, crew: 0, miles: (meters ?? 0) / 1609.34, fixed: drains.length, storm: [...out].some((d) => !!weatherOn(d)),
+      found: new Set([...reports.map((r) => r.category), ...cleared]), city: new Set([...filed.map((r) => r.category), ...cleared]), reports: filed.length };
+  }, [mine, patrols, reports, days, meters, shownPatches]);
+  const kept = WALK_PATCHES.filter((p) => earned(p, tally)), fresh = kept.filter((p) => !shownPatches.includes(p.id));
+  const [cheer, setCheer] = useState<{ f: Found; plus: number } | null>(null);
+  useEffect(() => { if (!cheer) return; const id = setTimeout(() => setCheer(null), cheer.f.x ? 5600 : 3200); return () => clearTimeout(id); }, [cheer]);
+  const [award, setAward] = useState<Patch | null>(null);
+  const due = fresh[0]?.id, quiet = !award && !cheer && !clip && !how && !photo && view !== 'plan' && !(uid && !mine);
+  useEffect(() => {
+    if (!due || !quiet) return;
+    const id = setTimeout(() => {
+      setAward(fresh[0]);
+      setShownPatches((l) => [...l, ...fresh.slice(0, fresh.length > 3 ? undefined : 1).map((p) => p.id)]); // a new phone, signed in: one of many, not a parade
+      if (navigator.vibrate) try { navigator.vibrate([40, 60, 40, 60, 120]); } catch { /* not allowed */ }
+    }, 700);
+    return () => clearTimeout(id);
+  }, [due, quiet]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!award) return; const id = setTimeout(() => setAward(null), 3400); return () => clearTimeout(id); }, [award]);
+  const [bag, setBag] = useState(false);
+
   const hashes = useRef<string[]>([]);
   const placeAt = useCallback((p: At) => { let name = '', d = Infinity; for (const c of data?.corners ?? []) { const m = metres(at(c), p); if (m < d) { d = m; name = c.n; } } return { name, near: d > ON_ROUTE }; }, [data]);
   const onFound = (f: Found, all?: Mine) => {
     if (all) setMine(all); else void saves.reload();
-    setOut((o) => o && { ...o, found: [...o.found, f] }); setPhoto(null); setSay(t(`walk.say.${f.how}`));
+    setOut((o) => o && { ...o, found: [...o.found, f] }); setPhoto(null); setSay(null); setCheer({ f, plus: PROBLEM_POINTS * (f.x ?? 1) * (weather?.x ?? 1) });
   };
 
   // ── The end ──
@@ -214,9 +265,14 @@ export default function Walk() {
     if (worth) setPatrols((l) => [...l, { id: crypto.randomUUID(), minutes: worth, day }]);
     const finds = o.found.reduce((n, f) => n + PROBLEM_POINTS * (f.x ?? 1), 0);
     track('walk_end', { category: o.route ? 'patrol' : 'freestyle', minutes: Math.round((when - o.t) / 60_000), found: o.found.length });
+    const dist = walked(o.line), plus = (worth + finds) * x, was = o.from == null ? null : walkLevel(o.from).level, now = walkLevel((o.from ?? 0) + plus).level;
+    // Something turns up on any real walk, one for each 20 minutes; the turkey's fry is always last.
+    const shelf = junk ?? [], left = JUNK.filter((j) => j !== 'fry' && !shelf.includes(j)).sort(() => Math.random() - 0.5), found = dist < 400 ? [] : [...left, ...(shelf.includes('fry') ? [] : ['fry' as const])].slice(0, Math.max(1, Math.min(4, Math.floor((when - o.t) / 1_200_000))));
+    setMeters((m) => (m ?? 0) + dist); if (found.length) setJunk([...shelf, ...found]);
+    if (dist >= 80 || worth || finds) setDays((l) => (l.includes(day) ? l : [...l, day]));
     save({ map: data.map, paint: [...next].filter(([, at]) => wear(at, when) < 4) });
-    setPaint(next); setEnd({ out: o, painted: on.size, points: (worth + finds) * x, x }); setOut(null); setPicked(null); setSay(null); setPhoto(null); setView('end');
-  }, [data, paint]);
+    setPaint(next); setEnd({ out: o, painted: on.size, points: plus, x, junk: found, up: o.from != null && now !== was ? now : null }); setCheer(null); setOut(null); setPicked(null); setSay(null); setPhoto(null); setView('end');
+  }, [data, paint, junk]);
   // Left open overnight: it ended where the phone last heard of it.
   useEffect(() => { if (data && out && env.now() - (out.line.last?.t ?? out.t) > STALE_MS) finish(out, out.line.last?.t ?? out.t); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -238,11 +294,12 @@ export default function Walk() {
     map.current?.update({
       paint: lines.by, me: me && (view === 'out' || view === 'plan') ? at(me) : null, route: path ?? null, end: view === 'out' && path ? path[path.length - 1] : null,
       trails: segs.filter((s) => !s.g).map((s) => s.p), guess: segs.filter((s) => s.g).map((s) => s.p),
-      spots: shown.map((s) => ({ id: s.id, at: at(s), open: s.open })), picked: spot?.id ?? null, marks: (shownOut?.found ?? []).map((f): Mark => ({ id: f.id, at: f.at, kind: f.how })),
+      spots: shown.map((s) => ({ id: s.id, at: at(s), open: s.open })), picked: spot?.id ?? null, marks: (shownOut?.found ?? []).map((f): Mark => ({ id: f.id, at: f.at, kind: f.how })), storm: !!weather,
     });
   });
   useEffect(() => {
     if (!data) return;
+    map.current?.insets(view === 'home' ? 96 : 0, 0); // the title, over the map
     if (view === 'home') { const p = lines.by.flat(2); map.current?.flyFit(p.length ? p : CITY, 800); }
     if (view === 'end') { const p = end!.out.line.segs.flatMap((s) => s.p); if (p.length) map.current?.flyFit(p, 800); }
   }, [view, data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -253,7 +310,7 @@ export default function Walk() {
     framed.current = Date.now(); map.current?.flyTo(at(me), CLOSE_UP, 690);
   }, [me, view]);
   const first = useRef(true);
-  useEffect(() => { if (first.current) { first.current = false; return; } panel.current?.querySelector<HTMLElement>('h1,h2')?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, [view]);
+  useEffect(() => { if (first.current) { first.current = false; return; } (panel.current?.querySelector<HTMLElement>('h1,h2') ?? panel.current?.parentElement?.querySelector<HTMLElement>('h1'))?.focus({ preventScroll: true }); window.scrollTo(0, 0); }, [view]);
 
   const miles = out ? walked(out.line) : 0;
   const atEnd = !!out?.route && !!me && metres(at(me), out.route.path[out.route.path.length - 1]) < 60 && miles > out.route.meters * 0.6;
@@ -262,39 +319,72 @@ export default function Walk() {
   const unkept = unsent > 0 && noGuest && !uid ? <p className="walk-note"><Link to="/account">{t('walk.signIn')}</Link></p>
     : saves.stuck.size > 0 || saves.refused ? <p className="walk-note">{t('walk.stuck', { n: num(Math.max(1, saves.stuck.size + saves.waiting.size)) })} <Link to="/">{t('nav.report')}</Link></p> : null;
 
+  const newcomer = view === 'home' && !tally.out && !lines.all && !points, rank = walkLevel(points);
+  /** The scoreboard: points, rank and how far the next one is. */
+  const board = (
+    <div className="walk-score" role="status">
+      <img src="/art/turkey.svg" alt="" width="84" height="63" />
+      {view === 'end' && end && <>
+        <h1 tabIndex={-1}>{t(walked(end.out.line) < 80 ? 'walk.shift.zero' : 'walk.shift')}</h1>
+        <p>{walked(end.out.line) >= 80 && `${t('walk.footed', { n: mi(walked(end.out.line)) })} `}{many(end.painted, 'walk.blocks')}</p>
+      </>}
+      <p className="walk-score-n"><b>{view === 'end' && end?.points ? `+${num(end.points)}` : num(points)}</b> {t('storm.points')}{view === 'end' && !!end?.points && end.x > 1 && ` · ${t('walk.bonus', { x: end.x })}`}{rank.level && view === 'home' && <em>{t(rank.level.id)}</em>}</p>
+      {view === 'end' && end?.up && <p className="walk-up">{t('walk.rank', { level: t(end.up.id) })}</p>}
+      {rank.next && points > 0 && <><span className="walk-meter" aria-hidden="true"><i style={{ width: `${Math.max(4, (100 * (points - (rank.level?.from ?? 0))) / (rank.next.from - (rank.level?.from ?? 0)))}%` }} /></span><p>{t('storm.level.next', { n: num(rank.next.from - points), level: t(rank.next.id) })}</p></>}
+      {view === 'home' && <p>{lines.all > 0 ? <>{t('walk.painted', { n: mi(lines.all) })} {lines.soon > 80 && t('walk.soon', { n: mi(lines.soon) })}</> : t('walk.painted.none')}</p>}
+    </div>
+  );
+
   return (
-    <div className={`walk is-${view}${photo ? ' is-photo' : ''}`}>
+    <div className={`walk is-${view}${photo ? ' is-photo' : ''}${weather ? ' is-storm' : ''}${newcomer ? ' is-new' : ''}`}>
+      {/* What makes an edge look cut by hand. */}
+      <svg className="storm-vh" aria-hidden="true"><filter id="storm-cut" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="5" xChannelSelector="R" yChannelSelector="G" /></filter></svg>
       <div className="walk-stage">
         <canvas ref={canvas} role="img" aria-label={t('walk.map')} />
-        {view === 'home' && weather && <p className="walk-storm">{t('walk.weather', { x: weather.x, date: date(weather.to) })}</p>}
+        {view === 'home' && <header className="walk-poster">
+          <h1 tabIndex={-1}>{t('walk.title')}</h1>
+          {newcomer && <p>{t('walk.tag')}</p>}
+          {weather && <p className="walk-storm">{t('walk.weather', { x: weather.x, date: date(weather.to) })}</p>}
+        </header>}
+        {newcomer && <img className="walk-crew" src="/storm/crew.webp" alt={t('walk.crew.alt')} width="1800" height="1200" />}
         {view === 'out' && !photo && <>
           <button type="button" className="walk-pill" disabled={!data} onClick={() => finish(out!, env.now())}>{t('walk.end')}</button>
           <p className="walk-pill is-count"><b>{mi(miles)}</b> mi</p>
           {me && <button type="button" className="walk-pill is-me" aria-label={t('walk.me')} onClick={() => map.current?.flyTo(at(me), CLOSE_UP, 400)}><Target /></button>}
         </>}
+        {cheer && view === 'out' && <div className="storm-found" role="status"><i aria-hidden="true" /><div className="storm-found-photo"><img src={cheer.f.thumb} alt="" />{!cheer.f.x && <b>+{cheer.plus}</b>}</div><strong>{t(`storm.find.${cheer.f.what}`)}</strong>{cheer.f.x && <Bonus x={cheer.f.x} />}<span>{t(`walk.say.${cheer.f.how}`)}{weather && ` ${t('walk.bonus', { x: weather.x })}.`}</span></div>}
         {say && <p className="walk-say" role="status">{say}</p>}
         <a className="walk-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
       </div>
 
+      {how && <HowTo walk pages={HOW} onDone={(ok) => { const h = how; setHow(null); if (ok) { save({ how: true }); setOutNow(h.r); } }} />}
+      {clip && <Clip mode={clip} onDone={() => setClip(null)} />}
+      {award && view !== 'plan' && <div className="storm-award" role="status" key={award.id}><PatchArt id={award.id} size={148} /><p><small>{t('storm.patch.new')}</small><b>{patch.name(award)}</b><span>{t(`storm.patch.${award.id}.say`)}</span></p></div>}
       <div className="walk-panel" ref={panel}>
         {view === 'home' && <>
-          <h1 tabIndex={-1}>{lines.all > 0 ? t('walk.miles', { n: mi(lines.all) }) : t('walk.first')}</h1>
-          <p className="walk-sub">{lines.all > 0 ? t(lines.soon > 80 ? 'walk.soon' : 'walk.soon.none', { n: mi(lines.soon) }) : t('walk.first.sub')}{points > 0 && <> <b>{t('walk.points', { n: num(points) })}</b></>}</p>
+          {!newcomer && board}
           {stop ?? <div className="walk-two">
             <button type="button" className="btn btn-primary" disabled={!data} onClick={toPlan}><b>{t('walk.patrol')}</b><small>{t('walk.patrol.sub')}</small></button>
             <button type="button" className="btn btn-secondary" disabled={!data} onClick={() => go(null)}><b>{t('walk.free')}</b><small>{t('walk.free.sub')}</small></button>
           </div>}
           {unkept}
+          {!newcomer && (kept.length > 0 || !!junk?.length) && <details className="storm-bag" open={bag} onToggle={(e) => setBag(e.currentTarget.open)}>
+            <summary><b>{t('storm.bag')}</b><span aria-hidden="true">{kept.slice(-3).map((p) => <PatchArt key={p.id} id={p.id} size={34} />)}</span></summary>
+            {bag && <div><Patches tally={tally} over={false} list={WALK_PATCHES} />{!!junk?.length && <Shelf have={junk} title="walk.junk" />}</div>}
+          </details>}
         </>}
 
         {view === 'plan' && <>
           <div className="walk-bar"><h2 tabIndex={-1}>{t('walk.patrol')}</h2><button type="button" className="walk-link" onClick={() => (deep ? nav(-1) : setView('home'))}>{t('walk.back')}</button></div>
           <div className="walk-mins" role="radiogroup" aria-label={t('walk.long')}>{MINUTES.map((m) => <button key={m} type="button" role="radio" aria-checked={m === minutes} onClick={() => { setMinutes(m); setTurn(0); }}>{m < 120 ? t('walk.min', { n: m }) : t('walk.hours')}</button>)}</div>
           {stop ?? <>
-            <p className="walk-route" aria-live="polite">{!start ? t('walk.finding') : none ? t('walk.none') : !route ? t('walk.planning') : <>
-              <b>{route.r.style === 'scenic' && route.r.landmark ? route.r.landmark : route.r.main}</b>
-              {[t('walk.mi', { n: mi(route.r.meters) }), t('walk.worth', { n: num(patrolMinutes(route.r.minutes) * (weather?.x ?? 1)) }), route.bare > 0 && many(route.bare, 'walk.bare'), shown.length > 0 && many(shown.length, 'walk.known')].filter(Boolean).join(' · ')}</>}</p>
-            <button type="button" className="btn btn-primary" disabled={!route} onClick={() => go(route!.r)}>{t('walk.start')}</button>
+            <div className="walk-offer">
+              <p className="walk-route" aria-live="polite">{!start ? t('walk.finding') : none ? t('walk.none') : !route ? t('walk.planning') : <>
+                <small>{t(`storm.style.${route.r.style ?? 'new'}`)}</small>
+                <b>{route.r.style === 'scenic' && route.r.landmark ? route.r.landmark : route.r.main}</b>
+                {[t('walk.mi', { n: mi(route.r.meters) }), route.bare > 0 && many(route.bare, 'walk.bare'), shown.length > 0 && many(shown.length, 'walk.known')].filter(Boolean).join(' · ')}</>}</p>
+              <button type="button" className="btn btn-primary" disabled={!route} onClick={() => go(route!.r)}>{t('walk.take')}{route && ` +${num(patrolMinutes(route.r.minutes) * (weather?.x ?? 1))}`}</button>
+            </div>
             <button type="button" className="walk-link" disabled={!route} onClick={() => setTurn((n) => n + 1)}>{t('walk.another')}</button>
           </>}
         </>}
@@ -304,14 +394,14 @@ export default function Walk() {
             <CategoryIcon k={spot.problems[0].category} size={34} /><h2 tabIndex={-1}>{spot.problems.map((p) => kind(p.category)).join(' + ')}<span>{spot.street}</span></h2>
             <button type="button" className="walk-x" aria-label={t('walk.close')} onClick={() => { setPicked(null); if (near) setShut(near.id); }}>×</button>
             {spot.problems.map((p) => <p key={p.id}>{t(p.n > 1 ? 'storm.trouble.many' : 'storm.trouble.one', { n: p.n, date: date(p.since) })} {t(p.open ? 'storm.trouble.open' : 'storm.trouble.closed')} {!p.open && t('storm.trouble.check')} <a href={`/street?case=${p.id}`} target="_blank" rel="noopener">{t('storm.trouble.case')}</a></p>)}
-          </section> : <p className="walk-hint">{t(!me ? 'walk.finding' : atEnd ? 'walk.whole' : out?.route ? 'walk.follow' : 'walk.anywhere')}</p>)}
+          </section> : <p className="walk-hint"><small>{t(out?.route ? 'walk.onPatrol' : 'walk.free')}</small>{t(!me ? 'walk.finding' : atEnd ? 'walk.whole' : out?.route ? 'walk.follow' : 'walk.anywhere')}</p>)}
           <div className="walk-actions"><label className="walk-shutter"><i><Camera /></i>{t('walk.found')}<input type="file" accept="image/*" capture="environment" className="walk-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { track('walk_photo'); setPicked(null); setSay(null); setPhoto(f); } }} /></label></div>
         </>}
         {view === 'out' && photo && <FindCard key={`${photo.name}${photo.lastModified}${photo.size}`} file={photo} last={() => fix.current} hashes={hashes.current} placeAt={placeAt} onRetake={(why) => { setPhoto(null); setSay(t(why)); }} onCancel={() => setPhoto(null)} onFound={onFound} />}
 
         {view === 'end' && end && <>
-          <h1 tabIndex={-1}>{walked(end.out.line) < 80 ? t('walk.total.zero') : t('walk.total', { n: mi(walked(end.out.line)) })}</h1>
-          <p className="walk-sub">{many(end.painted, 'walk.blocks')}{end.points > 0 && <> <b>{t(end.x > 1 ? 'walk.plus.storm' : 'walk.plus', { n: num(end.points), x: end.x })}</b></>}</p>
+          {board}
+          {end.junk.length > 0 && <section className="walk-turned"><h2>{t('walk.turned')}</h2>{end.junk.map((id) => <div className="storm-blown" key={id}><JunkArt id={id} size={72} /><p><strong>{t(`storm.junk.${id}`)}</strong>{t(`storm.junk.${id}.say`)}</p></div>)}</section>}
           {end.out.found.length > 0 && <ul className="walk-found">{end.out.found.map((f) => <li key={f.id}><CategoryIcon k={f.what} size={26} /><span><b>{kind(f.what)}</b>{f.place}</span><em className={`is-${f.how}`}>{t(`walk.${f.how}`)}</em></li>)}</ul>}
           {unkept}
           <button type="button" className="btn btn-primary" onClick={() => { setEnd(null); if (deep) nav(-1); setView('home'); }}>{t('walk.done')}</button>

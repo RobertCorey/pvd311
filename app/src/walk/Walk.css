@@ -16,11 +16,10 @@
 .walk-panel :is(h1, h2):focus { outline: none; }
 .walk-panel h1 { font-size: 1.9rem; line-height: 1.05; }
 .walk-panel h2 { margin: 0; font-size: 1.45rem; }
-.walk-sub { margin-top: -6px; font-size: 1.05rem; }
 .walk-panel .btn { width: 100%; }
-.walk-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.walk-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .walk-two .btn { display: grid; gap: 2px; justify-items: center; align-content: center; min-height: 78px; padding: 8px; }
-.walk-two b { font-size: 1.25rem; } .walk-two small { font: 500 0.9rem var(--font-body); }
+.walk-two b { font-size: 1.25rem; line-height: 1.1; text-wrap: balance; } .walk-two small { font: 500 0.9rem var(--font-body); }
 .walk-bar { display: flex; justify-content: space-between; align-items: center; }
 .walk-link { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--link); font: 600 1rem var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .walk-link:disabled { opacity: 0.45; }
@@ -39,7 +38,7 @@
 .walk-spot p { grid-column: 1 / -1; margin: 4px 0 0; line-height: 1.35; }
 .walk-x { width: 44px; height: 44px; border: 0; background: none; color: var(--ink); font-size: 1.6rem; cursor: pointer; }
 .walk-shot { display: grid; gap: 10px; }
-.walk-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.walk-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .walk-kinds button { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 12px; border: 2.5px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--surface); color: var(--ink); font: 700 1rem var(--font-display); text-align: left; cursor: pointer; }
 .walk-photo { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: center; } .walk-photo img { width: 96px; height: 76px; object-fit: cover; border: 3px solid var(--ink); }
 .walk-photo p { margin: 0; line-height: 1.4; } .walk-photo b { display: block; font: 800 1.15rem var(--font-display); }
@@ -50,11 +49,61 @@
 .walk-shutter, .walk-shot label.btn { position: relative; }
 :is(.walk-shutter, .walk-shot label.btn):has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 4px; }
 .walk-shot label[aria-disabled='true'] { opacity: 0.6; }
-.walk-storm { position: absolute; top: 12px; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px; border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--mustard); font: 800 0.92rem/1.25 var(--font-display); text-align: center; text-wrap: balance; }
-.walk-sub b { white-space: nowrap; }
+.walk-storm { width: max-content; max-width: 100%; margin: 0; padding: 6px 12px; color: var(--ink); border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--mustard); font: 800 0.92rem/1.25 var(--font-display); text-wrap: balance; }
 .walk-stop { display: grid; gap: 10px; } .walk-stop p { margin: 0; font-weight: 600; }
 .walk-bad { margin: 0; font-weight: 700; color: var(--danger, #a3162b); }
 .walk-note { font-size: 0.95rem; }
 @media (min-width: 700px) { .walk { max-width: 480px; margin: 0 auto; } }
 
 @media (prefers-reduced-motion: reduce) { .walk-say { animation: none; } }
+
+/* ── The storm crew's look (src/storm/StormGame.css and its screenprint), kept for all year ── */
+.storm-patch { filter: url(#storm-cut); }
+.walk-stage::after { content: ''; position: absolute; inset: 0; background: var(--speck); background-size: 220px; opacity: 0.5; pointer-events: none; }
+.walk.is-storm .walk-stage { background: var(--ink); }
+.walk.is-storm .walk-osm { color: #D9D2F0; background: rgba(28, 24, 56, 0.72); }
+.walk.is-home .walk-stage { height: clamp(210px, 38dvh, 420px); }
+.walk-poster { position: absolute; z-index: 1; inset: 14px 16px auto; display: grid; gap: 8px; justify-items: start; pointer-events: none; }
+.walk-poster > * { margin: 0; }
+.walk-poster h1 { max-width: 9em; font-size: clamp(1.9rem, 9.2vw, 2.7rem); line-height: 0.95; letter-spacing: -0.03em; text-shadow: 3px 3px 0 #FFF9EA, 0 0 12px #F4EAD3; }
+.walk-poster h1:focus { outline: none; }
+.walk.is-storm:not(.is-new) .walk-poster h1 { color: #FFF9EA; text-shadow: 3px 3px 0 var(--hot), 0 0 14px var(--ink); }
+.walk-poster p:not(.walk-storm) { font-weight: 600; font-size: 1.05rem; line-height: 1.3; text-wrap: balance; }
+/* Never been out: the crew's poster covers the map. */
+.walk.is-new .walk-stage { height: auto; background: #AADDD7; }
+.walk.is-new :is(canvas, .walk-osm) { visibility: hidden; }
+.walk.is-new .walk-poster { position: relative; inset: 0; padding: 14px 16px 0; }
+.walk.is-new .walk-poster h1 { text-shadow: 3px 3px 0 #FFF9EA; }
+.walk-crew { display: block; width: 100%; height: 42dvh; object-fit: cover; object-position: 94% 70%; }
+.walk.is-new .walk-two .btn { min-height: 96px; }
+.walk .storm-patches li b { font-size: 0.88rem; overflow-wrap: break-word; }
+@media (max-height: 740px) { .walk.is-home:not(.is-new) .walk-stage { height: 25dvh; min-height: 140px; } .walk-crew { height: 32dvh; } .walk-poster { gap: 5px; } .walk-poster h1 { font-size: 1.75rem; } .walk.is-new .walk-two .btn { min-height: 78px; } }
+/* A small phone: the two ways out come before the score, above the bottom bar. */
+@media (max-height: 660px) { .walk.is-home .walk-two { order: -1; } .walk.is-home .walk-score > img { display: none; } }
+@media (max-height: 600px) { .walk-crew { height: 21dvh; } }
+
+.walk-score { position: relative; display: grid; gap: 4px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--ink) var(--speck); background-size: 220px; box-shadow: 5px 6px 0 var(--hot); color: #F4EAD3; }
+.walk-score > img { position: absolute; right: 14px; top: -47px; width: 84px; height: auto; }
+.walk-score p { margin: 0; font-size: 0.95rem; line-height: 1.35; color: #D9D2F0; }
+.walk-score h1 { margin: 0; font-size: 2rem; line-height: 1; color: inherit; }
+.walk-score .walk-score-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; color: #F4EAD3; }
+.walk-score-n b { font: 800 2.6rem/1 var(--font-display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.walk-score-n em { margin-left: auto; font: 800 1rem/1.2 var(--font-display); color: #FF9466; }
+.walk-score .walk-up { justify-self: start; padding: 4px 10px; rotate: -1.5deg; border-radius: 8px 11px 7px 10px; background: var(--mustard); color: var(--ink); font: 800 1.1rem/1.2 var(--font-display); }
+.walk-meter { display: block; height: 10px; margin: 4px 0 0; border-radius: 99px; background: rgba(247, 241, 230, 0.2); overflow: hidden; }
+.walk-meter i { display: block; height: 100%; border-radius: 99px; background: var(--ember); transition: width 0.8s var(--ease-out); }
+.walk-turned { display: grid; gap: 4px; } .walk-turned h2 { font-size: 1.15rem; }
+.walk-offer { display: grid; gap: 12px; padding: 12px 14px 14px; border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--sky); box-shadow: 4px 4px 0 var(--hot); }
+.walk-offer p { margin: 0; } .walk-offer small, .walk-hint small { display: block; font: 700 0.9rem var(--font-body); color: var(--ember-text, #B8330A); }
+.walk-offer small { color: #7A2405; }
+.walk-hint { align-content: center; }
+.walk-panel .walk-bar h2 { letter-spacing: -0.03em; text-shadow: 2px 2px 0 var(--pink); }
+
+/* Out walking, a phone is all map, with what to do next under the thumb. */
+@media (max-width: 699px) and (min-height: 30.01em) {
+  body:has(.walk:is(.is-plan, .is-out)) { overflow: hidden; }
+  .walk:is(.is-plan, .is-out) { position: fixed; inset: 0; z-index: 30; margin: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .walk:is(.is-plan, .is-out) .walk-stage { flex: 1 1 0; height: auto; min-height: 20dvh; border-top: 0; }
+  .walk:is(.is-plan, .is-out) .walk-panel { flex: 0 1 auto; align-content: start; overflow-y: auto; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .walk.is-out .walk-pill:not(.is-me) { top: calc(12px + env(safe-area-inset-top)); }
+}
