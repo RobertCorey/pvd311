@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadGraph, planOffers, type Spot } from '../src/storm/route';
 import { NONE, hear, walked, type Line } from '../src/walk/line';
+import { walkLevel, weatherOn } from '@shared/walkPoints';
+import { STORM_LEVELS } from '@shared/stormPoints';
+import { WALK_PATCHES, earned, type Tally } from '../src/storm/patchList';
 import { DAY, blocks, favor, lengthOf, metres, wear, type At } from '../src/walk/paint';
 
 // The Walk tab's line and paint on the real street graph. Pure modules, no browser.
@@ -51,4 +54,23 @@ test('paint wears off in four weeks, and routes go around fresh paint', () => {
   back();
   assert.ok(fresh(again.path) < 0.6, `${fresh(again.path)}`);
   assert.deepEqual(g.costs.new, before);
+});
+
+test('no rank is lost coming from the storm, whose points count double here', () => {
+  for (const l of STORM_LEVELS) assert.equal(walkLevel(weatherOn('2026-12-30')!.x * l.from).level!.id, l.id);
+  assert.equal(walkLevel(0).level, null); assert.equal(walkLevel(5000).next, null);
+});
+
+test('patches: miles, days, drains and storm days earn theirs; one already shown is never taken back', () => {
+  const t: Tally = { out: true, minutes: 59, days: 2, daysLeft: 99, stamp: false, found: new Set(['graffiti']), city: new Set(), reports: 0, crew: 0, miles: 10.4, fixed: 2, storm: true };
+  const ids = (x: Tally) => WALK_PATCHES.filter((p) => earned(p, x)).map((p) => p.id);
+  assert.deepEqual(ids(t), ['boots', 'mile', 'back', 'ten', 'soaked']); // found isn't enough: the city has to have it
+  assert.ok(ids({ ...t, fixed: 3, had: new Set(['graffiti']) }).includes('graffiti'));
+});
+
+test('every patch, rank and find has its words in both languages', () => {
+  for (const f of ['en', 'es']) {
+    const s = JSON.parse(readFileSync(new URL(`../src/i18n/strings.${f}.json`, import.meta.url), 'utf8')) as Record<string, string>;
+    for (const p of WALK_PATCHES) for (const k of [`storm.patch.${p.id}`, `storm.patch.${p.id}.say`, ...(p.kind ? [`storm.what.${p.kind}`, `storm.find.${p.kind}`] : p.of ? [`storm.patch.how.${p.of}`] : [`storm.patch.how.${p.id}`])]) assert.ok(s[k], `${f} ${k}`);
+  }
 });

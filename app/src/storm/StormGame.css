@@ -266,7 +266,7 @@
 }
 
 /* A find: the photo pinned up over the map, rays behind it. */
-.storm-stage > .storm-found { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 4px; padding: calc(56px + env(safe-area-inset-top)) 16px 12px; overflow: hidden; color: var(--ink); text-align: center; pointer-events: none; animation: storm-found-in 0.25s var(--ease-out) both; }
+:is(.storm-stage, .walk-stage) > .storm-found { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 4px; padding: calc(56px + env(safe-area-inset-top)) 16px 12px; overflow: hidden; color: var(--ink); text-align: center; pointer-events: none; animation: storm-found-in 0.25s var(--ease-out) both; }
 .storm-found i { position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; translate: -50% -50%; background: repeating-conic-gradient(var(--mustard) 0 9deg, var(--ember) 9deg 18deg); animation: storm-rays 24s linear infinite; }
 .storm-found > :not(i) { position: relative; }
 .storm-found-photo { position: relative; padding: 7px 7px 20px; background: #FFF9EA; border: 3px solid var(--ink); box-shadow: 6px 6px 0 var(--ink); rotate: -4deg; animation: storm-pin 0.55s var(--ease-bounce) both; }

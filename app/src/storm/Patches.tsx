@@ -18,6 +18,16 @@ const ART: Record<string, [string, ReactNode]> = {
   storm_property: [S, <><path d="M22 36h36v26H22z" fill={O} /><path d="M35 48h10v14H35z" fill={P} /><path d="M14 38l26-22 11 9-5 5 6 1-4 5 18 2z" fill={L} /><path d="M56 17l9-4 3 8-9 3z" fill={H} /></>],
   pothole: [O, <><path d="M12 42q26-12 56 0v18H12z" fill={L} /><path d="M24 47q8-8 18-4 12-3 15 5-7 8-17 5-12 3-16-6z" fill={I} /><path d="M41 47V17l15 6-15 7" fill={M} /></>],
   record: [P, <><rect x="22" y="17" width="36" height="46" rx="3" fill={M} /><rect x="27" y="24" width="26" height="34" fill={P} /><rect x="32" y="13" width="16" height="9" rx="2" fill={L} /><path d="M32 41l6 7 11-14" stroke={H} strokeWidth="5" fill="none" /></>],
+  mile: [K, <><path d="M10 52q14-22 28-8t32-16" stroke={I} strokeWidth="13" fill="none" /><path d="M10 52q14-22 28-8t32-16" stroke={H} strokeWidth="7" fill="none" /><path d="M58 30l9-14 7 12z" fill={M} /></>],
+  ten: [L, <><path d="M15 58V24l8-4v38z" fill={P} /><ellipse cx="48" cy="39" rx="16" ry="20" fill={P} /><ellipse cx="48" cy="39" rx="6" ry="10" fill={L} /><path d="M12 66q12-7 24 0t32-2" stroke={H} strokeWidth="5" fill="none" /></>],
+  marathon: [M, <><path d="M12 48q12-1 18-15l14 3q6 12 22 13 5 2 4 9H13q-3-4-1-10z" fill={H} /><path d="M12 58h58v7H14z" fill={P} /><path d="M33 40l8-3M37 46l8-3" stroke={P} fill="none" /><path d="M6 30h12M4 38h10" fill="none" /><path d="M47 12l4 7 8 1-6 5 2 8-8-4-7 4 1-8-6-5 8-1z" fill={P} strokeWidth="2" /></>],
+  trash_public: [T, <><path d="M24 30h32l-4 34H28z" fill={L} /><path d="M20 21l38-5 1 7-38 5z" fill={P} /><path d="M34 18l1-5 8-1 1 5" fill="none" /><path d="M34 37l1 20M40 37v20M46 37l-1 20" strokeWidth="2" fill="none" /><path d="M58 50l9-3 4 9-9 5z" fill={O} strokeWidth="2" /></>],
+  street_light: [L, <><path d="M26 66V22q0-7 9-7h14" strokeWidth="6" fill="none" /><path d="M44 12h20l-3 9H46z" fill={O} /><path d="M49 28l-2 9M56 28v9M63 28l3 8" stroke={I} strokeDasharray="3 5" fill="none" /><path d="M46 46l8 8M54 46l-8 8M60 50l6 6M66 50l-6 6" stroke={M} fill="none" /></>],
+  sidewalk_repair: [M, <><path d="M10 50l24-6 6 8-26 9z" fill={P} /><path d="M38 40l28-9 5 10-27 10z" fill={P} /><path d="M34 44l4-4M14 61l-1 5 27-9v-5M44 51v6l27-9v-7" fill={S} /><path d="M40 36q-4-12 2-20M40 28q-9-1-10-9 10 0 10 9zM41 23q2-8 11-8-1 9-11 8z" fill={T} /></>],
+  graffiti: [S, <><path d="M30 31h20v33H30z" fill={H} /><path d="M33 22h14l3 9H30z" fill={P} /><path d="M36 14h8v8h-8z" fill={I} /><path d="M33 19l-9-5M32 15l-10 0M33 11l-8 4" stroke={O} fill="none" /><path d="M35 50q3-10 6 0t6-4" stroke={P} strokeWidth="4" fill="none" /></>],
+  drains: [O, <><path d="M40 12v28" strokeWidth="6" /><path d="M31 12h18" strokeWidth="6" /><path d="M29 38h22l-3 18q-8 9-16 0z" fill={S} /><path d="M16 62q6-7 12 0 6 5 12 0 6-7 12 0 6 5 12 0" stroke={T} strokeWidth="5" fill="none" /></>],
+  fixture: [T, <><path d="M14 46h52v7H14zM18 32h44v7H18z" fill={W} /><path d="M21 28v38M59 28v38" strokeWidth="5" /><path d="M34 32q-2-14 7-14 8 0 6 14z" fill={O} /><circle cx="40" cy="15" r="6" fill={P} /></>],
+  soaked: [S, <><path d="M22 38q-10-1-9-9 1-7 9-7 3-10 14-9 9 1 11 9 11-2 13 7 1 9-9 9z" fill={L} /><path d="M25 46l-4 9M39 46l-5 13M53 46l-4 9" stroke={I} fill="none" /><path d="M44 40L34 55h8l-4 12 14-17h-8l5-10z" fill={M} /></>],
   back: [L, <><path d="M14 42Q17 18 40 18t26 24q-6-5-13 0-6-5-13 0-7-5-13 0-7-5-13 0z" fill={K} /><path d="M40 13v40q0 8-7 8t-6-6" fill="none" /></>],
   regular: [O, <><path d="M27 22h27l-4 41H31z" fill={P} /><path d="M29 36h23l-2 22H32z" fill={W} /><path d="M24 17h33v7H24z" fill={T} /><path d="M42 17l6-10" fill="none" /></>],
   perfect: [H, <path d="M40 13l8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3z" fill={M} />],
@@ -44,14 +54,14 @@ export function usePatchText() {
   const { t, lang } = useI18n(), num = (n: number) => n.toLocaleString(lang === 'es' ? 'es-US' : 'en-US');
   return {
     name: (p: Patch) => t(`storm.patch.${p.id}`),
-    how: (p: Patch) => (p.kind ? t('storm.patch.how.kind', { what: t(`storm.what.${p.kind}`) }) : p.of ? t(`storm.patch.how.${p.of}`, { n: num(p.of === 'minutes' ? p.n! / 60 : p.n!) }) : t(`storm.patch.how.${p.id}`)),
+    how: (p: Patch) => (p.kind ? t('storm.patch.how.kind', { what: t(`storm.what.${p.kind}`) }) : p.of ? t(`storm.patch.how.${p.of}${p.n === 1 ? 'One' : ''}`, { n: num(p.of === 'minutes' ? p.n! / 60 : p.n!) }) : t(`storm.patch.how.${p.id}`)),
   };
 }
 
 /** The wall: the ones they have, then the next few up for grabs. The rest are one tap away. */
-export default function Patches({ tally, over }: { tally: Tally; over: boolean }) {
+export default function Patches({ tally, over, list = PATCHES }: { tally: Tally; over: boolean; list?: readonly Patch[] }) {
   const { t } = useI18n(), { name, how } = usePatchText();
-  const have = PATCHES.filter((p) => earned(p, tally)), rest = over ? [] : PATCHES.filter((p) => !earned(p, tally) && open(p, tally));
+  const have = list.filter((p) => earned(p, tally)), rest = over ? [] : list.filter((p) => !earned(p, tally) && open(p, tally));
   const [all, setAll] = useState(false);
   // What they already found goes first, then in order, to the end of a row of three.
   const next = [...rest].sort((a, b) => Number(!!b.kind && tally.found.has(b.kind)) - Number(!!a.kind && tally.found.has(a.kind))).slice(0, 3 - (have.length % 3));
@@ -68,9 +78,9 @@ export default function Patches({ tally, over }: { tally: Tally; over: boolean }
   };
   return (
     <section className="storm-patches" aria-labelledby="storm-patches-h">
-      <h2 id="storm-patches-h" className="storm-h">{t('storm.patch.title')}<span>{t('storm.patch.count', { n: have.length, of: PATCHES.length })}</span></h2>
+      <h2 id="storm-patches-h" className="storm-h">{t('storm.patch.title')}<span>{t('storm.patch.count', { n: have.length, of: list.length })}</span></h2>
       <ul>{have.map((p) => card(p, true))}{(all ? rest : next).map((p) => card(p, false))}</ul>
-      {!all && rest.length > next.length && <button type="button" className="storm-x" onClick={() => setAll(true)}>{t('storm.patch.all', { of: PATCHES.length })}</button>}
+      {!all && rest.length > next.length && <button type="button" className="storm-x" onClick={() => setAll(true)}>{t('storm.patch.all', { of: list.length })}</button>}
     </section>
   );
 }

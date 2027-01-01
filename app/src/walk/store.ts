@@ -3,14 +3,17 @@ import { apiFetch, parseError, withTimeout } from '../api/client';
 import { authHeaders } from '../lib/auth';
 import type { Route } from '../storm/route';
 import type { StormCheck, StormDrain, StormPatrol } from '@shared/stormPoints';
+import type { Junk } from '../storm/junk';
 import type { Line } from './line';
 import { LASTS, wear, type At, type Paint } from './paint';
 
 export interface Found { id: string; what: string; at: At; place: string; how: 'sent' | 'fixed'; day: string; thumb: string; /** A cleared drain's bonus. */ x?: number }
 /** The walk under way. `route` is null on a freestyle. */
-export interface Out { route: Route | null; t: number; line: Line; found: Found[] }
+export interface Out { route: Route | null; t: number; line: Line; found: Found[]; /** Points when they set out, to notice a new rank. */ from?: number }
 export interface Done { id: string; minutes: number; day: string }
-interface Kept { /** The street map the paint's block numbers belong to. */ map?: string; paint: [number, number][]; out: Out | null; patrols: Done[] }
+interface Kept { /** The street map the paint's block numbers belong to. */ map?: string; paint: [number, number][]; out: Out | null; patrols: Done[];
+  /** Metres on foot, ever. */ meters?: number; /** Days out, as this phone saw them. */ days?: string[]; /** Patches already shown. */ patches?: string[]; /** What turned up on walks (storm/junk.ts). */ junk?: Junk[];
+  /** Been through the cards; the day each mode's clip last played. */ how?: boolean; clip?: Partial<Record<'patrol' | 'freestyle', string>> }
 
 const KEY = 'fixmypvd.walk.v1';
 export function load(): Kept {
