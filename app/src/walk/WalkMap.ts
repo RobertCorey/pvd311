@@ -1,7 +1,7 @@
 /** The walk map: the storm map's clear-day print (src/storm/map.ts) without the storm, and with the walker's own paint. */
-import type { NeighborhoodTable } from '../src/lib/neighborhoods';
-import type { CityJson } from '../src/storm/map';
-import type { Street } from '../src/storm/streets';
+import type { NeighborhoodTable } from '../lib/neighborhoods';
+import type { CityJson } from '../storm/map';
+import type { Street } from '../storm/streets';
 import type { At } from './paint';
 
 export interface Spot { id: string; at: At; open: boolean }

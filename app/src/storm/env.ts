@@ -73,7 +73,7 @@ async function notify(email: string, lang: string): Promise<void> {
   } finally { t.done(); }
 }
 /** Problems of the street itself. Kinds that point at a household or a car stay out. */
-const STREET = new Set(['pothole', 'street_light', 'graffiti', 'sidewalk_repair', 'tree', 'street_flooding', 'traffic_signal', 'storm_drain', 'storm_drain_damaged', 'traffic_sign', 'sinkhole', 'street_repair', 'sidewalk_tree', 'crosswalk_striping', 'manhole_damaged']);
+export const STREET = new Set(['pothole', 'street_light', 'graffiti', 'sidewalk_repair', 'tree', 'street_flooding', 'traffic_signal', 'storm_drain', 'storm_drain_damaged', 'traffic_sign', 'sinkhole', 'street_repair', 'sidewalk_tree', 'crosswalk_striping', 'manhole_damaged']);
 /** The month before the event. Nothing reported since it began: with a few people out, today's reports on one map would
  *  draw somebody's walk. One request a visit. */
 async function before(): Promise<Trouble[]> {
@@ -82,9 +82,9 @@ async function before(): Promise<Trouble[]> {
     .map((c) => ({ id: c.id, lat: c.lat!, lng: c.lng!, category: c.category, at: c.createdAt!, status: c.status, open: c.open, street: c.street, note: c.resolution })));
 }
 /** A place this phone is sure of to about a corner, and when (this device's clock). */
-export interface Fix { lat: number; lng: number; t: number }
+export interface Fix { lat: number; lng: number; t: number; /** Metres it may be off. */ acc?: number }
 const SURE = 50; // metres
-const toFix = (p: GeolocationPosition): Fix => ({ lat: p.coords.latitude, lng: p.coords.longitude, t: Date.now() });
+const toFix = (p: GeolocationPosition): Fix => ({ lat: p.coords.latitude, lng: p.coords.longitude, t: Date.now(), acc: p.coords.accuracy });
 /** Where they stand now, for a photo just taken; nothing when the phone isn't sure. */
 const locate = () => new Promise<Fix>((ok, no) => {
   navigator.geolocation.getCurrentPosition((p) => { if (p.coords.accuracy > SURE) no(new Error('vague')); else ok(toFix(p)); }, no, { enableHighAccuracy: true, timeout: 6000, maximumAge: 5000 });

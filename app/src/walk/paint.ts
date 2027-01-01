@@ -2,7 +2,7 @@
  * Paint: which blocks someone walked, and when. A block (one edge of the walking graph) keeps only its last date. It is worked
  * out and kept on the phone: a map of the streets someone walks shows where they live.
  */
-import type { Graph } from '../src/storm/route';
+import type { Graph } from '../storm/route';
 
 export type At = [number, number]; // lat, lng
 export type Paint = Map<number, number>; // block -> ms when it was last walked

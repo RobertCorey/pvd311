@@ -12,7 +12,7 @@ import AccountLink from './AccountLink';
 /** The tab title per route, "<page> · FixMyPVD" (the home page and the rest: plain "FixMyPVD"). week/index.html and
  *  street/index.html (vite.config.ts) carry the same titles for link previews. */
 const TITLES: Record<string, string> = {
-  '/street': 'nav.street', '/week': 'week.title', '/storm': 'storm.title', '/my': 'header.myReports', '/account': 'header.accountIn',
+  '/street': 'nav.street', '/walk': 'nav.walk', '/week': 'week.title', '/storm': 'storm.title', '/my': 'header.myReports', '/account': 'header.accountIn',
   '/account/updates': 'account.tab.updates', '/about': 'nav.about', '/media': 'media.title', '/privacy': 'nav.privacy',
 };
 
@@ -34,6 +34,7 @@ export default function Layout({ children }: { children: ReactNode }) {
           <Link to="/about" className="microtag">{t('header.notTheCity')}</Link>
           {canInstall && <button type="button" className="header-link header-btn" onClick={() => { void install(); }}>{t('header.install')}</button>}
           <Link to="/street" className="header-link header-street">{t('nav.street')}</Link>
+          <Link to="/walk" className="header-link header-walk">{t('nav.walk')}</Link>
           <Link to="/my" className="header-link header-my">{t('header.myReports')}</Link>
           <AccountLink className="header-link" />
         </div>

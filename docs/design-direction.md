@@ -85,3 +85,11 @@ Lives at the **Send** step, not at the tile tap: the composed report stays above
 ## Rollout (small commits on `main`)
 
 1. Tokens + fonts + grain + buttons (`tokens.css`, `index.css`, `index.html`).  2. Mark + wordmark + icons (`BrandMark`, `public/icons/*`, `og-image`).  3. Duotone category icon set + tiles (`CategoryIcon`, `Report.css`).  4. Shell: tab bar (`Layout.tsx`, strings).  5. Tracking rail (`Track.tsx/.css`).  6. Map tiles + pins + stat strip (`MapView`, `Feed`).  7. Illustrations + empty states.  8. Spec §2 updated to point here.
+
+## Walk tab (2027-01-01)
+
+`/walk`, the fourth tab (`app/src/walk/`): the storm game's map without the storm, all year. Patrol picks one route at a time, over the streets with the oldest paint; Freestyle has no route.
+- **Paint** is the reward: streets walked are hot pink with an ink outline, and lose the outline, then break into dashes, then specks, a week each. It lives in `localStorage` (`fixmypvd.walk.v1`), by block number of `public/storm/walk.json`: a rebuilt graph with another number of blocks starts everyone's paint over.
+- **The line** comes from the page's own location while it is open (`line.ts`). When the phone slept, the shortest way is drawn dashed; faster than walking draws nothing.
+- No tutorial, film, ranks or patches. The map, one sentence and two buttons. During a storm one yellow notice, nothing else.
+- Nothing reported in the last day is on the map, and there is no count of other walkers: with few people out either would show where somebody walks.
