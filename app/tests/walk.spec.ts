@@ -7,7 +7,7 @@ const START = { latitude: 41.8282, longitude: -71.4005, accuracy: 8 };
 type Kept = { paint: [number, number][]; patrols: unknown[]; out: { route: { path: [number, number][] } | null; line: { segs: { p: unknown[] }[]; last: { at: [number, number] } | null }; found: unknown[] } | null };
 const kept = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('fixmypvd.walk.v1')!) as unknown) as Promise<Kept>;
 
-async function open(page: Page, at = QUIET, o: { locate?: boolean; first?: boolean } = {}) {
+async function open(page: Page, at = QUIET, o: { locate?: boolean; first?: boolean; patrol?: RegExp } = {}) {
   const sent = { patrols: [] as { minutes: number; day: string }[], drains: 0, reports: [] as string[] };
   await page.clock.install({ time: new Date(at) });
   if (o.locate !== false) { await page.context().grantPermissions(['geolocation']); await page.context().setGeolocation(START); }
@@ -22,7 +22,7 @@ async function open(page: Page, at = QUIET, o: { locate?: boolean; first?: boole
   await page.route(`${API}/api/walk/drain`, (r) => { sent.drains++; const id = /name="id"\r\n\r\n([\w-]+)/.exec(r.request().postDataBuffer()!.toString('latin1'))![1]; return r.fulfill({ json: { checks: [], patrols: [], drains: [{ id, day: at.slice(0, 10), at, x: 3 }] } }); });
   await page.route(`${API}/api/report`, (r) => { sent.reports.push(r.request().postDataBuffer()!.toString('latin1')); return r.fulfill({ status: 201, json: { id: 'r1', trackingUrl: '/r/r1', category: 'pothole', createdAt: at } }); });
   await page.goto('/walk');
-  await expect(page.getByRole('button', { name: /^Go on patrol/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: o.patrol ?? /^Go on patrol/ })).toBeEnabled();
   return sent;
 }
 /** Walk along places, a step every 25 s of the page's clock. */
@@ -115,6 +115,10 @@ test('without location it says so, and the phone’s Back returns to the first s
   await expect(page.locator('.walk-stop')).toContainText('Allow location');
   await page.goBack();
   await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
+  // Back before the picker has finished opening.
+  await page.getByRole('button', { name: /^Go on patrol/ }).evaluate((b: HTMLElement) => { b.click(); history.back(); });
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
 });
 
 test('the bottom bar keeps Report in the middle, on one line, on the smallest phone in Spanish; Walk opens in Spanish', async ({ page }) => {
@@ -152,6 +156,15 @@ test('the first time out: three cards, then the clip, once a day for each way to
   await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(page.getByRole('button', { name: 'Clock out' })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('a storm day on the smallest phone in Spanish: the notice and both buttons fit above the bar', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('fixmypvd.lang', 'es'));
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, STORM, { first: true, patrol: /^Salir de patrulla/ });
+  const notice = (await page.locator('.walk-storm').boundingBox())!, bar = (await page.locator('.tabbar-inner').boundingBox())!;
+  expect(notice.x + notice.width).toBeLessThanOrEqual(320);
+  for (const b of await page.locator('.walk-two button').all()) { const r = (await b.boundingBox())!; expect(r.y + r.height).toBeLessThanOrEqual(bar.y); }
 });
 
 test('home shows the way out, with the bar and the search box where they belong', async ({ page }) => {

@@ -119,6 +119,12 @@ export default function Walk() {
   // Looking for a route is one step deeper, so the phone's Back button returns to the first screen.
   const deep = !!(loc.state as { plan?: boolean } | null)?.plan;
   useEffect(() => { if (!deep) setView((v) => (v === 'plan' ? 'home' : v)); }, [deep]);
+  // Back can beat the router's own render, and then `deep` never changes: ask the browser.
+  useEffect(() => {
+    const back = () => { if (!(history.state as { usr?: { plan?: boolean } } | null)?.usr?.plan) setView((v) => (v === 'plan' ? 'home' : v)); };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
   const toPlan = () => { setTurn(0); setRoute(null); setStart(null); nav(loc.pathname, { state: { plan: true }, replace: deep }); setView('plan'); };
 
   // ── Where they are ──

@@ -63,7 +63,7 @@
 .walk.is-storm .walk-stage { background: var(--ink); }
 .walk.is-storm .walk-osm { color: #D9D2F0; background: rgba(28, 24, 56, 0.72); }
 .walk.is-home .walk-stage { height: clamp(210px, 38dvh, 420px); }
-.walk-poster { position: absolute; z-index: 1; inset: 14px 16px auto; display: grid; gap: 8px; justify-items: start; pointer-events: none; }
+.walk-poster { position: absolute; z-index: 1; inset: 14px 16px auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: start; pointer-events: none; }
 .walk-poster > * { margin: 0; }
 .walk-poster h1 { max-width: 9em; font-size: clamp(1.9rem, 9.2vw, 2.7rem); line-height: 0.95; letter-spacing: -0.03em; text-shadow: 3px 3px 0 #FFF9EA, 0 0 12px #F4EAD3; }
 .walk-poster h1:focus { outline: none; }
@@ -80,7 +80,7 @@
 @media (max-height: 740px) { .walk.is-home:not(.is-new) .walk-stage { height: 25dvh; min-height: 140px; } .walk-crew { height: 32dvh; } .walk-poster { gap: 5px; } .walk-poster h1 { font-size: 1.75rem; } .walk.is-new .walk-two .btn { min-height: 78px; } }
 /* A small phone: the two ways out come before the score, above the bottom bar. */
 @media (max-height: 660px) { .walk.is-home .walk-two { order: -1; } .walk.is-home .walk-score > img { display: none; } }
-@media (max-height: 600px) { .walk-crew { height: 21dvh; } }
+@media (max-height: 600px) { .walk-crew { height: 21dvh; } .walk.is-storm .walk-poster p:not(.walk-storm), .walk.is-new .walk-two small { display: none; } }
 
 .walk-score { position: relative; display: grid; gap: 4px; padding: 14px 16px; border: 3px solid var(--ink); border-radius: 10px 14px 9px 13px; background: var(--ink) var(--speck); background-size: 220px; box-shadow: 5px 6px 0 var(--hot); color: #F4EAD3; }
 .walk-score > img { position: absolute; right: 14px; top: -47px; width: 84px; height: auto; }
