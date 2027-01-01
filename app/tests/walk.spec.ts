@@ -106,12 +106,18 @@ test('without location it says so, and the phone’s Back returns to the first s
   await expect(page.getByRole('button', { name: /^Freestyle/ })).toBeVisible();
 });
 
-test('the tab bar leads here, in Spanish too', async ({ page }) => {
+test('the bottom bar keeps Report in the middle, on one line, on the smallest phone in Spanish; Walk opens in Spanish', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('fixmypvd.lang', 'es'));
+  await page.setViewportSize({ width: 320, height: 568 });
   await page.clock.install({ time: new Date(QUIET) });
   await page.route(/api\.fixmypvd\.org/, (r) => r.abort());
   await page.route(`${API}/**`, (r) => r.fulfill({ status: 404, json: {} }));
-  await page.goto('/');
-  await page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Caminar' }).click();
+  for (const path of ['/', '/walk', '/my']) {
+    await page.goto(path);
+    const button = (await page.locator('.tab-cam-btn').boundingBox())!;
+    expect(Math.abs(button.x + button.width / 2 - 160)).toBeLessThan(2);
+    for (const label of await page.locator('.tab > span:last-child').all()) expect((await label.boundingBox())!.height).toBeLessThan(24);
+  }
+  await page.goto('/walk');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Camina una calle y píntala');
 });
