@@ -30,7 +30,9 @@ export default function HowTo({ walk, pages, onDone }: { walk: boolean; /** Othe
   }, [way]);
   const done = () => { if (!pages) { done1 = true; try { localStorage.setItem(KEY, '1'); } catch { /* private mode */ } } onDone(walk); };
   const last = at === cards.length - 1;
-  const next = () => { const ol = list.current; if (last) done(); else ol?.scrollTo({ left: (at + 1) * ol.clientWidth, behavior: calm() ? 'auto' : 'smooth' }); };
+  /** The card they are on, or on their way to: a second tap while it slides counts too. */
+  const to = useRef(0), rest = useRef(0);
+  const next = () => { const ol = list.current; if (last) { done(); return; } to.current = Math.min(to.current + 1, cards.length - 1); ol?.scrollTo({ left: to.current * ol.clientWidth, behavior: calm() ? 'auto' : 'smooth' }); };
   const finish = t(walk ? 'storm.game.roam' : 'storm.how.close');
   return (
     <dialog ref={box} className={`storm-cards is-${way}`} aria-label={t('storm.howto')} onClose={() => onDone(false)}>
@@ -51,7 +53,7 @@ export default function HowTo({ walk, pages, onDone }: { walk: boolean; /** Othe
       )}
       {way === 'slides' && (
         <>
-          <ol ref={list} tabIndex={0} aria-label={t('storm.howto')} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+          <ol ref={list} tabIndex={0} aria-label={t('storm.howto')} onScroll={(e) => { const n = Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)); setAt(n); clearTimeout(rest.current); rest.current = window.setTimeout(() => { to.current = n; }, 150); }}>
             {cards.map(([src, words]) => <li key={src}><img src={env.base + src} alt="" width="720" height="600" /><p>{t(words)}</p></li>)}
           </ol>
           <div className="storm-cards-dots" aria-hidden="true">{cards.map(([src], i) => <i key={src} className={i === at ? 'on' : ''} />)}</div>

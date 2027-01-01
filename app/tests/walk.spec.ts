@@ -142,7 +142,8 @@ test('the first time out: three cards, then the clip, once a day for each way to
   await page.goto('/walk'); // leaving halfway: they are still to come
   await page.getByRole('button', { name: /^Freestyle/ }).click();
   await expect(cards.getByText('Walk a street, paint it.')).toBeVisible();
-  for (const label of ['Next', 'Next', 'Start walking']) await cards.getByRole('button', { name: label }).click();
+  await cards.getByRole('button', { name: 'Next' }).evaluate((b: HTMLElement) => { b.click(); b.click(); }); // twice before it has slid
+  await cards.getByRole('button', { name: 'Start walking' }).click();
   await page.locator('.storm-film button').click();
   await expect(page.locator('.walk-hint')).toContainText('Go anywhere.');
   await page.getByRole('button', { name: 'Clock out' }).click();
