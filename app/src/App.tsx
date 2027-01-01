@@ -8,6 +8,7 @@ import { weekLinkProblem } from './lib/week';
 // chunk so the first paint doesn't wait on code the visitor may never use.
 const Track = lazy(() => import('./screens/Track'));
 const About = lazy(() => import('./screens/About'));
+const Media = lazy(() => import('./screens/Media'));
 const Privacy = lazy(() => import('./screens/Privacy'));
 const NotFound = lazy(() => import('./screens/NotFound'));
 const MyReports = lazy(() => import('./screens/MyReports'));
@@ -46,6 +47,7 @@ export default function App() {
           <Route path="/account/updates" element={<Account />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/about" element={<About />} />
+          <Route path="/media" element={<Media />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

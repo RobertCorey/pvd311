@@ -1,0 +1,28 @@
+/* /media, on top of Prose.css. */
+.media { max-width: 720px; }
+.media h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0; }
+.media-short { padding: 14px 16px; margin: 12px 0; }
+.media-short p { margin: 6px 0 12px; }
+.media .media-copy { width: auto; min-height: 44px; padding: 8px 16px; font-size: 0.92rem; }
+.media dl { margin: 10px 0; }
+.media dd { margin: 0; line-height: 1.55; font-size: 0.98rem; overflow-wrap: anywhere; }
+.media-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; }
+.media-numbers > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.media-numbers dt { font-size: 0.9rem; line-height: 1.4; }
+.media .media-numbers dd { font-family: var(--font-display); font-weight: 800; font-size: 2.4rem; line-height: 1.1; }
+.media-facts > div { padding: 10px 0; border-bottom: 2px solid var(--line); }
+.media-facts dt { font-weight: 600; }
+.media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 14px; margin: 14px 0; align-items: start; }
+.media-grid figure { margin: 0; }
+.media-grid .is-wide { grid-column: 1 / -1; }
+.media-grid :is(img, video) { display: block; width: 100%; height: auto; border: 2px solid var(--ink); background: var(--surface); }
+.media-grid .media-art:not(.is-wide *) { height: 150px; object-fit: contain; padding: 14px; }
+.media-grid .media-art.is-dark { background: var(--ink); }
+.media-grid figcaption { font-size: 0.88rem; line-height: 1.4; margin-top: 8px; }
+.media-save { display: block; width: fit-content; font-weight: 600; padding: 10px 0; }
+@media (min-width: 640px) { .media-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.media-grid.media-badges { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.media-badges figure { text-align: center; }
+.media-badges img { max-width: 104px; margin-inline: auto; border: 0; background: none; }
+.media-badges b { display: block; font-family: var(--font-display); font-size: 0.98rem; line-height: 1.2; }
+.media-badges .media-save { margin-inline: auto; }

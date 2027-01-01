@@ -27,6 +27,28 @@ function mockStore(over: Partial<Store> = {}): Store {
 const env = { ANTHROPIC_API_KEY: '' } as any;
 const get = (path: string) => handleApi(new Request(`https://api.test${path}`, { headers: { origin: 'https://fixmypvd.org' } }), env, { store: mockStore() });
 
+describe('photos', () => {
+  const photo = async (id: string, getPhoto = vi.fn(async () => ({ bytes: new Uint8Array([1, 2, 3]).buffer, contentType: 'image/jpeg' }))) =>
+    ({ getPhoto, resp: (await handleApi(new Request(`https://api.test/api/photos/${id}`), env, { store: mockStore({ getPhoto } as any) }))! });
+  it('serves the stored bytes', async () => {
+    const { resp } = await photo('abc123456789');
+    expect(resp.status).toBe(200);
+    expect((await resp.arrayBuffer()).byteLength).toBe(3);
+  });
+  it('sends a photo with a license plate to its clean copy, and never reads the original', async () => {
+    const digest = vi.spyOn(crypto.subtle, 'digest').mockResolvedValue(Uint8Array.from(Buffer.from('76f96c70b9149c59'.padEnd(64, '0'), 'hex')).buffer);
+    const { resp, getPhoto } = await photo('abc123456789');
+    digest.mockRestore();
+    expect(resp.status).toBe(302);
+    expect(resp.headers.get('location')).toBe('https://fixmypvd.org/photos/76f96c70b9149c59.jpg');
+    expect(getPhoto).not.toHaveBeenCalled();
+  });
+  it('has a file for every clean copy', () => {
+    const listed = readFileSync('src/api.ts', 'utf8').match(/CLEAN_COPIES = new Set\(\[(.*?)\]/)![1]!.match(/[0-9a-f]{16}/g)!;
+    expect(readdirSync('../app/public/photos').sort()).toEqual(listed.map((h) => `${h}.jpg`).sort());
+  });
+});
+
 describe('tracking projection', () => {
   it('exposes no PII, maps status, builds a timeline', async () => {
     const r = await get('/api/reports/abc123456789');

@@ -52,7 +52,7 @@ A guest is a Firebase **anonymous** login (`accounts:signUp`, made by the app's 
 - **`POST /api/me/claim`** `{ guestToken }` with the real account's bearer → `{ reports }`: reports, check-ins, used quota and the phone's push move to the account. Safe to repeat. Errors: `invalid_guest` (400), `auth_required` (401, the caller is a guest), `already_claimed` (409, by another account). A claimed guest's own token gets `401 auth_required` from then on.
 
 ## GET /api/photos/:id
-The report's photo bytes (immutable, cacheable).
+The report's photo bytes (immutable, cacheable). A few photos with a license plate in them answer 302 to a copy with the plate painted over (`CLEAN_COPIES` in `worker/src/api.ts`, files in `app/public/photos/`).
 
 ## GET /api/stats
 `{ filed }` — public counter of reports filed with the city. No resolved count (removed 2026-10-16: the city's Resolved often means referred, not fixed). (The PVD Snow-era rows were archived and purged 2026-09-30, so no date filter is needed.) Cached 5 min. For the home-page trust line.
@@ -196,7 +196,7 @@ Someone picked a route, walked it and marked it clear at its end; or cleared a b
 
 **`POST /api/storm/patrol`** — JSON `{ patrols: [{ id, minutes, day }] }`, 1 to 50 of them: patrols finished signed out or offline wait on the phone and go together. `minutes`: whole fives, 5 to 240. `id`: the phone's own, each counts once. The route never leaves the phone. At most 600 minutes a day are kept; the rest are left out without an error. Errors: 400 `invalid_patrols`, `invalid_patrol` (one is wrong: none are kept).
 
-**`POST /api/storm/drain`** — multipart `id`, `day`, `before`, `after` (photos). The AI check compares the two (when it is down the drain counts); 422 `not_clear` when the second doesn't show the drain clear. The answer's new drain carries `x`, the bonus the server drew (2, 3 or 5). The photos are not kept, and no place is sent. At most 40 tries in 24 hours.
+**`POST /api/storm/drain`** — multipart `id`, `day`, `before`, `after` (photos). The AI check compares the two (when it is down the drain counts); it passes once water can get in, leaves left on the grate or not; 422 `not_clear` when the drain is still blocked or the photo shows something else. The answer's new drain carries `x`, the bonus the server drew (2, 3 or 5). The photos are not kept, and no place is sent. At most 40 tries in 24 hours.
 
 **`POST /api/storm/checkin`** — JSON `{ places: [{ corner, lat, lng, day }] }`, 1 to 200: the check-ins of the first day, before patrols. Kept so that a phone that still holds some, or a page still open, can hand them in. 400 `invalid_places`, `invalid_place`.
 

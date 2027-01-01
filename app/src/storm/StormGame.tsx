@@ -33,7 +33,7 @@ import TroubleCard, { TroubleMark } from './TroubleCard';
 import type { Trouble } from './trouble';
 import { useAwake } from './useAwake';
 import { develop, merge, metres, photos, repeats, type Patrol, type Print, type Shot } from './roll';
-import { loadGraph, planOffers, type Graph, type Minutes, type Offers, type Route, type Style } from './route';
+import { loadGraph, ownVia, parseVia, planOffers, planVia, type Graph, type Minutes, type Offers, type Route, type Style } from './route';
 import StormStage, { type StageHandle } from './StormStage';
 import './StormGame.css';
 import './StormPrint.css';
@@ -52,7 +52,7 @@ const KEY = 'fixmypvd.storm.v1';
 type LatLng = { lat: number; lng: number };
 type Spot = { id: string; n: string; lat: number; lng: number; k: number; hood: string; w: number };
 /** The patrol they are on, as kept on the phone. Never sent anywhere. */
-interface Walk { route: Route; start: LatLng; day: string; /** When they took it. */ t?: number }
+interface Walk { route: Route; start: LatLng; day: string; /** When they took it. */ t?: number; /** The points it was made from, when it came from a link or the account. */ via?: string }
 interface Saved { walk: Walk | null; /** When the walk last changed: with two tabs open, the later one stands. */ at?: number; prints: Print[]; /** Patrols marked clear on this phone. */ patrols?: Patrol[]; /** Patches already shown. */ patches?: string[] }
 /** `words`: a sentence, not a score. `find`: a problem they found, with its photo. `junk`: what turned up on a patrol. */
 interface Cheer { big: string; small: string; won?: boolean; words?: boolean; find?: { thumb: string; plus: number; /** The drain clear bonus. */ x?: number }; junk?: Junk; /** News of somebody else: a small line, out of the way. */ live?: boolean }
@@ -167,7 +167,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [film, setFilm] = useState(() => phase !== 'after' && !load().prints.length && filmDue());
   /** How to play: before the first walk, with where it leads, or `look` when asked for. */
   const [how, setHow] = useState<'walk' | 'pick' | 'look' | null>(null);
-  const head = (to: 'walk' | 'pick') => { if (to === 'pick') { setSeed(0); setOffers(null); setStart(null); readyClip('patrol', lang); } else if (!saved.walk) setClip('freestyle'); setView(to); };
+  const head = (to: 'walk' | 'pick') => { if (to === 'pick') { setSeed(0); setUnlinked(false); setOffers(null); setStart(null); readyClip('patrol', lang); } else if (!saved.walk) setClip('freestyle'); setView(to); };
   /** The five seconds at the start of a patrol or freestyle, not on the way back to a route. */
   const [clip, setClip] = useState<Mode | null>(null);
   const clipped = useRef<Mode | null>(null);
@@ -332,6 +332,11 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
   const [offers, setOffers] = useState<Offers | null>(null);
   const [style, setStyle] = useState<Style | null>(null);
   const [planning, setPlanning] = useState(false);
+  // A link (/storm?via=lat,lng;lat,lng) or the account (ownVia) can bring its own walk. It is the one route offered, from wherever they stand, until
+  // they ask for others or have taken it.
+  const linked = useMemo(() => new URLSearchParams(here.search).get('via') ?? ownVia(uid), [here.search, uid]);
+  const [unlinked, setUnlinked] = useState(false);
+  const via = useMemo(() => (unlinked || (!!route && walk?.via === linked) ? null : parseVia(linked)), [unlinked, route, walk, linked]);
   const visited = useMemo(() => new Set([...prints.filter((p) => p.state !== 'no' && p.corner).map((p) => p.corner!), ...patrols.flatMap((p) => p.corners.map((c) => c.id))]), [prints, patrols]);
   useEffect(() => {
     if (view !== 'pick' || !start || !spots.length) return;
@@ -341,13 +346,15 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
     graph.current.then(async (g) => {
       await new Promise((r) => setTimeout(r, 30)); // paint first: planning can take a moment on an older phone
       if (!live) return;
-      const o = planOffers(g, spots, start, { minutes, visited, seed });
+      const own = via && planVia(g, spots, start, via);
+      if (via && (!own || own.minutes > 150)) { setUnlinked(true); return; } // too far from here to be meant
+      const o: Offers = own ? { scenic: null, winding: null, new: own } : planOffers(g, spots, start, { minutes, visited, seed });
       const first = STYLES.find((s) => o[s]) ?? null;
       setPlanning(false); setOffers(first ? o : null); setStyle(first);
       if (first) track('storm_offer', { category: String(minutes) }); else setMsg(t('storm.pick.none'));
     }).catch(() => { graph.current = null; if (live) { setPlanning(false); setMsg(t('storm.pick.failed')); } });
     return () => { live = false; };
-  }, [view, start, minutes, seed, spots]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, start, minutes, seed, spots, via]); // eslint-disable-line react-hooks/exhaustive-deps
   const preview = (s: Style) => { if (s !== style) setStyle(s); };
   /** The offers slide sideways; the one in the middle is the one on the map. */
   const slide = useRef(0);
@@ -360,7 +367,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
       if (near && ul.scrollWidth > ul.clientWidth + 4) preview(near.s);
     }, 90);
   };
-  const take = (r: Route) => { track('storm_walk', { category: r.style ?? 'new', meta: String(Math.round(r.minutes)) }); setSaved((s) => ({ ...s, walk: { route: r, start: start!, day: today, t: env.now() }, at: Date.now() })); setClip('patrol'); setView('walk'); };
+  const take = (r: Route) => { track('storm_walk', { category: r.style ?? 'new', meta: String(Math.round(r.minutes)) }); setSaved((s) => ({ ...s, walk: { route: r, start: start!, day: today, t: env.now(), ...(via && linked ? { via: linked } : {}) }, at: Date.now() })); setClip('patrol'); setView('walk'); };
 
   // ── Where they are: the game runs on it ──
   const [me, setMe] = useState<Fix | null>(null);
@@ -785,7 +792,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             {board}{!sending?.sent && gate}{offList}
             {phase === 'on' && !board && <p className="storm-mission">{upNext && <PatchArt id={upNext.id} size={56} />}<b>{t(played ? 'storm.goal.again' : 'storm.goal.today')}</b></p>}
             {phase === 'on' && <div className="storm-modes">
-              {route ? <button type="button" className={`btn ${first}`} onClick={() => go('walk')}>{t('storm.patrol.back')}</button> : <>
+              {route && !via ? <button type="button" className={`btn ${first}`} onClick={() => go('walk')}>{t('storm.patrol.back')}</button> : <>
                 <button type="button" className={`btn ${first}`} onClick={() => go('pick')}>{t('storm.mode.patrol')}<small>{t('storm.mode.patrol.what')}</small></button>
                 <button type="button" className="btn btn-secondary" onClick={() => go('walk')}>{t('storm.mode.free')}<small>{t('storm.mode.free.what')}</small></button>
               </>}
@@ -837,7 +844,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
             <div className="storm-bar"><h2 tabIndex={-1}>{t('storm.game.pick')}</h2><button type="button" className="storm-x" onClick={() => setView('home')}>{t('storm.back')}</button></div>
             {start ? null : needs}
             <fieldset className="storm-mins"><legend className="storm-vh">{t('storm.pick.long')}</legend>
-              {MINUTES.map((m) => <label key={m} className={minutes === m ? 'is-on' : ''}><input type="radio" name="storm-min" checked={minutes === m} onChange={() => { setMinutes(m); setSeed(0); }} />{t(`storm.min.${m}`)}</label>)}
+              {MINUTES.map((m) => <label key={m} className={!via && minutes === m ? 'is-on' : ''}><input type="radio" name="storm-min" checked={!via && minutes === m} onChange={() => { setUnlinked(true); setMinutes(m); setSeed(0); }} />{t(`storm.min.${m}`)}</label>)}
             </fieldset>
             <p className="storm-msg" role="status">{planning ? t('storm.pick.planning') : msg}</p>
             {offers && start && !planning && (
@@ -846,7 +853,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                   {STYLES.filter((s) => offers[s]).map((s) => {
                     // Cut so that one card in ten around the city is called one of the prettiest.
                     const r = offers[s]!;
-                    const most = Math.max(...STYLES.map((x) => offers[x]?.stops.length ?? 0)), kind = (s === 'new' && r.stops.length < most) || (s === 'scenic' && r.nice < 36) ? 'other' : s;
+                    const most = Math.max(...STYLES.map((x) => offers[x]?.stops.length ?? 0)), kind = via ? 'via' : (s === 'new' && r.stops.length < most) || (s === 'scenic' && r.nice < 36) ? 'other' : s;
                     const name = routeName(r);
                     return (
                       <li key={s} data-style={s} className={style === s ? 'is-on' : ''}>
@@ -862,7 +869,7 @@ export default function StormGame({ onFail, safety }: { onFail: () => void; safe
                     );
                   })}
                 </ul>
-                <button type="button" className="btn btn-ghost" onClick={() => setSeed((n) => n + 1)}>{t('storm.pick.more')}</button>
+                <button type="button" className="btn btn-ghost" onClick={() => { if (via) setUnlinked(true); else setSeed((n) => n + 1); }}>{t('storm.pick.more')}</button>
               </>
             )}
           </>

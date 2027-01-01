@@ -85,6 +85,7 @@ const SCREENS: Array<[string, (p: Page) => Promise<unknown>]> = [
   ['track-closed', async (p) => { await p.goto('/r/closed1234'); await p.click('details.track-tl-msg summary'); }],
   ['track-ask', async (p) => { await p.goto('/r/asked12345'); await p.click('#answer button[type="submit"]'); }],
   ['about', (p) => p.goto('/about')],
+  ['media', (p) => p.goto('/media')],
   ['my', (p) => p.goto('/my')],
   ['street', (p) => p.goto('/street?lat=41.8282&lng=-71.4005&q=481%20Angell%20St')],
   ['street-landing', (p) => p.goto('/street')],
