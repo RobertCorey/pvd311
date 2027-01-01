@@ -909,7 +909,7 @@ test('pin preview: a pin tap at HALF lowers the sheet to PEEK and shows the card
   await expect(card.locator('.street-type')).toHaveText('Pothole');
   await expect(card.locator('.my-status')).toHaveText('Assigned');
   await expect(card.locator('.street-addr')).toHaveText('10 Angell St · College Hill');
-  await expect(card.locator('.street-when')).toHaveText(/^Reported [A-Z][a-z]{2} \d{1,2} · open 3 days$/);
+  await expect(card.locator('.street-when')).toHaveText(/^Reported [A-Z][a-z]{2} \d{1,2}(, \d{4})? · open 3 days$/);
   // The whole face is one button, named by what it shows + "See details"; the × is the card's only other control.
   await expect(card.getByRole('button')).toHaveCount(2);
   const face = card.getByRole('button', { name: /^Pothole.*See details$/ });
@@ -1093,7 +1093,7 @@ test('pin preview in Spanish: the region, the lines (a closed request: "cerrada 
   await expect(card.locator('.street-type')).toHaveText('Street Light Out');
   await expect(card.locator('.my-status')).toHaveText('Cerrada');
   await expect(card.locator('.street-addr')).toHaveText('22 Thayer St · College Hill');
-  await expect(card.locator('.street-when')).toHaveText(/^Reportada el \d{1,2} \S+ · cerrada en 8 días$/);
+  await expect(card.locator('.street-when')).toHaveText(/^Reportada el \d{1,2} \S+( \d{4})? · cerrada en 8 días$/);
   await expect(card.getByRole('button', { name: /Ver detalles$/ })).toBeVisible();
   await card.getByRole('button', { name: 'Cerrar la vista previa', exact: true }).click();
   await expect(card).toHaveCount(0);
@@ -1141,10 +1141,10 @@ test('case page on the phone (390×664): the whole screen, tab bar included; a s
   await expect(dlg.locator('.case-hood')).toHaveText('College Hill');
   await expect(dlg.locator('.case-pill')).toHaveText('Closed');
   // Stat row: label over value, each one phrase — how long to close, when reported, how far from the searched address.
-  await expect(dlg.locator('.case-stat')).toHaveText([/^Closed after\s*8 days$/, /^Reported\s*[A-Z][a-z]{2} \d{1,2}$/, /^From 481 Angell St\s*56 m$/]);
+  await expect(dlg.locator('.case-stat')).toHaveText([/^Closed after\s*8 days$/, /^Reported\s*[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/, /^From 481 Angell St\s*56 m$/]);
   // Fact tiles: type group, status, and the two form dates the city has.
   await expect(dlg.locator('.case-tile dt')).toHaveText(['Type', 'Status', 'Sent to the department', 'Work completed']);
-  await expect(dlg.locator('.case-tile dd')).toHaveText(['Lights & wires', 'Closed', /^[A-Z][a-z]{2} \d{1,2}$/, /^[A-Z][a-z]{2} \d{1,2}$/]);
+  await expect(dlg.locator('.case-tile dd')).toHaveText(['Lights & wires', 'Closed', /^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/, /^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/]);
   // The page scrolls inside; the bar stays on top.
   await dlg.evaluate((el) => { el.scrollTop = 700; });
   await expect.poll(() => dlg.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
@@ -1206,7 +1206,7 @@ test('case page detail: GET /api/street/case/:id once per case — the timeline 
   expect(await steps.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.step))).toEqual(['reported', 'received', 'routed', 'workCompleted']);
   await expect(steps.locator('.street-tl-label')).toHaveText(['Reported', 'Received by the city', 'Sent to the department', 'Work completed']);
   for (const tm of await steps.locator('time').all()) {
-    await expect(tm).toHaveText(/^[A-Z][a-z]{2} \d{1,2}$/);
+    await expect(tm).toHaveText(/^[A-Z][a-z]{2} \d{1,2}(, \d{4})?$/);
     expect(Number.isFinite(Date.parse((await tm.getAttribute('datetime'))!))).toBe(true);
   }
   await expect(card.locator('.street-tl-days')).toHaveCount(0);
