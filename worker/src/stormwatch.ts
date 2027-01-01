@@ -12,6 +12,7 @@ import type { Env, ReportDoc, Store } from './contracts.js';
 import { adminEmails } from './adminapi.js';
 import { PUBLIC_STATUS, notFiledReason, toIso } from './api.js';
 import { etDate, etMidnight } from './quota.js';
+import { stormOnly } from './storm.js';
 import { sql } from './ui.js';
 import { hoodOf } from '../../shared/neighborhoods.js';
 import { STORM_KINDS, STORM_START } from '../../shared/storm.js';
@@ -61,7 +62,7 @@ const watchReport = (r: ReportDoc): WatchReport => ({
 /** Everyone who finished a patrol, cleared a drain or checked in, or sent the kind of problem the walk looks for, last active first. */
 export async function watchPlayers(env: Env, store: Store, now: number): Promise<{ players: WatchPlayer[]; truncated: boolean }> {
   const [walks, docs] = await Promise.all([store.listStormWalks(WATCH_MAX), store.listReports({ since: STORM_START, limit: WATCH_MAX })]);
-  const walkOf = new Map(walks.filter((w) => w.checks.length || w.patrols.length || w.drains.length).map((w) => [w.uid, w]));
+  const walkOf = new Map(walks.map((w) => ({ ...w, ...stormOnly(w) })).filter((w) => w.checks.length || w.patrols.length || w.drains.length).map((w) => [w.uid, w]));
   const reportsOf = new Map<string, ReportDoc[]>();
   for (const r of docs) if (r.ownerUid) reportsOf.set(r.ownerUid, [...(reportsOf.get(r.ownerUid) ?? []), r]);
   const uids = [...new Set([...walkOf.keys(), ...[...reportsOf].filter(([, rs]) => rs.some((r) => (STORM_KINDS as readonly string[]).includes(r.category))).map(([uid]) => uid)])];

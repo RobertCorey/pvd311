@@ -77,7 +77,7 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     let resp: Response, refused: Response | null;
     const reportId = /^\/api\/reports\/([A-Za-z0-9_-]{10,64})(\/cancel|\/answer)?$/.exec(url.pathname);
     const isCreate = request.method === 'POST' && url.pathname === '/api/report';
-    const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || (url.pathname.startsWith('/api/storm/') && url.pathname !== '/api/storm/crew' && url.pathname !== '/api/storm/notify') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
+    const needsAuth = url.pathname.startsWith('/api/me') || url.pathname.startsWith('/api/admin') || url.pathname.startsWith('/api/walk/') || (url.pathname.startsWith('/api/storm/') && url.pathname !== '/api/storm/crew' && url.pathname !== '/api/storm/notify') || !!(reportId && (request.method === 'PATCH' || (request.method === 'POST' && reportId[2])));
     const auth = needsAuth || isCreate || request.headers.has('authorization') ? await userFromRequest(env, request) : null;
     if (request.method === 'POST' && url.pathname === '/api/ui') resp = await recordUi(request, env, (o) => originOk(env, o));
     else if (isCreate && !auth) resp = json({ error: 'auth_required' }, 401);
@@ -92,6 +92,9 @@ export async function handleApi(request: Request, env: Env, deps: ApiDeps): Prom
     else if (request.method === 'POST' && url.pathname === '/api/storm/checkin') resp = await checkIn(request, deps.store, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/storm/patrol') resp = await patrol(request, deps.store, auth!);
     else if (request.method === 'POST' && url.pathname === '/api/storm/drain') resp = await drain(request, env, deps.store, auth!);
+    else if (request.method === 'POST' && url.pathname === '/api/walk/patrol') resp = await patrol(request, deps.store, auth!, true);
+    else if (request.method === 'POST' && url.pathname === '/api/walk/drain') resp = await drain(request, env, deps.store, auth!, true);
+    else if (request.method === 'GET' && url.pathname === '/api/walk/me') resp = await myStorm(deps.store, auth!, true);
     else if (request.method === 'GET' && url.pathname === '/api/storm/me') resp = await myStorm(deps.store, auth!);
     else if (request.method === 'GET' && url.pathname === '/api/storm/crew') resp = await stormCrew(deps.store);
     else if (request.method === 'POST' && url.pathname === '/api/storm/notify') resp = await stormNotify(request, env, deps.store, clientIp(request));
